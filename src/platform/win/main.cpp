@@ -1099,6 +1099,8 @@ static const char* parseCommandLine(int argc, char **argv) {
             }
             laraStartPos.activate[count] = -1;
         }
+        if (strcmp(arg, "--load") == 0)
+            laraStartPos.load = true;
         if (strncmp(arg, "--give=", 7) == 0) {
             int count = 0;
             for (const char *v = arg + 7; *v && count < COUNT(laraStartPos.give) - 1; ) {

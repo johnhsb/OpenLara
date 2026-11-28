@@ -77,6 +77,7 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 | `--pos=room,x,y,z,angle` | 라라의 시작 위치, 각도는 도 (Windows, macOS) |
 | `--give=item[,item...]` | 시작할 때 인벤토리에 넣을 아이템 (Windows, macOS). `KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, 무기 `SHOTGUN` `MAGNUMS` `UZIS` `AUTOPISTOLS` `HARPOON` `M16` `GRENADE`(탄창 하나와 함께), `MEDIKIT_SMALL` `MEDIKIT_BIG` `FLARES` 또는 타입 번호(TR2는 1000을 더한 값, 예: 1140). 같은 이름을 반복하면 그 수만큼 들어감(모두 15개까지) |
 | `--activate=index[,index...]` | 레벨 시작 1초 뒤 작동시킬 엔티티 번호 |
+| `--load` (Linux는 `-s`도) | 로고와 인트로 영상을 건너뛰고, 타이틀 메뉴가 열리면 메뉴에서 고른 것처럼 마지막 세이브를 바로 불러옴: 체크포인트가 있으면 그것, 없으면 가장 나중 레벨. 세이브가 없으면 메뉴에 머무름. 레벨 파일을 함께 주면 쓰이지 않음 |
 | `-d dir`, `-f` (Linux) | 데이터 폴더, 전체 화면 |
 | `--high-dpi` (Windows) | 고해상도 DPI 인식 |
 
@@ -91,7 +92,8 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 | `GALLIUM_DRIVER=llvmpipe` | (WSL, Mesa) 소프트웨어 렌더링. 자동 테스트는 이것으로 돌립니다(5장) |
 
 - **`--give`와 세이브**: 아이템은 라라가 처음 업데이트될 때 들어갑니다(`Lara::update`, [lara.h](../src/lara.h)). 타이틀 레벨에는 라라가 없으므로, 레벨 없이 실행해 메뉴에서 세이브(체크포인트 포함)를 불러오면 불러온 레벨에 들어갑니다. 세이브를 불러오는 과정이 인벤토리를 다시 채운 뒤라서 지워지지 않습니다. 사용자의 세이브에 퀘스트 아이템이 빠져 진행이 막혔을 때는 세이브 파일을 고치지 말고 이 방법을 먼저 안내합니다(예: 바르캉 수도원의 세라프 `OpenLara.exe --give=PUZZLE_4`).
-- Linux(SDL2) 빌드에는 `--pos`, `--give`, `--activate`가 없습니다. 자동 테스트는 환경 변수로 시작 위치를 줍니다(5장).
+- Linux(SDL2) 빌드에는 `--pos`, `--give`, `--activate`가 없습니다(`--load`/`-s`는 있음). 자동 테스트는 환경 변수로 시작 위치를 줍니다(5장).
+- **사용자의 세이브 위치에서 재현**: 세이브를 스크래치 폴더에 복사하고 `HOME`을 그 폴더로 바꿔 `--load`로 실행합니다. 메뉴 조작이나 LOADCP 훅 없이 세이브 위치에서 바로 시작합니다.
 - 세이브와 설정, 스크린샷: Windows `%APPDATA%\OpenLara\tr1`, `tr2`; Linux `~/.openlara/tr1`, `tr2`; macOS `~/Library/Application Support/OpenLara/tr1`, `tr2`.
 - 키: `F` FPS 표시, `F12` 스크린샷(세이브 폴더에 `screenshot_NNNN.jpg`, 저장한 경로는 로그에 남음).
 - 화면의 FPS 줄은 로그에도 남습니다: `FPS: 120 DIP: 20 TRI: 4384 RT: 2` (드로 콜, 삼각형, 렌더 타깃 전환 수).
@@ -382,7 +384,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
   - 함수 머리 앞에 끼워 넣을 때 함수 선언을 중복하지 않도록 주의합니다 (`virtual void update() {` 앞 삽입 실수 2회).
 - **재현 수단**
   - 명령행(3장): `data/LEVEL.TR2`로 레벨 바로 시작 (d01724f), `--pos=room,x,y,z,angle` (aa16639), `--activate=index,...` (133a5b9).
-  - 최신 세이브 로드: `level.h`의 `if (loadSlot > -1 && nextLevel == TR::LVL_MAX)` 앞에 LOADCP 훅 (`loadSlot = saveSlots.length - 1`).
+  - 최신 세이브 로드: `--load`(Linux는 `-s`도). 예전에는 `level.h`에 LOADCP 훅을 넣었으나, 타이틀 메뉴(인벤토리)가 열려 있으면 `loadSlot`만으로는 넘어가지 않습니다. 옵션은 메뉴가 다 열린 뒤 `loadGame` 후 메뉴를 닫습니다.
   - 상태 출력: `Lara::update()` 머리에 PROBE 출력, 필요하면 플랫폼 `main`의 `Game::render()` 뒤에서 `glReadPixels`로 프레임 덤프(직접 볼 때는 F12 스크린샷).
   - stdout 버퍼링: Linux는 `stdbuf -oL`로 실행하고, macOS는 `setvbuf`를 넣은 dylib을 `DYLD_INSERT_LIBRARIES`로 주입했습니다. Windows 빌드는 실행 파일 옆 `OpenLara.log`에 바로 씁니다.
 - **강제 입력의 한계**: `networkInput`으로 넣은 입력은 `Input::state`를 직접 읽는 코드(스위치, 퍼즐 판정)에는 닿지 않습니다.

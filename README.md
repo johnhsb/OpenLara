@@ -56,6 +56,7 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 | `--pos=room,x,y,z,angle` | 라라의 시작 위치 (Windows, macOS) |
 | `--give=item[,item...]` | 시작할 때 인벤토리에 넣을 아이템 (Windows, macOS) |
 | `--activate=index[,index...]` | 시작 1초 뒤 작동시킬 엔티티 |
+| `--load` (Linux는 `-s`도) | 타이틀 메뉴를 거치지 않고 마지막 세이브를 바로 불러옴 |
 | `-d dir`, `-f` (Linux) | 데이터 폴더, 전체 화면 |
 
 `--give`는 세이브를 불러와도 적용됩니다. 레벨을 지정하지 않고 실행한 뒤 메뉴에서 세이브를 불러오면, 그 레벨에 아이템이 들어옵니다.

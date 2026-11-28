@@ -580,6 +580,9 @@ int main() {
                     laraStartPos.activate[count++] = [item intValue];
             laraStartPos.activate[count] = -1;
         }
+    // load the latest save at once instead of the title menu, --load
+        if ([arg isEqualToString:@"--load"])
+            laraStartPos.load = true;
     // optional items to put into the inventory at the start, --give=item[,item...] (KEY_ITEM_2, PUZZLE_1...)
         if ([arg hasPrefix:@"--give="]) {
             int count = 0;

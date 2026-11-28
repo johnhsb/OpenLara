@@ -2,6 +2,7 @@
 #include <sys/time.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <getopt.h>
 #include <pwd.h>
 
 #include <SDL2/SDL.h>
@@ -501,6 +502,7 @@ void print_help(int argc, char **argv) {
     puts("-d [DIRECTORY]  directory where data files are");
     puts("-l [FILE]       load a specific level file");
     puts("-f              start in fullscreen mode (desktop GL)");
+    puts("-s, --load      load the latest save at once instead of the title menu");
     puts("-h              print this help");
 }
 
@@ -510,8 +512,15 @@ int main(int argc, char **argv) {
     char *lvlName = nullptr;
 
     int option;
-    while ((option = getopt(argc, argv, "hl:d:f")) != -1) {
+    static const struct option longOptions[] = {
+        { "load", no_argument, NULL, 's' },
+        { NULL, 0, NULL, 0 }
+    };
+    while ((option = getopt_long(argc, argv, "hl:d:fs", longOptions, NULL)) != -1) {
         switch(option) {
+            case 's':
+               laraStartPos.load = true;
+               break;
             case 'h':
                 print_help(argc, argv);
                 return 0;

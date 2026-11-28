@@ -36,7 +36,8 @@ static struct LaraStartPos {
     int   activate[8];   // entities to trigger once the level starts (for testing), -1 ends the list
     int   give[16];      // items to put into the inventory once the level starts (for testing), NONE ends the list
     float wait;          // seconds since the start, the entities are triggered a moment in (heard after the loading)
-} laraStartPos = { false, 0, vec3(0.0f), 0.0f, { -1 }, { TR::Entity::NONE }, 0.0f };
+    bool  load;          // load the latest save at once instead of the title menu (for testing)
+} laraStartPos = { false, 0, vec3(0.0f), 0.0f, { -1 }, { TR::Entity::NONE }, 0.0f, false };
 
 // the item of a name given for testing: a key, puzzle or quest item, a weapon, a medikit, flares or a type number
 static TR::Entity::Type laraStartItem(const char *name) {

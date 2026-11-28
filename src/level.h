@@ -3230,6 +3230,19 @@ struct Level : IGame {
             return;
         }
 
+    // --load: once the title menu is open and the slots are read, the latest save is chosen as from the menu
+    // (the checkpoint, else the furthest level)
+        if (laraStartPos.load && level.isTitle() && saveSlots.length && inventory->active && inventory->phaseRing == 1.0f &&
+            inventory->titleTimer == 0.0f && nextLevel == TR::LVL_MAX) {
+            laraStartPos.load = false;
+            int slot = saveSlots.length - 1;
+            for (int i = 0; i < saveSlots.length; i++)
+                if (saveSlots[i].isCheckpoint())
+                    slot = i;
+            loadGame(slot);
+            inventory->toggle();
+        }
+
         if (loadSlot > -1 && nextLevel == TR::LVL_MAX) {
             if (inventory->isActive())
                 return;

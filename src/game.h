@@ -92,6 +92,9 @@ namespace Game {
         if (level->level.isTitle() && id != TR::LVL_MAX && !TR::isGameEnded)
             playVideo = false;
 
+        if (laraStartPos.load) // --load goes straight to the save, without the logo and the intro video
+            playLogo = playVideo = false;
+
         level->init(playLogo, playVideo);
         loadTime("init");
 
