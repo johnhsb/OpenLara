@@ -587,9 +587,13 @@ struct Lara : Character {
             TR::Level::FloorInfo info;
             lara->getFloorInfo(lara->getRoomIndex(), lara->getViewPoint(), info);
 
-            for (int j = 1; j < jointsCount; j++)
-                if (joints[j].pos.y > info.floor)
-                    joints[j].pos.y = info.floor;
+        // her head may lean into a wall sector (hanging at a ledge over a closed door), its floor is no floor
+        // to rest the braid on, the braid would be pulled up there
+            if (info.floor != float(TR::NO_FLOOR * 256)) {
+                for (int j = 1; j < jointsCount; j++)
+                    if (joints[j].pos.y > info.floor)
+                        joints[j].pos.y = info.floor;
+            }
 
             #define BRAID_RADIUS 0.0f
 
