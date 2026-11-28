@@ -486,6 +486,7 @@ struct Lara : Character {
     bool        hitTouch;   // a creature pushes her, the sound of it comes once till they part
     vec3        collisionOffset;
     vec3        jumpVelocity;   // the speed of a jump stopped at a wall, the original keeps it and tests ledges with it
+    float       springSpeed;    // her speed as the original keeps it (item->speed): of the animation, in the air and as she lands the one she flies with
     vec3        flowVelocity;
     bool        flowActive;     // a current of TR3 holds her this frame
     float       statsDistDelta;
@@ -700,6 +701,7 @@ struct Lara : Character {
             flareAnim = Animation(level, &level->models[level->extra.laraFlare]);
         networkInput = -1;
         collisionOffset = jumpVelocity = vec3(0.0f);
+        springSpeed = 0.0f;
 
         dozy    = false;
         canJump = true;
@@ -3921,10 +3923,22 @@ struct Lara : Character {
         return 1;
     }
 
-    // a springboard throws her up as from a fall start, on she goes with the speed she had (as in the original)
+    // a springboard throws her up as from a fall start into a forward jump (as in the original): on she goes with the
+    // speed she had, the way she faces, so sliding back onto it or landing on it with her back ahead she flies forward,
+    // only a step or a hop back keeps going back (its speed turns negative). On a snowmobile it throws the snowmobile up
+    // (a step up and a fall speed of -200), the boat stays
     virtual bool spring() {
-        if (boat || skidoo)
+        if (boat)
             return false;
+        if (skidoo) {
+            skidoo->fallSpeed = -200;
+            skidoo->y -= 256;
+            skidoo->pos.y = float(skidoo->y);
+            return true;
+        }
+        float s = (state == STATE_BACK || state == STATE_FAST_BACK) ? -springSpeed : springSpeed;
+        velocity.x = sinf(angle.y) * s;
+        velocity.z = cosf(angle.y) * s;
         velocity.y = -240.0f;
         stand = STAND_AIR;
         animation.setAnim(ANIM_FALL_FORTH);
@@ -6468,6 +6482,8 @@ struct Lara : Character {
 
         if (stand != STAND_AIR)
             jumpVelocity = vec3(0.0f);
+    // the speed a springboard throws her with: of the animation on the floor, of the flight in the air and on the frame she lands
+        springSpeed = (stand == STAND_AIR) ? sqrtf(velocity.x * velocity.x + velocity.z * velocity.z) : speed;
 
         vec3 vel = (velocity + flowVelocity) * Core::deltaTime * 30.0f + collisionOffset;
 

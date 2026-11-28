@@ -2131,11 +2131,10 @@ struct BurglarAlarm : Controller {
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {}
 };
 
-#define SPRINGBOARD_DELAY   0.3f    // seconds Lara stands on the board before it throws her up
 
-// TR2 springboards: once triggered, Lara standing on the board (in its sector at its height) is thrown up as in the
-// original, but only after a moment on it, and once only till she leaves its sector (the original goes on throwing her
-// up while she stands there, so walking onto a board she bounced on it for good)
+// TR2 springboards: once triggered, Lara on the board (in its sector at its height) is thrown up at once as in the
+// original, but once only till she leaves its sector (the original goes on throwing her up while she stands there, so
+// walking onto a board she bounced on it for good)
 struct Springboard : Controller {
     enum {
         STATE_OFF,
@@ -2144,9 +2143,7 @@ struct Springboard : Controller {
 
     enum { FLAG_SPENT = 1 }; // it threw her up, she hasn't left its sector since
 
-    float delay;
-
-    Springboard(IGame *game, int entity) : Controller(game, entity), delay(0.0f) {}
+    Springboard(IGame *game, int entity) : Controller(game, entity) {}
 
     virtual void update() {
         Character *lara = (Character*)game->getLara(pos);
@@ -2156,15 +2153,12 @@ struct Springboard : Controller {
         if (!inSector)
             flags.unused &= ~FLAG_SPENT;
 
-        if (onBoard && state == STATE_OFF && !(flags.unused & FLAG_SPENT)) {
-            delay += Core::deltaTime;
-            if (delay >= SPRINGBOARD_DELAY && lara->spring()) {
-                flags.unused |= FLAG_SPENT;
-                animation.setState(STATE_ON);
-                delay = 0.0f;
-            }
-        } else
-            delay = 0.0f;
+    // it throws her up at once (as the original), the way she slides or lands onto it goes on, but once only till she
+    // leaves its sector: the original throws her up again and again while she stands on it
+        if (onBoard && state == STATE_OFF && !(flags.unused & FLAG_SPENT) && lara->spring()) {
+            flags.unused |= FLAG_SPENT;
+            animation.setState(STATE_ON);
+        }
 
         updateAnimation(true);
     }
