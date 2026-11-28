@@ -3606,6 +3606,7 @@ struct Lara : Character {
             // (the grille of the Emperor's Tomb, room 37)
             vec3 v = (velocity.x != 0.0f || velocity.z != 0.0f) ? velocity : jumpVelocity;
             vec3 step = v + collisionOffset * (1.0f / max(Core::deltaTime * 30.0f, EPS));
+
             Collision c = Collision(this, getRoomIndex(), p, vec3(step.x, 0.0f, step.z), vec3(0.0f), LARA_RADIUS, angleExt, 0, 0, 0, 0);
 
             if (c.side != Collision::FRONT)
@@ -3635,6 +3636,10 @@ struct Lara : Character {
                 float h1 = floor - hands;                                                    // > 0 with the hands above the edge
                 float h2 = h1 + (velocity.y < 0.0f ? min(velocity.y, -1.0f) : max(velocity.y, 1.0f)); // a frame (1/30 s) on
                 catchEdge = !((h1 < 0.0f && h2 < 0.0f) || (h1 > 0.0f && h2 > 0.0f));
+
+            // a solid static mesh in her body where she would hang keeps her from catching it (hit_static of the original)
+                if (catchEdge && hitStatic(vec3(pos.x, floor + LARA_HANG_OFFSET, pos.z), LARA_HEIGHT))
+                    catchEdge = false;
 
                 if (!catchEdge) {
                     pos     = opos;
@@ -5256,6 +5261,50 @@ struct Lara : Character {
     }
 
     // floor info at point p of the ledge (at height "ledge") Lara hangs on
+    // a solid static mesh of a room near her overlaps her body (her radius around p, her height up from it): hit_static
+    // of the original (Collide_CollideStaticObjects, the rooms found a radius + 50 around her at her feet and her
+    // height + 50 above), she neither catches a ledge nor climbs up while it is set (M_CanGrab, the col of the hang).
+    // The statue on the pillar in room 17 of the Emperor's Tomb keeps her off its trigger (a flip of the map)
+    bool hitStatic(const vec3 &p, float height) {
+        int16 rooms[9];
+        int   count = 0;
+        rooms[count++] = int16(getRoomIndex());
+
+        float r = LARA_RADIUS + 50.0f, h = height + 50.0f;
+        const vec3 points[] = {
+            vec3(p.x + r, p.y,     p.z + r), vec3(p.x - r, p.y,     p.z + r), vec3(p.x + r, p.y,     p.z - r), vec3(p.x - r, p.y,     p.z - r),
+            vec3(p.x + r, p.y - h, p.z + r), vec3(p.x - r, p.y - h, p.z + r), vec3(p.x + r, p.y - h, p.z - r), vec3(p.x - r, p.y - h, p.z - r),
+        };
+        for (int i = 0; i < COUNT(points); i++) {
+            int16 room = int16(getRoomIndex());
+            level->getSector(room, points[i]);
+            bool known = false;
+            for (int j = 0; j < count && !known; j++)
+                known = rooms[j] == room;
+            if (!known)
+                rooms[count++] = room;
+        }
+
+        for (int i = 0; i < count; i++) {
+            const TR::Room &room = level->rooms[rooms[i]];
+            for (int j = 0; j < room.meshesCount; j++) {
+                const TR::Room::Mesh &m  = room.meshes[j];
+                TR::StaticMesh       &sm = level->staticMeshes[m.meshIndex];
+                if (!sm.isCollider()) continue;
+                Box box;
+                sm.getBox(true, m.rotation, box);
+                box.translate(vec3(float(m.x), float(m.y), float(m.z)));
+            // touching sides don't overlap (as in the original)
+                if (p.x + LARA_RADIUS <= box.min.x || p.x - LARA_RADIUS >= box.max.x ||
+                    p.y                <= box.min.y || p.y - height       >= box.max.y ||
+                    p.z + LARA_RADIUS <= box.min.z || p.z - LARA_RADIUS >= box.max.z)
+                    continue;
+                return true;
+            }
+        }
+        return false;
+    }
+
     // the ledge may belong to a room stacked above Lara's own room, while her own room can have an unrelated sector under the ledge block,
     // so resolve the room at ledge height first (as Collision does)
     void getLedgeInfo(const vec3 &p, float ledge, TR::Level::FloorInfo &info) {
@@ -5309,7 +5358,7 @@ struct Lara : Character {
             getLedgeInfo(pos + getDir() * (LARA_RADIUS + 2.0f), pos.y - LARA_HANG_OFFSET, info);
             // on a climbable wall the hands may be far below its top
             bool onLedge = !getClimbStatus() || fabsf(info.floor - (pos.y - LARA_HANG_OFFSET)) < 128.0f;
-            if (onLedge && info.floor - info.ceiling >= LARA_HEIGHT)
+            if (onLedge && info.floor - info.ceiling >= LARA_HEIGHT && !hitStatic(pos, LARA_HEIGHT))
                 return (input & WALK) ? STATE_HANDSTAND : STATE_HANG_UP;
         }
         return STATE_HANG;
