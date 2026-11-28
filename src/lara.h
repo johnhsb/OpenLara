@@ -485,6 +485,7 @@ struct Lara : Character {
     int         hitDir;
     bool        hitTouch;   // a creature pushes her, the sound of it comes once till they part
     vec3        collisionOffset;
+    vec3        jumpVelocity;   // the speed of a jump stopped at a wall, the original keeps it and tests ledges with it
     vec3        flowVelocity;
     bool        flowActive;     // a current of TR3 holds her this frame
     float       statsDistDelta;
@@ -698,6 +699,7 @@ struct Lara : Character {
         if (level->extra.laraFlare > -1)
             flareAnim = Animation(level, &level->models[level->extra.laraFlare]);
         networkInput = -1;
+        collisionOffset = jumpVelocity = vec3(0.0f);
 
         dozy    = false;
         canJump = true;
@@ -3595,7 +3597,14 @@ struct Lara : Character {
             // were a frame ago, above it (from under its top, inside the wall, the ledge is not seen)
             vec3 p = vec3(pos.x, bounds.min.y - (velocity.y > 0.0f ? (velocity.y + 1.0f) : 0.0f), pos.z);
 
-            Collision c = Collision(this, getRoomIndex(), p, getDir() * 128.0f, vec3(0.0f), LARA_RADIUS, angleExt, 0, 0, 0, 0);
+            // the original tests the ledge a radius ahead of her (Collide_GetCollisionInfo) after the move of the frame
+            // (her jump speed: 50, 75 from a run, 2 jumping up; it keeps it at a wall, which only shifts her back) and
+            // the push out of objects. Here it comes before them: a frame (1/30 s) of her speed and of the last push stand
+            // for them. A closed door under a ledge pushes her off as fast as she goes, its ledge is out of reach
+            // (the grille of the Emperor's Tomb, room 37)
+            vec3 v = (velocity.x != 0.0f || velocity.z != 0.0f) ? velocity : jumpVelocity;
+            vec3 step = v + collisionOffset * (1.0f / max(Core::deltaTime * 30.0f, EPS));
+            Collision c = Collision(this, getRoomIndex(), p, vec3(step.x, 0.0f, step.z), vec3(0.0f), LARA_RADIUS, angleExt, 0, 0, 0, 0);
 
             if (c.side != Collision::FRONT)
                 return state;
@@ -6457,6 +6466,9 @@ struct Lara : Character {
             return;
         }
 
+        if (stand != STAND_AIR)
+            jumpVelocity = vec3(0.0f);
+
         vec3 vel = (velocity + flowVelocity) * Core::deltaTime * 30.0f + collisionOffset;
 
     // the original adds the gravity of a whole frame (1/30 s) before it moves, so a jump rises 954 from a start at
@@ -6563,8 +6575,11 @@ struct Lara : Character {
         // hit the wall
             switch (stand) {
                 case STAND_AIR :
-                    if (state == STATE_UP_JUMP || state == STATE_REACH || state == STATE_FALL_BACK)
+                    if (state == STATE_UP_JUMP || state == STATE_REACH || state == STATE_FALL_BACK) {
+                        if (velocity.x != 0.0f || velocity.z != 0.0f)
+                            jumpVelocity = vec3(velocity.x, 0.0f, velocity.z);
                         velocity.x = velocity.z = 0.0f;
+                    }
 
                     if (velocity.x != 0.0f || velocity.z != 0.0f) {
                         animation.setAnim(ANIM_SMASH_JUMP);
