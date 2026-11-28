@@ -17,6 +17,7 @@
 #define TURN_FAST_BACK      PI * 3.0f / 4.0f
 #define TURN_NORMAL         PI / 2.0f
 #define TURN_SLOW           PI / 3.0f
+#define TURN_JUMP           PI / 6.0f   // 1 degree a frame: LARA_TURN_RATE up to 546 less LARA_TURN_UNDO (364) of the original
 #define TURN_WATER_FAST     (DEG2RAD * 150.0f)
 #define TURN_WATER_SLOW     (DEG2RAD * 60.0f)
 #define TURN_WALL_Y         (DEG2RAD * 150.0f)
@@ -6101,13 +6102,15 @@ struct Lara : Character {
             w *= TURN_FAST_BACK;
         else if (state == STATE_TURN_LEFT || state == STATE_TURN_RIGHT || state == STATE_WALK || (state == STATE_STOP && animation.index == ANIM_LANDING))
             w *= TURN_NORMAL;
-        else if (state == STATE_FORWARD_JUMP || state == STATE_BACK || state == STATE_WADE)
+        else if (state == STATE_FORWARD_JUMP)
+            w *= TURN_JUMP;
+        else if (state == STATE_BACK || state == STATE_WADE)
             w *= TURN_SLOW;
         else
             w = 0.0f;
 
         if (w != 0.0f)
-            rotateY(w * rotFactor.y * Core::deltaTime);
+            rotateY(w * rotFactor.y * Core::deltaTime); // turns her velocity too: a turn in the jump bends its path (as move_angle of the original)
     // pitch (underwater only)
         if (stand == STAND_UNDERWATER && (((input & FORTH) != 0) ^ ((input & BACK) != 0)))
             rotateX(((input & FORTH) ? -TURN_WATER_SLOW : TURN_WATER_SLOW) * rotFactor.x * Core::deltaTime);
