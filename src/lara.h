@@ -6364,8 +6364,10 @@ struct Lara : Character {
                     continue;
             }
 
-        // push Lara out of objects and walking enemies (flying ones and the dead don't block, except the huge T-Rex body as in the original)
-            if (!e.isEnemy() || (!((Character*)controller)->flying && (((Character*)controller)->health > 0.0f || e.type == TR::Entity::ENEMY_REX || dragon))) {
+        // push Lara out of objects and walking enemies (flying ones and the dead don't block, except the huge T-Rex body as in the original),
+        // but not while she hangs, shimmies, climbs or pulls up (enable_baddie_push is off there in the original): a closed door
+        // under the ledge would push her off the wall, out of reach of the ledge to climb onto
+            if (stand != STAND_HANG && (!e.isEnemy() || (!((Character*)controller)->flying && (((Character*)controller)->health > 0.0f || e.type == TR::Entity::ENEMY_REX || dragon)))) {
                 Box pushBox = box;
                 if (e.isEnemy() && (level->version & (TR::VER_TR2 | TR::VER_TR3))) { // out of the bounds of the creature alone (no big push), she may stand at its jaws
                     pushBox = controller->getBoundingBoxLocal();
