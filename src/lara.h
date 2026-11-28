@@ -3083,7 +3083,10 @@ struct Lara : Character {
                     break;
                 }
 
-                if (controller->flags.state != TR::Entity::asActive) {
+                // only a switch at rest takes a press (Item_IsInactive in the original): one that has
+                // finished moving fires its trigger below first, else a press in that frame would swallow
+                // the toggle of its return and leave the items of a timed switch inverted for good
+                if (controller->flags.state == TR::Entity::asNone) {
                     limit = state == STATE_STOP ? (controller->getEntity().type == TR::Entity::SWITCH_BUTTON ? &TR::Limits::SWITCH_BUTTON : &TR::Limits::SWITCH) : &TR::Limits::SWITCH_UNDERWATER;
                     if (checkInteraction(controller, limit, Input::state[camera->cameraIndex][cAction])) {
                         actionState = (controller->state == Switch::STATE_DOWN && stand == STAND_GROUND) ? STATE_SWITCH_UP : STATE_SWITCH_DOWN;
