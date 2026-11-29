@@ -2314,9 +2314,10 @@ struct Inventory {
         if (!game->getLevel()->isTitle()) 
             UI::textOut(vec2(eye, 32), pageTitle[page], UI::aCenter, UI::width);
 
-        if (canFlipPage(-1)) {
-            UI::textOut(vec2(16, 32), "[", UI::aLeft, UI::width);
-            UI::textOut(vec2( 0, 32), "[", UI::aRight, UI::width - 20);
+        if (canFlipPage(-1)) { // the up arrow glyph, as "]" is the down one ("[" ends a text, the tags of the subtitles)
+            float w = float(UI::getTextSize("]").x);
+            UI::specOut(vec2(16.0f, 32.0f), 80);
+            UI::specOut(vec2(UI::width - 20.0f - w, 32.0f), 80);
         }
 
         if (canFlipPage(1)) {
