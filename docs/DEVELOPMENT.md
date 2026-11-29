@@ -75,9 +75,9 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 |---|---|
 | 첫 인자 (Linux는 `-l`) | 시작할 레벨 파일 |
 | `--pos=room,x,y,z,angle` | 라라의 시작 위치, 각도는 도 (Windows, macOS) |
-| `--give=item[,item...]` | 시작할 때 인벤토리에 넣을 아이템 (Windows, macOS). `KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, 무기 `SHOTGUN` `MAGNUMS` `UZIS` `AUTOPISTOLS` `HARPOON` `M16` `GRENADE`(탄창 하나와 함께), `MEDIKIT_SMALL` `MEDIKIT_BIG` `FLARES` 또는 타입 번호(TR2는 1000을 더한 값, 예: 1140). 같은 이름을 반복하면 그 수만큼 들어감(모두 15개까지) |
+| `--give=item[,item...]` | 시작할 때 인벤토리에 넣을 아이템 (Windows, macOS). `KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, 무기 `SHOTGUN` `MAGNUMS` `UZIS` `AUTOPISTOLS` `HARPOON` `M16` `GRENADE`(탄창 하나와 함께), `MEDIKIT_SMALL` `MEDIKIT_BIG` `FLARES` 또는 타입 번호(TR2는 1000을 더한 값, 예: 1140). 탄약 `SHOTGUN_AMMO` `MAGNUMS_AMMO` `UZIS_AMMO` `AUTOPISTOLS_AMMO` `HARPOON_AMMO` `M16_AMMO` `GRENADE_AMMO`, `LEADBAR`도 있음. 같은 이름을 반복하면 그 수만큼 들어감(모두 31개까지). `이름:N`은 인벤토리 단위(무기는 탄 수, 탄약은 탄창 수, 조명탄은 개수)로 N이 될 때까지 채움: 이미 N 이상이면 그대로(F11이 이 형식으로 씀). 모르는 이름은 로그에 `! --give: unknown item`. `ALL`은 그 레벨의 열쇠 1..4·퍼즐 1..4·퀘스트 1..2(TR1은 납 막대도)를 각각 "레벨에 놓인 수"와 "받는 곳의 수(열쇠·퍼즐 구멍, 징·기폭 장치는 열쇠 2, 마이다스의 손은 납 막대)" 중 큰 만큼, 가진 수를 빼고 줌(`Lara::giveLevelItems`). 받는 곳으로 세므로 다른 레벨에서 가져오거나 스크립트가 주는 아이템(수도원의 세라프, 저택 열쇠)도 들어감. 이미 쓴 구멍도 세므로 세이브 중간에 쓰면 남는 아이템이 생길 수 있음 |
 | `--activate=index[,index...]` | 레벨 시작 1초 뒤 작동시킬 엔티티 번호 |
-| `--load` (Linux는 `-s`도) | 로고와 인트로 영상을 건너뛰고, 타이틀 메뉴가 열리면 메뉴에서 고른 것처럼 마지막 세이브를 바로 불러옴: 체크포인트가 있으면 그것, 없으면 가장 나중 레벨. 세이브가 없으면 메뉴에 머무름. 레벨 파일을 함께 주면 쓰이지 않음 |
+| `--load` (Linux는 `-s`도) | 로고와 인트로 영상을 건너뛰고, 타이틀 메뉴가 열리면 메뉴에서 고른 것처럼 마지막 세이브를 바로 불러옴: 현재 위치(가장 최근 저장)가 있으면 그것, 없으면 가장 나중 레벨, 그것도 없으면 마지막에 쓴 슬롯. 세이브가 없으면 메뉴에 머무름. 레벨 파일을 함께 주면 쓰이지 않음 |
 | `-d dir`, `-f` (Linux) | 데이터 폴더, 전체 화면 |
 | `--high-dpi` (Windows) | 고해상도 DPI 인식 |
 
@@ -96,6 +96,11 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 - **사용자의 세이브 위치에서 재현**: 세이브를 스크래치 폴더에 복사하고 `HOME`을 그 폴더로 바꿔 `--load`로 실행합니다. 메뉴 조작이나 LOADCP 훅 없이 세이브 위치에서 바로 시작합니다.
 - 세이브와 설정, 스크린샷: Windows `%APPDATA%\OpenLara\tr1`, `tr2`; Linux `~/.openlara/tr1`, `tr2`; macOS `~/Library/Application Support/OpenLara/tr1`, `tr2`.
 - 키: `F` FPS 표시, `F12` 스크린샷(세이브 폴더에 `screenshot_NNNN.jpg`, 저장한 경로는 로그에 남음).
+- **`F11` 위치·아이템 표시**(토글, 모든 빌드): 레벨 파일, 방·좌표·각도·체력, 인벤토리(권총 제외)를 화면 왼쪽 위에 매 프레임 표시합니다(`Level::stateInfo`, `UI::renderHelp`).
+  켤 때마다 그 자리에서 시작하는 실행 줄(`<레벨> --pos=… --give=이름:N,…`)을 로그(`info: …`)와 세이브 폴더의 `positions.txt`에 덧붙입니다. 영상·컷신 중에는 아무것도 쓰지 않습니다.
+  그 줄로 레벨을 처음부터 열고 다시 F11을 누르면 같은 줄이 나옵니다(황제의 무덤에서 확인). 문·적·플립맵 같은 레벨 상태와 매달림·수영 같은 자세는 담지 않으므로, 그것까지 필요하면 세이브와 `--load`를 씁니다.
+  글꼴에 밑줄이 없어 화면에서는 `KEY ITEM 2`처럼 공백으로 보입니다.
+- SDL2(Linux) 빌드에는 `_OS_LINUX`가 정의되지 않아 `H` 도움말이 나오지 않습니다(이전부터). F11 표시는 그 조건 밖에 두었습니다.
 - 화면의 FPS 줄은 로그에도 남습니다: `FPS: 120 DIP: 20 TRI: 4384 RT: 2` (드로 콜, 삼각형, 렌더 타깃 전환 수).
 
 ## 4. 테스트 위치
@@ -378,6 +383,15 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 
 ## 9. 디버깅·테스트 절차
 
+- **세이브 구조** ([savegame.h](../src/savegame.h)):
+  - `savegame.dat`: 현재 위치(체크포인트, 게임마다 하나)와 레벨마다의 레벨 시작(레벨을 넘어갈 때 자동, 레벨 다시 시작과 통계). 형식은 예전 그대로입니다.
+  - `savegame_01.dat` … `savegame_16.dat`: 플레이어 슬롯. 파일 하나에 `savegame.dat`과 같은 형식(`OLS2`, 크기, 데이터)으로 슬롯 하나가 들어 있습니다.
+    메모리에서는 `saveSlots`에 함께 들고 `SaveSlot::user`(1..16)로 구분합니다. `getSaveSlot`·`removeSaveSlot`·`writeSaveSlots`는 플레이어 슬롯을 건너뛰므로 레벨이 끝나도 지워지지 않습니다.
+    예전 빌드는 이 파일들을 모르므로 되돌아가도 `savegame.dat`은 그대로 읽힙니다.
+  - 슬롯에 저장하면(`Level::saveGame`의 `user`) 그 파일과 함께 현재 위치도 다시 써서, 9 키와 `--load`는 늘 가장 최근 저장을 엽니다. 슬롯 파일은 시작할 때 `savegame.dat`을 읽은 뒤 16개를 읽습니다(웹은 비동기).
+  - 저장 화면(`PAGE_SAVEGAME`)은 5 키와 TR1 세이브 크리스탈이 엽니다. 예전의 예/아니요 대신 슬롯 목록이며, 열던 액션 입력으로 바로 저장되지 않게 `lastKey`를 액션으로 두고 시작합니다.
+  - 목록이 `OPTIONS_VISIBLE`(16줄)보다 길면 `Inventory::renderOptionList`가 선택을 가운데 두고 스크롤하며, 위아래에 화살표를 그립니다.
+    위 화살표는 `"["`가 아니라 글리프 80을 `UI::specOut`으로 그립니다. `textOut`은 `[`를 자막 태그의 끝으로 보고 거기서 멈추기 때문입니다(인벤토리 페이지의 위 화살표 `"["`가 보이지 않는 것도 같은 이유, 이전부터).
 - **세이브 백업이 먼저**입니다. 세이브(Windows `%APPDATA%\OpenLara\tr2\savegame.dat`, Linux `~/.openlara/tr2/savegame.dat`)를 테스트 전에 복사하고, 사용자 동의 없이 바꾸지 않습니다. 테스트가 끝나면 `cmp`로 그대로인지 확인합니다. 하네스는 `HOME`을 스크래치 폴더로 바꿔 실제 세이브를 건드리지 않게 합니다.
 - **임시 디버그 코드는 줄 끝에 `// DEBUG_TMP`** 를 붙여 독립된 줄로 넣고, 커밋·배포 전에 `sed -i '/DEBUG_TMP/d'`(macOS는 `sed -i ''`)로 지웁니다.
   - 원래 코드 줄 끝에 태그를 붙이면 그 줄까지 지워집니다.

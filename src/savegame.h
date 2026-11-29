@@ -7,6 +7,7 @@
 #define MAX_TRACKS_COUNT      256
 
 #define SAVE_FILENAME       "savegame.dat"
+#define SAVE_USER_SLOTS     16   // the slots the player saves to, each in a file of its own (savegame_01.dat...)
 #define SAVE_MAGIC          FOURCC("OLS2")
 
 enum SaveResult {
@@ -99,6 +100,9 @@ struct SaveState {
 struct SaveSlot {
     uint32 size;
     uint8  *data;
+    int    user; // 0: savegame.dat (the current position and the level starts), 1..SAVE_USER_SLOTS: a slot of the player
+
+    SaveSlot() : size(0), data(NULL), user(0) {}
 
     TR::LevelID getLevelID() const {
         return TR::LevelID(((SaveStats*)data)->level);
@@ -109,6 +113,7 @@ struct SaveSlot {
     }
 
     static int cmp(const SaveSlot &a, const SaveSlot &b) {
+        if (a.user != b.user) return a.user < b.user ? -1 : +1;
         uint32 ia = *(uint32*)a.data; // level + checkpoint flag
         uint32 ib = *(uint32*)b.data;
         if (ia < ib) return -1;
@@ -121,6 +126,7 @@ Array<SaveSlot> saveSlots;
 SaveResult      saveResult;
 int             loadSlot;
 SaveStats       saveStats;
+int             saveUserLast = 1; // the slot of the player saved to or loaded last, the save list starts on it
 
 void freeSaveSlots() {
     for (int i = 0; i < saveSlots.length; i++)
@@ -128,12 +134,67 @@ void freeSaveSlots() {
     saveSlots.clear();
 }
 
+// the slots of savegame.dat only (the slots of the player come from their own files)
+void freeBaseSaveSlots() {
+    for (int i = 0; i < saveSlots.length; i++)
+        if (!saveSlots[i].user) {
+            delete[] saveSlots[i].data;
+            saveSlots.remove(i);
+            i--;
+        }
+}
+
+void getUserSlotName(char *name, int user) {
+    sprintf(name, "savegame_%02d.dat", user);
+}
+
+int getUserSlot(int user) {
+    for (int i = 0; i < saveSlots.length; i++)
+        if (saveSlots[i].user == user)
+            return i;
+    return -1;
+}
+
+void removeUserSlot(int user) {
+    int i = getUserSlot(user);
+    if (i > -1) {
+        delete[] saveSlots[i].data;
+        saveSlots.remove(i);
+    }
+}
+
+// a file of a slot of the player is savegame.dat with that one slot in it
+void readUserSlot(Stream *stream, int user) {
+    uint32 magic;
+    if (stream->size < 8 || stream->read(magic) != SAVE_MAGIC)
+        return;
+    SaveSlot slot;
+    stream->read(slot.size);
+    if (slot.size < sizeof(SaveStats) || stream->pos + int(slot.size) > stream->size)
+        return;
+    stream->read(slot.data, slot.size);
+    slot.user = user;
+    removeUserSlot(user);
+    saveSlots.push(slot);
+    saveSlots.sort();
+}
+
+uint8* writeUserSlot(const SaveSlot &slot, int &size) {
+    size = 4 + 4 + slot.size;
+    uint8 *data = new uint8[size];
+    uint32 magic = SAVE_MAGIC;
+    memcpy(data + 0, &magic, 4);
+    memcpy(data + 4, &slot.size, 4);
+    memcpy(data + 8, slot.data, slot.size);
+    return data;
+}
+
 void readSaveSlots(Stream *stream) {
     uint32 magic;
     if (stream->size < 4 || stream->read(magic) != SAVE_MAGIC)
         return;
 
-    freeSaveSlots();
+    freeBaseSaveSlots();
 
     SaveSlot slot;
     while (stream->pos < stream->size) {
@@ -146,7 +207,8 @@ void readSaveSlots(Stream *stream) {
 uint8* writeSaveSlots(int &size) {
     size = 4;
     for (int i = 0; i < saveSlots.length; i++)
-        size += 4 + saveSlots[i].size;
+        if (!saveSlots[i].user)
+            size += 4 + saveSlots[i].size;
 
     uint8 *data = new uint8[size];
     uint8 *ptr  = data;
@@ -157,6 +219,7 @@ uint8* writeSaveSlots(int &size) {
 
     for (int i = 0; i < saveSlots.length; i++) {
         SaveSlot &s = saveSlots[i];
+        if (s.user) continue;
         memcpy(ptr + 0, &s.size,  4);
         memcpy(ptr + 4, s.data,   s.size);
         ptr += 4 + s.size;
@@ -170,6 +233,8 @@ void removeSaveSlot(TR::LevelID levelID, bool checkpoint) {
 
     for (int i = 0; i < saveSlots.length; i++) {
         SaveSlot &slot = saveSlots[i];
+        if (slot.user)
+            continue; // the slots of the player stay till the player saves over them
 
         TR::LevelID id = slot.getLevelID();
 
@@ -190,6 +255,8 @@ int getSaveSlot(TR::LevelID levelID, bool checkpoint) {
 
     for (int i = 0; i < saveSlots.length; i++) {
         SaveSlot &slot = saveSlots[i];
+        if (slot.user)
+            continue; // the slots of the player stay till the player saves over them
 
         TR::LevelID id = slot.getLevelID();
 

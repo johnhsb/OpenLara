@@ -152,9 +152,26 @@ void loadSettings(Stream *stream, void *userData) {
     Game::startLevel((Stream*)userData);
 }
 
+static void readUserSlotAsync(Stream *stream, void *userData) {
+    if (!stream)
+        return; // an empty slot
+    readUserSlot(stream, int(intptr_t(userData)));
+    delete stream;
+}
+
+// the slots of the player, each in a file of its own
+static void readUserSlots() {
+    for (int i = 1; i <= SAVE_USER_SLOTS; i++) {
+        char name[32];
+        getUserSlotName(name, i);
+        osReadSlot(new Stream(name, NULL, 0, readUserSlotAsync, (void*)intptr_t(i)));
+    }
+}
+
 static void readSlotAsync(Stream *stream, void *userData) {
     if (!stream) {
         saveResult = SAVE_RESULT_ERROR;
+        readUserSlots();
         return;
     }
 
@@ -162,6 +179,7 @@ static void readSlotAsync(Stream *stream, void *userData) {
     delete stream;
 
     saveResult = SAVE_RESULT_SUCCESS;
+    readUserSlots();
 }
 
 void readSlots() {
@@ -290,13 +308,6 @@ namespace Game {
         Core::deltaTime = dt;
     }
 
-    void quickSave() {
-        if (!level || TR::isTitleLevel(level->level.id) || TR::isCutsceneLevel(level->level.id)) {
-            return;
-        }
-        level->saveGame(level->level.id, true, false);
-    }
-
     void quickLoad(bool forced = false) {
         if (!level) return;
 
@@ -356,9 +367,9 @@ namespace Game {
         }
     #endif
 
-        if (Input::down[ik5] && !inventory->isActive()) {
-            if (level->players[0]->canSaveGame())
-                quickSave();
+        if (Input::down[ik5] && !inventory->isActive()) { // the list of the slots of the player, as F5 of the original
+            if (level->players[0]->canSaveGame() && !TR::isTitleLevel(level->level.id) && !TR::isCutsceneLevel(level->level.id))
+                level->invShow(0, Inventory::PAGE_SAVEGAME, -1);
             Input::down[ik5] = false;
         }
 

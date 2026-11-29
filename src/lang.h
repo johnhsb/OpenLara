@@ -494,6 +494,7 @@ const char *helpTextFormat =
     "Start - add second player or restore Lara@"
     "H - Show or hide this help@"
     "F - Show or hide FPS@"
+    "F11 - Show or hide position and items@"
     "ALT and ENTER - Fullscreen@"
     "5 - Save Game@"
     "9 - Load Game@"

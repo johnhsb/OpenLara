@@ -54,7 +54,7 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 |---|---|
 | 첫 인자 (Linux는 `-l`) | 시작할 레벨 파일 |
 | `--pos=room,x,y,z,angle` | 라라의 시작 위치 (Windows, macOS) |
-| `--give=item[,item...]` | 시작할 때 인벤토리에 넣을 아이템 (Windows, macOS) |
+| `--give=item[,item...]` | 시작할 때 인벤토리에 넣을 아이템 (Windows, macOS). `ALL`은 그 레벨에 필요한 열쇠·퍼즐·퀘스트 아이템 전부, `이름:N`은 그 아이템을 N개(무기는 탄 수)로 채움 |
 | `--activate=index[,index...]` | 시작 1초 뒤 작동시킬 엔티티 |
 | `--load` (Linux는 `-s`도) | 타이틀 메뉴를 거치지 않고 마지막 세이브를 바로 불러옴 |
 | `-d dir`, `-f` (Linux) | 데이터 폴더, 전체 화면 |
@@ -66,12 +66,25 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 OpenLara.exe --give=PUZZLE_4
 ```
 
+`--give=ALL`은 그 레벨의 열쇠·퍼즐·퀘스트 아이템을 진행에 필요한 만큼 한꺼번에 줍니다. 이미 가진 것은 빼고 모자란 만큼만 들어오고, 다른 이름과 함께 쓸 수 있습니다(예: `--give=ALL,M16`).
+
+게임 중에 **F11**을 누르면 레벨, 라라의 방·좌표·각도·체력, 인벤토리가 화면에 나타나고(다시 누르면 사라짐), 그 자리에서 같은 아이템으로 시작하는
+실행 줄이 세이브 폴더의 `positions.txt`에 한 줄씩 쌓입니다. 그대로 복사해 실행하면 됩니다.
+
+```
+DATA/EMPRTOMB.TR2 --pos=74,73610,32256,57115,90 --give=SHOTGUN:302,UZIS:1500,MEDIKIT_SMALL:15,KEY_ITEM_2:1,FLARES:33
+```
+
 얼음 궁전의 새 괴물과 다시 싸우려면, 레벨을 처음부터 열고 탈리온 옆에서 시작합니다. 탈리온을 주우면 괴물이 깨어나고, 쓰러뜨리면 레벨이 끝납니다.
 무기(`SHOTGUN`, `M16`, `GRENADE` 등)와 메디킷(`MEDIKIT_BIG`)도 `--give`로 줄 수 있습니다.
 
 ```
 OpenLara.exe data/icecave.tr2 --pos=127,58880,9984,30208,270 --give=M16,M16,M16,GRENADE,GRENADE,MEDIKIT_BIG,MEDIKIT_BIG
 ```
+
+**저장 슬롯**: 게임 중 **5**를 누르면(TR1은 세이브 크리스탈도) 슬롯 16개의 목록이 열립니다. 위아래로 골라 액션 키로 저장하고, Esc로 닫습니다.
+목록은 마지막에 쓴 슬롯에서 시작하므로 5와 액션 키를 이어 누르면 빠르게 저장됩니다. 패스포트의 불러오기 목록에는 "현재 위치"(가장 최근 저장),
+번호가 붙은 슬롯, 각 레벨의 시작이 차례로 나오고, 길면 스크롤됩니다. **9**는 가장 최근 저장을 바로 불러옵니다.
 
 세이브와 설정, F12 스크린샷은 게임별 폴더에 저장됩니다 (Windows: `%APPDATA%\OpenLara\tr1`, `tr2`; Linux: `~/.openlara/tr1`, `tr2`;
 macOS: `~/Library/Application Support/OpenLara/tr1`, `tr2`).

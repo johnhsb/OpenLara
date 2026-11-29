@@ -1074,7 +1074,7 @@ void vrCompose() {}
 
 // the level to start with (the first argument that is no option) and the testing options of the command line:
 // --pos=room,x,y,z,angle puts Lara there in the first level, --give=item[,item...] puts keys or puzzle items
-// (KEY_ITEM_2, PUZZLE_1...) into the inventory, --activate=index[,index...] triggers entities a second in
+// (KEY_ITEM_2, PUZZLE_1...; ALL: those the level needs) into the inventory, --activate=index[,index...] triggers entities a second in
 static const char* parseCommandLine(int argc, char **argv) {
     const char *levelName = NULL;
     for (int i = 1; i < argc; i++) {
@@ -1102,16 +1102,15 @@ static const char* parseCommandLine(int argc, char **argv) {
         if (strcmp(arg, "--load") == 0)
             laraStartPos.load = true;
         if (strncmp(arg, "--give=", 7) == 0) {
-            int count = 0;
-            for (const char *v = arg + 7; *v && count < COUNT(laraStartPos.give) - 1; ) {
+            for (const char *v = arg + 7; *v; ) {
                 char name[64];
                 int len = 0;
                 while (*v && *v != ',' && len < int(sizeof(name)) - 1) name[len++] = *v++;
                 name[len] = 0;
+                while (*v && *v != ',') v++;
                 if (*v == ',') v++;
-                laraStartPos.give[count++] = laraStartItem(name);
+                laraStartGive(name);
             }
-            laraStartPos.give[count] = TR::Entity::NONE;
         }
     }
     if (laraStartPos.set)

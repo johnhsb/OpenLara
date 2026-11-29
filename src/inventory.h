@@ -23,6 +23,7 @@
 
 #define TITLE_LOADING         64.0f
 #define LINE_HEIGHT           20.0f
+#define OPTIONS_VISIBLE       16      // the lines of a list on the screen, a longer one scrolls
 
 static const struct OptionItem *waitForKey = NULL;
 
@@ -128,7 +129,12 @@ struct OptionItem {
             case TYPE_EMPTY   : break;
             case TYPE_BUTTON  : {
                 const char *caption = STR[offset ? StringID(offset) : title];
-                UI::textOut(vec2(x, y), caption, UI::aCenter, w);
+                if (icon) { // a slot of the player: its number, then the level saved in it ("-" for none)
+                    char buf[128];
+                    snprintf(buf, sizeof(buf), "%d. %s", icon, offset ? caption : "-");
+                    UI::textOut(vec2(x, y), buf, UI::aCenter, w);
+                } else
+                    UI::textOut(vec2(x, y), caption, UI::aCenter, w);
                 break;
             }
             case TYPE_PARAM : 
@@ -259,6 +265,21 @@ struct Inventory {
     TR::LevelID nextLevel; // toggle result
     ControlKey  lastKey;
 
+    OptionItem  optSaveSlots[2 + SAVE_USER_SLOTS]; // the save page: its title, a gap, the slots of the player
+
+    void initSaveSlots() {
+        optSaveSlots[0] = OptionItem(OptionItem::TYPE_TITLE, STR_SAVEGAME);
+        optSaveSlots[1] = OptionItem();
+        for (int i = 1; i <= SAVE_USER_SLOTS; i++) {
+            OptionItem &item = optSaveSlots[1 + i];
+            item = OptionItem(OptionItem::TYPE_BUTTON);
+            item.icon = i;
+            int index = getUserSlot(i);
+            if (index > -1)
+                item.offset = TR::LEVEL_INFO[saveSlots[index].getLevelID()].title;
+        }
+    }
+
     mat4        head;
     
     int slot;
@@ -368,24 +389,31 @@ struct Inventory {
             optLoadSlots.push(OptionItem( OptionItem::TYPE_TITLE,  STR_SELECT_LEVEL ));
             optLoadSlots.push(OptionItem( ));
 
-            for (int i = 0; i < saveSlots.length; i++) {
-                const SaveSlot &slot = saveSlots[i];
+            // the current position (the latest save), the slots of the player by number, the starts of the levels
+            for (int pass = 0; pass < 3; pass++)
+                for (int i = 0; i < saveSlots.length; i++) {
+                    const SaveSlot &slot = saveSlots[i];
 
-                TR::LevelID id = slot.getLevelID();
+                    TR::LevelID id = slot.getLevelID();
 
-                if (TR::getGameVersionByLevel(id) != (level->version & TR::VER_VERSION))
-                    continue;
+                    if (TR::getGameVersionByLevel(id) != (level->version & TR::VER_VERSION))
+                        continue;
 
-                // a slot of the title (left by old saves) has no level to load, its empty title reads as the language name
-                if (TR::isTitleLevel(id))
-                    continue;
+                    // a slot of the title (left by old saves) has no level to load, its empty title reads as the language name
+                    if (TR::isTitleLevel(id))
+                        continue;
 
-                OptionItem item;
-                item.type   = OptionItem::TYPE_BUTTON;
-                item.offset = slot.isCheckpoint() ? STR_CURRENT_POSITION : TR::LEVEL_INFO[id].title;
-                item.color  = i; // color as slot index
-                optLoadSlots.push(item);
-            }
+                    int kind = slot.user ? 1 : (slot.isCheckpoint() ? 0 : 2);
+                    if (kind != pass)
+                        continue;
+
+                    OptionItem item;
+                    item.type   = OptionItem::TYPE_BUTTON;
+                    item.offset = kind == 0 ? STR_CURRENT_POSITION : TR::LEVEL_INFO[id].title;
+                    item.color  = i; // color as slot index
+                    item.icon   = slot.user;
+                    optLoadSlots.push(item);
+                }
 /*
             #ifdef _DEBUG
                 int passportSlotCount = 0;
@@ -965,7 +993,9 @@ struct Inventory {
 
             if (curPage == PAGE_SAVEGAME) {
                 phaseRing = active ? 1.0f : 0.0f;
-                slot = 1;
+                slot      = saveUserLast + 1; // the list starts on the slot saved to or loaded last
+                lastKey   = cAction;          // a new press saves, not the one that opened it (a save crystal)
+                initSaveSlots();
             } else {
                 if (curPage != PAGE_LEVEL_STATS)
                     game->playSound(active ? TR::SND_INV_SHOW : TR::SND_INV_HIDE, p);
@@ -1297,20 +1327,23 @@ struct Inventory {
             if (Input::lastState[playerIndex] != cMAX) {
                 toggle(playerIndex, targetPage);
             }
-        } else if (page == PAGE_SAVEGAME) {
-            if (Input::lastState[playerIndex] == cLeft || Input::lastState[playerIndex] == cRight)
-                slot ^= 1;
+        } else if (page == PAGE_SAVEGAME) { // the slots of the player, lines 2.. of optSaveSlots
+            if (key != lastKey) {
+                if (key == cUp || key == cDown) {
+                    slot = (slot - 2 + (key == cUp ? SAVE_USER_SLOTS - 1 : 1)) % SAVE_USER_SLOTS + 2;
+                    game->playSound(TR::SND_INV_PAGE);
+                }
 
-            if (key == cAction) {
-                if (slot == 1) {
-                    if (index > -1) {
+                if (key == cAction) {
+                    if (index > -1) { // a save crystal is used up
                         TR::Entity &e = game->getLevel()->entities[index];
                         Controller *controller = (Controller*)e.controller;
                         controller->deactivate(true);
                     }
-                    game->saveGame(game->getLevel()->id, index > -1, false);
-                }
-                toggle(playerIndex, targetPage);
+                    game->saveGame(game->getLevel()->id, true, false, slot - 1);
+                    toggle(playerIndex, targetPage);
+                } else if (key == cInventory)
+                    toggle(playerIndex, targetPage);
             }
 
         } else if (index == targetIndex && targetPage == page && ready) {
@@ -1626,23 +1659,39 @@ struct Inventory {
             return;
 
         float width  = 320.0f;
-        float height = optionsCount * LINE_HEIGHT + 8;
-
         if (item->type == TR::Entity::INV_CONTROLS || item->type == TR::Entity::INV_DETAIL)
             width += 80;
 
+        renderOptionList(options, optionsCount, slot, width, &item->getSettings(this));
+    }
+
+    // a list longer than the screen (many saves) shows OPTIONS_VISIBLE lines around the chosen one, the arrows above
+    // and below tell there are more
+    void renderOptionList(const OptionItem *options, int optionsCount, int active, float width, Core::Settings *stg) {
+        int first = 0, shown = optionsCount;
+        if (optionsCount > OPTIONS_VISIBLE) {
+            shown = OPTIONS_VISIBLE;
+            first = clamp(active - shown / 2, 0, optionsCount - shown);
+        }
+
+        float height = shown * LINE_HEIGHT + 8;
         float x = ( UI::width  - width  ) * 0.5f + getEyeOffset();
         float y = ( UI::height - height ) * 0.5f + LINE_HEIGHT;
 
     // background
         UI::renderBar(CTEX_OPTION, vec2(x, y - 16.0f), vec2(width, height), 0.0f, 0, 0xC0000000);
 
+        if (first > 0) // the up arrow glyph ("[" ends a text, the tags of the subtitles)
+            UI::specOut(vec2(x + width * 0.5f - 6.0f, y - 20.0f), 80);
+
         x     += 8.0f;
         width -= 16.0f;
 
-        Core::Settings &stg = item->getSettings(this);
-        for (int i = 0; i < optionsCount; i++)
-            y = options[i].render(x, y, width, slot == i, &stg);
+        for (int i = first; i < first + shown; i++)
+            y = options[i].render(x, y, width, active == i, stg);
+
+        if (first + shown < optionsCount)
+            UI::textOut(vec2(x - 8.0f, y + 14.0f), "]", UI::aCenter, width + 16.0f);
     }
 
 
@@ -2253,11 +2302,7 @@ struct Inventory {
         float eye = getEyeOffset() * 0.5f;
 
         if (page == PAGE_SAVEGAME) {
-            UI::renderBar(CTEX_OPTION, vec2(UI::width / 2 - 120, 240 - 14), vec2(240, LINE_HEIGHT - 6), 1.0f, 0x802288FF, 0, 0, 0);
-            UI::textOut(vec2(0, 240), pageTitle[page], UI::aCenter, UI::width);
-            UI::renderBar(CTEX_OPTION, vec2(-slot * 48 + UI::width / 2, 240 + 24 - 16), vec2(48, 18), 1.0f, 0xFFD8377C, 0);
-            UI::textOut(vec2(UI::width / 2 - 48, 240 + 24), STR_YES, UI::aCenter, 48);
-            UI::textOut(vec2(UI::width / 2, 240 + 24), STR_NO, UI::aCenter, 48);
+            renderOptionList(optSaveSlots, COUNT(optSaveSlots), slot, 320.0f, &settings);
             return;
         }
 

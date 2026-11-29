@@ -311,7 +311,17 @@ struct Level : IGame {
         }
     }
 
-    virtual void saveGame(TR::LevelID id, bool checkpoint, bool updateStats) {
+    static void saveUserWriteAsync(Stream *stream, void *userData) {
+        if (stream != NULL) {
+            delete[] stream->data;
+            delete stream;
+        } else
+            UI::showHint(STR_HINT_SAVING_ERROR, 3.0f);
+    }
+
+    // user: a slot of the player (1..SAVE_USER_SLOTS) written to its own file, the current position of savegame.dat
+    // is written along (the latest save, the one quick load and --load take)
+    virtual void saveGame(TR::LevelID id, bool checkpoint, bool updateStats, int user = 0) {
         ASSERT(saveResult != SAVE_RESULT_WAIT);
 
         if (saveResult == SAVE_RESULT_WAIT)
@@ -334,6 +344,20 @@ struct Level : IGame {
         } else {
             removeSaveSlot(id, checkpoint); // remove checkpoints and level saves
             saveSlots.push(createSaveSlot(id, checkpoint));
+
+            if (user > 0 && user <= SAVE_USER_SLOTS) {
+                removeUserSlot(user);
+                SaveSlot slot = createSaveSlot(id, true);
+                slot.user = user;
+                saveSlots.push(slot);
+                saveUserLast = user;
+
+                char name[32];
+                getUserSlotName(name, user);
+                int size;
+                uint8 *data = writeUserSlot(slot, size);
+                osWriteSlot(new Stream(name, (const char*)data, size, saveUserWriteAsync, this));
+            }
         }
 
         saveSlots.sort();
@@ -351,6 +375,8 @@ struct Level : IGame {
     virtual void loadGame(int slot) {
         LOG("Load Game...\n");
         loadSlot = slot;
+        if (slot > -1 && slot < saveSlots.length && saveSlots[slot].user)
+            saveUserLast = saveSlots[slot].user;
     }
 
     void clearInventory() {
@@ -954,8 +980,61 @@ struct Level : IGame {
         return true;
     }
 
-    virtual void invAdd(TR::Entity::Type type, int count) {
-        inventory->add(type, count);
+    virtual void invAdd(TR::Entity::Type type, int count, bool smart) {
+        inventory->add(type, count, smart);
+    }
+
+    // F11: the level, Lara's place and the inventory as lines for the screen. record writes them as the command line
+    // that starts her there with those items (--pos, --give with the counts) to the log and to positions.txt in the
+    // save folder of the game
+    virtual void stateInfo(char *text, int size, bool record) {
+        text[0] = 0;
+        Lara *lara = (Lara*)getLara(0);
+        if (!lara || level.isTitle() || level.isCutsceneLevel() || inventory->video)
+            return;
+
+        char file[255];
+        TR::getGameLevelFile(file, level.version, level.id);
+        int room  = lara->getRoomIndex();
+        int x     = int(lara->pos.x);
+        int y     = int(lara->pos.y);
+        int z     = int(lara->pos.z);
+        int angle = int(normalizeAngle(lara->angle.y) * RAD2DEG + 0.5f) % 360;
+
+        char cmd[1024];
+        int c = 0, t = 0;
+        #define INFO_ADD(buf, len, ...) len += snprintf(buf + len, max(0, int(sizeof(buf)) - len), __VA_ARGS__), len = min(len, int(sizeof(buf)) - 1)
+        #define TEXT_ADD(...) t += snprintf(text + t, max(0, size - t), __VA_ARGS__), t = min(t, size - 1)
+        INFO_ADD(cmd, c, "%s --pos=%d,%d,%d,%d,%d", file, room, x, y, z, angle);
+        TEXT_ADD("%s@ROOM %d   X %d   Y %d   Z %d   ANGLE %d@HEALTH %d@@", file, room, x, y, z, angle, int(lara->health));
+
+        int count = 0;
+        for (int i = 0; i < inventory->itemsCount; i++) {
+            Inventory::Item *item = inventory->items[i];
+            if (!TR::Entity::isPickup(TR::Level::convFromInv(item->type)) || item->type == TR::Entity::INV_PISTOLS)
+                continue; // the pistols come with every level
+            char buf[16], name[64];
+            strcpy(name, laraItemName(item->type, buf));
+            INFO_ADD(cmd, c, "%s%s:%d", count ? "," : " --give=", name, item->count);
+            for (char *ch = name; *ch; ch++)
+                if (*ch == '_') *ch = ' '; // the font has no underscore
+            TEXT_ADD("%s %d%s", name, item->count, (++count % 3) ? "      " : "@");
+        }
+        if (!count)
+            TEXT_ADD("NO ITEMS");
+        #undef INFO_ADD
+        #undef TEXT_ADD
+
+        if (record) {
+            LOG("info: %s\n", cmd);
+            char path[sizeof(saveDir) + 16];
+            sprintf(path, "%spositions.txt", saveDir);
+            FILE *f = fopen(path, "a");
+            if (f) {
+                fprintf(f, "%s\n", cmd);
+                fclose(f);
+            }
+        }
     }
 
     virtual int* invCount(TR::Entity::Type type) { 
@@ -3231,14 +3310,22 @@ struct Level : IGame {
         }
 
     // --load: once the title menu is open and the slots are read, the latest save is chosen as from the menu
-    // (the checkpoint, else the furthest level)
+    // (the current position, the latest save of any slot, else the furthest level, else a slot of the player)
         if (laraStartPos.load && level.isTitle() && saveSlots.length && inventory->active && inventory->phaseRing == 1.0f &&
             inventory->titleTimer == 0.0f && nextLevel == TR::LVL_MAX) {
             laraStartPos.load = false;
-            int slot = saveSlots.length - 1;
-            for (int i = 0; i < saveSlots.length; i++)
+            int slot = -1, start = -1;
+            for (int i = 0; i < saveSlots.length; i++) {
+                if (saveSlots[i].user)
+                    continue;
                 if (saveSlots[i].isCheckpoint())
                     slot = i;
+                else
+                    start = i;
+            }
+            if (slot == -1) slot = start;
+            if (slot == -1) slot = getUserSlot(saveUserLast);
+            if (slot == -1) slot = 0;
             loadGame(slot);
             inventory->toggle();
         }

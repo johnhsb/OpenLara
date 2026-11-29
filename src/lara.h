@@ -35,31 +35,84 @@ static struct LaraStartPos {
     vec3  pos;
     float angle;
     int   activate[8];   // entities to trigger once the level starts (for testing), -1 ends the list
-    int   give[16];      // items to put into the inventory once the level starts (for testing), NONE ends the list
+    int   give[32];      // items to put into the inventory once the level starts (for testing), NONE ends the list
+    int   giveCount[32]; // NAME:N of --give, the item is topped up to N (0: one pickup of it)
     float wait;          // seconds since the start, the entities are triggered a moment in (heard after the loading)
     bool  load;          // load the latest save at once instead of the title menu (for testing)
-} laraStartPos = { false, 0, vec3(0.0f), 0.0f, { -1 }, { TR::Entity::NONE }, 0.0f, false };
+    bool  giveAll;       // --give=ALL: the keys, puzzle and quest items the level needs (for testing)
+} laraStartPos = { false, 0, vec3(0.0f), 0.0f, { -1 }, { TR::Entity::NONE }, { 0 }, 0.0f, false, false };
 
-// the item of a name given for testing: a key, puzzle or quest item, a weapon, a medikit, flares or a type number
+// the names of the items --give takes and the F11 info writes: keys, puzzle and quest items, weapons, ammo,
+// medikits and flares (any other item goes by its type number)
+static const struct LaraItemName { const char *name; TR::Entity::Type type; } laraItemNames[] = {
+    { "KEY_ITEM_1", TR::Entity::KEY_ITEM_1 }, { "KEY_ITEM_2", TR::Entity::KEY_ITEM_2 },
+    { "KEY_ITEM_3", TR::Entity::KEY_ITEM_3 }, { "KEY_ITEM_4", TR::Entity::KEY_ITEM_4 },
+    { "PUZZLE_1",   TR::Entity::PUZZLE_1   }, { "PUZZLE_2",   TR::Entity::PUZZLE_2   },
+    { "PUZZLE_3",   TR::Entity::PUZZLE_3   }, { "PUZZLE_4",   TR::Entity::PUZZLE_4   },
+    { "QUEST_ITEM_1", TR::Entity::QUEST_ITEM_1 }, { "QUEST_ITEM_2", TR::Entity::QUEST_ITEM_2 },
+    { "LEADBAR",    TR::Entity::LEADBAR    },
+// weapons with a clip of ammo (several names of one give more), the medikits and the flares
+    { "SHOTGUN",     TR::Entity::SHOTGUN     }, { "MAGNUMS", TR::Entity::MAGNUMS }, { "UZIS", TR::Entity::UZIS },
+    { "AUTOPISTOLS", TR::Entity::AUTOPISTOLS }, { "HARPOON", TR::Entity::HARPOON },
+    { "M16",         TR::Entity::M16         }, { "GRENADE", TR::Entity::GRENADE },
+    { "SHOTGUN_AMMO",     TR::Entity::AMMO_SHOTGUN     }, { "MAGNUMS_AMMO", TR::Entity::AMMO_MAGNUMS },
+    { "UZIS_AMMO",        TR::Entity::AMMO_UZIS        }, { "AUTOPISTOLS_AMMO", TR::Entity::AMMO_AUTOPISTOLS },
+    { "HARPOON_AMMO",     TR::Entity::AMMO_HARPOON     }, { "M16_AMMO", TR::Entity::AMMO_M16 },
+    { "GRENADE_AMMO",     TR::Entity::AMMO_GRENADE     },
+    { "MEDIKIT_SMALL", TR::Entity::MEDIKIT_SMALL }, { "MEDIKIT_BIG", TR::Entity::MEDIKIT_BIG },
+    { "FLARES",      TR::Entity::FLARES      },
+};
+
+// the item of a name given for testing: a name of the list above or a type number
 static TR::Entity::Type laraStartItem(const char *name) {
-    static const struct { const char *name; TR::Entity::Type type; } items[] = {
-        { "KEY_ITEM_1", TR::Entity::KEY_ITEM_1 }, { "KEY_ITEM_2", TR::Entity::KEY_ITEM_2 },
-        { "KEY_ITEM_3", TR::Entity::KEY_ITEM_3 }, { "KEY_ITEM_4", TR::Entity::KEY_ITEM_4 },
-        { "PUZZLE_1",   TR::Entity::PUZZLE_1   }, { "PUZZLE_2",   TR::Entity::PUZZLE_2   },
-        { "PUZZLE_3",   TR::Entity::PUZZLE_3   }, { "PUZZLE_4",   TR::Entity::PUZZLE_4   },
-        { "QUEST_ITEM_1", TR::Entity::QUEST_ITEM_1 }, { "QUEST_ITEM_2", TR::Entity::QUEST_ITEM_2 },
-    // weapons with a clip of ammo (several names of one give more), the medikits and the flares
-        { "SHOTGUN",     TR::Entity::SHOTGUN     }, { "MAGNUMS", TR::Entity::MAGNUMS }, { "UZIS", TR::Entity::UZIS },
-        { "AUTOPISTOLS", TR::Entity::AUTOPISTOLS }, { "HARPOON", TR::Entity::HARPOON },
-        { "M16",         TR::Entity::M16         }, { "GRENADE", TR::Entity::GRENADE },
-        { "MEDIKIT_SMALL", TR::Entity::MEDIKIT_SMALL }, { "MEDIKIT_BIG", TR::Entity::MEDIKIT_BIG },
-        { "FLARES",      TR::Entity::FLARES      },
-    };
-    for (int i = 0; i < COUNT(items); i++)
-        if (!strcmp(name, items[i].name))
-            return items[i].type;
+    for (int i = 0; i < COUNT(laraItemNames); i++)
+        if (!strcmp(name, laraItemNames[i].name))
+            return laraItemNames[i].type;
     int type = atoi(name);
     return type > 0 ? TR::Entity::Type(type) : TR::Entity::NONE;
+}
+
+// the name of an inventory item for --give (its type number when it has none)
+static const char* laraItemName(TR::Entity::Type type, char *buf) {
+    type = TR::Level::convToInv(type);
+    for (int i = 0; i < COUNT(laraItemNames); i++)
+        if (TR::Level::convToInv(laraItemNames[i].type) == type)
+            return laraItemNames[i].name;
+    sprintf(buf, "%d", int(TR::Level::convFromInv(type)));
+    return buf;
+}
+
+// one name of --give: ALL (the items the level needs), a name or a type number, NAME:N tops the item up to N
+// (in the units of the inventory: rounds of a weapon, clips of ammo, flares)
+static void laraStartGive(const char *arg) {
+    if (!strcmp(arg, "ALL")) {
+        laraStartPos.giveAll = true;
+        return;
+    }
+    int count = 0;
+    while (count < COUNT(laraStartPos.give) - 1 && laraStartPos.give[count] != TR::Entity::NONE)
+        count++;
+    if (count >= COUNT(laraStartPos.give) - 1)
+        return;
+
+    char name[64];
+    strncpy(name, arg, sizeof(name) - 1);
+    name[sizeof(name) - 1] = 0;
+    int n = 0;
+    char *sep = strchr(name, ':');
+    if (sep) {
+        *sep = 0;
+        n = max(1, atoi(sep + 1));
+    }
+
+    TR::Entity::Type type = laraStartItem(name);
+    if (type == TR::Entity::NONE) {
+        LOG("! --give: unknown item %s\n", arg);
+        return;
+    }
+    laraStartPos.give[count]      = type;
+    laraStartPos.giveCount[count] = n;
+    laraStartPos.give[count + 1]  = TR::Entity::NONE;
 }
 
 #define LARA_MAX_HEALTH     1000.0f
@@ -5261,6 +5314,36 @@ struct Lara : Character {
     }
 
     // floor info at point p of the ledge (at height "ledge") Lara hangs on
+    // --give=ALL: each key, puzzle and quest item (and the lead bar of TR1) as many times as the level holds it or takes it
+    // (a hole, the gong, the detonator or the Midas hand takes one), less those she has. Its receivers count the ones
+    // brought from another level or given by the script (the Seraph of the Barkhang Monastery, the key of the home)
+    void giveLevelItems() {
+        static const TR::Entity::Type items[] = {
+            TR::Entity::KEY_ITEM_1, TR::Entity::KEY_ITEM_2, TR::Entity::KEY_ITEM_3, TR::Entity::KEY_ITEM_4,
+            TR::Entity::PUZZLE_1,   TR::Entity::PUZZLE_2,   TR::Entity::PUZZLE_3,   TR::Entity::PUZZLE_4,
+            TR::Entity::QUEST_ITEM_1, TR::Entity::QUEST_ITEM_2, TR::Entity::LEADBAR,
+        };
+        int lying[COUNT(items)], taken[COUNT(items)];
+        memset(lying, 0, sizeof(lying));
+        memset(taken, 0, sizeof(taken));
+
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            TR::Entity::Type type = level->entities[i].type;
+            TR::Entity::Type item = TR::Entity::getItemForHole(type);
+            for (int j = 0; j < COUNT(items); j++) {
+                if (type == items[j]) lying[j]++;
+                if (item == items[j]) taken[j]++;
+            }
+        }
+
+        for (int j = 0; j < COUNT(items); j++) {
+            int *have = game->invCount(items[j]);
+            int count = max(lying[j], taken[j]) - (have ? *have : 0);
+            if (count > 0)
+                game->invAdd(items[j], count);
+        }
+    }
+
     // a solid static mesh of a room near her overlaps her body (her radius around p, her height up from it): hit_static
     // of the original (Collide_CollideStaticObjects, the rooms found a radius + 50 around her at her feet and her
     // height + 50 above), she neither catches a ledge nor climbs up while it is set (M_CanGrab, the col of the hang).
@@ -5949,8 +6032,21 @@ struct Lara : Character {
         }
 
         for (int i = 0; i < COUNT(laraStartPos.give) && laraStartPos.give[i] != TR::Entity::NONE; i++) {
-            game->invAdd(TR::Entity::Type(laraStartPos.give[i]), 1);
-            laraStartPos.give[i] = TR::Entity::NONE;
+            TR::Entity::Type type = TR::Entity::Type(laraStartPos.give[i]);
+            int n = laraStartPos.giveCount[i];
+            if (n > 0) { // NAME:N, the count as it is in the inventory (the F11 info of a run)
+                int *have = game->invCount(type);
+                if (n > (have ? *have : 0))
+                    game->invAdd(type, n - (have ? *have : 0), false);
+            } else
+                game->invAdd(type, 1);
+            laraStartPos.give[i]      = TR::Entity::NONE;
+            laraStartPos.giveCount[i] = 0;
+        }
+
+        if (laraStartPos.giveAll) {
+            laraStartPos.giveAll = false;
+            giveLevelItems();
         }
 
         if (laraStartPos.activate[0] >= 0 && laraStartPos.wait < 1.0f)

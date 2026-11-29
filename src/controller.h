@@ -59,7 +59,7 @@ struct IGame {
     virtual ~IGame() {}
     virtual void         loadLevel(TR::LevelID id) {}
     virtual void         loadNextLevel() {}
-    virtual void         saveGame(TR::LevelID id, bool checkpoint, bool updateStats) {}
+    virtual void         saveGame(TR::LevelID id, bool checkpoint, bool updateStats, int user = 0) {}
     virtual void         loadGame(int slot) {}
     virtual void         applySettings(const Core::Settings &settings)  {}
 
@@ -96,8 +96,9 @@ struct IGame {
 
     virtual void invShow(int playerIndex, int page, int itemIndex = -1) {}
     virtual bool invUse(int playerIndex, TR::Entity::Type type) { return false; }
-    virtual void invAdd(TR::Entity::Type type, int count = 1) {}
+    virtual void invAdd(TR::Entity::Type type, int count = 1, bool smart = true) {}
     virtual int* invCount(TR::Entity::Type type) { return NULL; }
+    virtual void stateInfo(char *text, int size, bool record) { text[0] = 0; }
     virtual bool invChooseKey(int playerIndex, TR::Entity::Type hole) { return false; }
 
     virtual Sound::Sample* playSound(int id, const vec3 &pos = vec3(0.0f), int flags = 0) const { return NULL; }
