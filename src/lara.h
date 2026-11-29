@@ -233,7 +233,9 @@ struct Lara : Character {
 
         ANIM_STAND              = 11,
 
-        ANIM_LANDING            = 24,
+        ANIM_LANDING            = 24,   // a landing from a free fall
+        ANIM_LANDING_STOP       = 82,   // a jump forward landing into a stop
+        ANIM_LANDING_RUN        = 92,   // a jump forward landing into a run
 
         ANIM_CLIMB_JUMP         = 26,
 
@@ -539,7 +541,6 @@ struct Lara : Character {
     bool        hitTouch;   // a creature pushes her, the sound of it comes once till they part
     vec3        collisionOffset;
     vec3        jumpVelocity;   // the speed of a jump stopped at a wall, the original keeps it and tests ledges with it
-    float       springSpeed;    // her speed as the original keeps it (item->speed): of the animation, in the air and as she lands the one she flies with
     vec3        flowVelocity;
     bool        flowActive;     // a current of TR3 holds her this frame
     float       statsDistDelta;
@@ -754,7 +755,6 @@ struct Lara : Character {
             flareAnim = Animation(level, &level->models[level->extra.laraFlare]);
         networkInput = -1;
         collisionOffset = jumpVelocity = vec3(0.0f);
-        springSpeed = 0.0f;
 
         dozy    = false;
         canJump = true;
@@ -3982,8 +3982,8 @@ struct Lara : Character {
     }
 
     // a springboard throws her up as from a fall start into a forward jump (as in the original): on she goes with the
-    // speed she had, the way she faces, so sliding back onto it or landing on it with her back ahead she flies forward,
-    // only a step or a hop back keeps going back (its speed turns negative). On a snowmobile it throws the snowmobile up
+    // speed she has, the way she faces, so sliding back onto it she flies forward, only a step or a hop back keeps going
+    // back (its speed turns negative). Landing on it, forward held or not tells whether she flies on or goes straight up. On a snowmobile it throws the snowmobile up
     // (a step up and a fall speed of -200), the boat stays
     virtual bool spring() {
         if (boat)
@@ -3994,7 +3994,14 @@ struct Lara : Character {
             skidoo->pos.y = float(skidoo->y);
             return true;
         }
-        float s = (state == STATE_BACK || state == STATE_FAST_BACK) ? -springSpeed : springSpeed;
+        if (stand == STAND_AIR)
+            return false; // on it once her feet are on it: it throws her the frame after she lands, as the original
+
+    // her speed as the original keeps it (item->speed): that of her animation. Landing on it with forward held (from a
+    // jump or coming down from a throw) she flies on with the speed of a landing into a run, else straight up
+        bool  landing = animation.index == ANIM_LANDING || animation.index == ANIM_LANDING_STOP;
+        float sp      = (landing && (input & FORTH)) ? animation.anims[ANIM_LANDING_RUN].speed : animation.getSpeed();
+        float s       = (state == STATE_BACK || state == STATE_FAST_BACK) ? -sp : sp;
         velocity.x = sinf(angle.y) * s;
         velocity.z = cosf(angle.y) * s;
         velocity.y = -240.0f;
@@ -6627,8 +6634,6 @@ struct Lara : Character {
 
         if (stand != STAND_AIR)
             jumpVelocity = vec3(0.0f);
-    // the speed a springboard throws her with: of the animation on the floor, of the flight in the air and on the frame she lands
-        springSpeed = (stand == STAND_AIR) ? sqrtf(velocity.x * velocity.x + velocity.z * velocity.z) : speed;
 
         vec3 vel = (velocity + flowVelocity) * Core::deltaTime * 30.0f + collisionOffset;
 
