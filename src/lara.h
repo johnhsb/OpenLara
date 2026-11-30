@@ -3660,6 +3660,12 @@ struct Lara : Character {
             vec3 v = (velocity.x != 0.0f || velocity.z != 0.0f) ? velocity : jumpVelocity;
             vec3 step = v + collisionOffset * (1.0f / max(Core::deltaTime * 30.0f, EPS));
 
+            // flying back (a jump back, the reach stops her backward speed) or not moving at all, she still faces the
+            // ledge she left: a frame of a speed away from it would look behind her, the ledge is looked for ahead as before
+            vec3 dir = getDir();
+            if (v.x * dir.x + v.z * dir.z <= 0.0f)
+                step = dir * 128.0f;
+
             Collision c = Collision(this, getRoomIndex(), p, vec3(step.x, 0.0f, step.z), vec3(0.0f), LARA_RADIUS, angleExt, 0, 0, 0, 0);
 
             if (c.side != Collision::FRONT)
