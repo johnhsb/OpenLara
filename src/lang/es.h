@@ -64,6 +64,7 @@ const char *STR_ES[] = { ""
     , "Regresar al t)itulo"
     , "Salir del juego"
     , "Seleccionar nivel"
+    , "Desde el principio"
 // detail options
     , "Nivel de detalle"
     , "Filtraci)on"

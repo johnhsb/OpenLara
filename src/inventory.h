@@ -41,8 +41,9 @@ struct OptionItem {
     uint32   icon;
     uint8    maxValue;
     bool     bar;
+    int32    time;  // a save to load: the play time of its level in seconds (told apart from the saves of the same level), -1 for none
 
-    OptionItem(Type type = TYPE_EMPTY, int title = STR_EMPTY, int32 offset = 0, uint32 color = 0xFFFFFFFF, int icon = 0, uint8 maxValue = 0, bool bar = false) : type(type), title(StringID(title)), offset(offset), color(color), icon(icon), maxValue(maxValue), bar(bar) {}
+    OptionItem(Type type = TYPE_EMPTY, int title = STR_EMPTY, int32 offset = 0, uint32 color = 0xFFFFFFFF, int icon = 0, uint8 maxValue = 0, bool bar = false) : type(type), title(StringID(title)), offset(offset), color(color), icon(icon), maxValue(maxValue), bar(bar), time(-1) {}
 
     void setValue(uint8 value, Core::Settings *settings) const {
         *((uint8*)settings + offset) = value;
@@ -129,9 +130,18 @@ struct OptionItem {
             case TYPE_EMPTY   : break;
             case TYPE_BUTTON  : {
                 const char *caption = STR[offset ? StringID(offset) : title];
-                if (icon) { // a slot of the player: its number, then the level saved in it ("-" for none)
-                    char buf[128];
-                    snprintf(buf, sizeof(buf), "%d. %s", icon, offset ? caption : "-");
+                if (icon || time >= 0) { // a slot of the player: its number, then the level saved in it ("-" for none)
+                    char buf[160], num[16] = "", tm[32] = "";
+                    if (icon)
+                        snprintf(num, sizeof(num), "%d. ", icon);
+                    if (time >= 0) { // and the play time of the level, the saves of a level differ by it
+                        int h = time / 3600, m = time / 60 % 60, s = time % 60;
+                        if (h)
+                            snprintf(tm, sizeof(tm), "  %d:%02d:%02d", h, m, s);
+                        else
+                            snprintf(tm, sizeof(tm), "  %d:%02d", m, s);
+                    }
+                    snprintf(buf, sizeof(buf), "%s%s%s", num, offset ? caption : "-", tm);
                     UI::textOut(vec2(x, y), buf, UI::aCenter, w);
                 } else
                     UI::textOut(vec2(x, y), caption, UI::aCenter, w);
@@ -275,8 +285,10 @@ struct Inventory {
             item = OptionItem(OptionItem::TYPE_BUTTON);
             item.icon = i;
             int index = getUserSlot(i);
-            if (index > -1)
+            if (index > -1) {
                 item.offset = TR::LEVEL_INFO[saveSlots[index].getLevelID()].title;
+                item.time   = int32(((SaveStats*)saveSlots[index].data)->time);
+            }
         }
     }
 
@@ -294,7 +306,8 @@ struct Inventory {
         int                 value;
         vec4                params;
 
-        Array<OptionItem>   optLoadSlots;
+        Array<OptionItem>   optLoadSlots;   // the passport "load game" page: the current position and the slots of the player
+        Array<OptionItem>   optLevelSlots;  // the "new game" page: a new game (or the restart in a level), then the starts of the levels played
 
         struct Desc {
             StringID    str;
@@ -386,10 +399,18 @@ struct Inventory {
 
         void initLoadSlots(TR::Level *level) {
             optLoadSlots.clear();
-            optLoadSlots.push(OptionItem( OptionItem::TYPE_TITLE,  STR_SELECT_LEVEL ));
+            optLoadSlots.push(OptionItem( OptionItem::TYPE_TITLE,  STR_LOAD_GAME ));
             optLoadSlots.push(OptionItem( ));
 
-            // the current position (the latest save), the slots of the player by number, the starts of the levels
+            optLevelSlots.clear();
+            optLevelSlots.push(OptionItem( OptionItem::TYPE_TITLE,  STR_SELECT_LEVEL ));
+            optLevelSlots.push(OptionItem( ));
+            OptionItem start( OptionItem::TYPE_BUTTON, level->isTitle() ? STR_FROM_START : STR_RESTART_LEVEL );
+            start.color = 0xFFFFFFFF; // no slot: the action of the page
+            optLevelSlots.push(start);
+
+            // the current position (the latest save) and the slots of the player by number load from the first page,
+            // the starts of the levels played from the page of a new game
             for (int pass = 0; pass < 3; pass++)
                 for (int i = 0; i < saveSlots.length; i++) {
                     const SaveSlot &slot = saveSlots[i];
@@ -412,8 +433,13 @@ struct Inventory {
                     item.offset = kind == 0 ? STR_CURRENT_POSITION : TR::LEVEL_INFO[id].title;
                     item.color  = i; // color as slot index
                     item.icon   = slot.user;
-                    optLoadSlots.push(item);
+                    if (kind != 2) // the current position and the slots of the player: the play time of the level
+                        item.time = int32(((SaveStats*)slot.data)->time);
+                    (kind == 2 ? optLevelSlots : optLoadSlots).push(item);
                 }
+
+            if (optLevelSlots.length == 3) // no level played yet: the page starts a new game (or restarts) at once
+                optLevelSlots.clear();
 /*
             #ifdef _DEBUG
                 int passportSlotCount = 0;
@@ -475,9 +501,15 @@ struct Inventory {
         const OptionItem* getOptions(int &optCount) const {
             switch (type) {
                 case TR::Entity::INV_PASSPORT :
-                    if (value != 0) return NULL;
-                    optCount = optLoadSlots.length;
-                    return optLoadSlots.items;
+                    if (value == 0) {
+                        optCount = optLoadSlots.length;
+                        return optLoadSlots.items;
+                    }
+                    if (value == 1 && optLevelSlots.length) {
+                        optCount = optLevelSlots.length;
+                        return optLevelSlots.items;
+                    }
+                    return NULL;
                 case TR::Entity::INV_DETAIL :
                     optCount = COUNT(optDetail);
                     return optDetail;
@@ -535,7 +567,7 @@ struct Inventory {
         const OptionItem* control(int &slot, ControlKey key, float &timer, Core::Settings *settings) {
             int optCount;
             const OptionItem *opt = getOptions(optCount);
-            if (!opt) return NULL;
+            if (!opt || slot < 0 || slot >= optCount) return NULL; // no line to choose (no save to load)
 
             opt = opt + slot;
 
@@ -1130,27 +1162,19 @@ struct Inventory {
             if (key == cLeft  && item->value > 0) { item->value--; item->anim->dir = -1.0f; game->playSound(TR::SND_INV_PAGE); }
             if (key == cRight && item->value < 2) { item->value++; item->anim->dir =  1.0f; game->playSound(TR::SND_INV_PAGE); }
 
-            if (item->value != oldValue) {
-                slot = 0;
-                item->nextSlot(slot, -1);
+            if (item->value != oldValue) { // the first line of the page: the current position, a new game
+                slot = -1;
+                item->nextSlot(slot, 1);
             }
 
-            if (key == cAction && phaseChoose == 1.0f && item->value != 0) {
-                TR::LevelID id = level->id;
+            // the page of a new game with a list of the levels played takes its action from the list (optionChanged)
+            int optCount;
+            bool list = item->getOptions(optCount) != NULL;
+            if (key == cAction && phaseChoose == 1.0f && item->value != 0 && !list) {
                 switch (item->value) {
-                    case 1 : {
-                        if (level->isTitle()) { // start new game
-                            nextLevel = level->getStartId();
-                        } else { // restart level
-                            int slot = getSaveSlot(id, false);
-                            if (slot > -1)
-                                game->loadGame(slot);
-                            else
-                                nextLevel = id; 
-                            toggle();
-                        }
+                    case 1 :
+                        startOrRestart(level);
                         break;
-                    }
                     case 2 : 
                         if (!level->isTitle())
                             nextLevel = level->getTitleId();
@@ -1179,14 +1203,33 @@ struct Inventory {
         }
     }
 
+    // a new game from the title, the restart of the level in a game
+    void startOrRestart(TR::Level *level) {
+        if (level->isTitle()) {
+            nextLevel = level->getStartId();
+        } else {
+            int slot = getSaveSlot(level->id, false);
+            if (slot > -1)
+                game->loadGame(slot);
+            else
+                nextLevel = level->id;
+            toggle();
+        }
+    }
+
     void optionChanged(Item *item, const OptionItem *opt, Core::Settings &settings) {
         if (item->type == TR::Entity::INV_PASSPORT) {
-        #ifdef _DEBUG
-            if (int(opt->color) < 0)
-                nextLevel = TR::LevelID(-int(opt->color));
-            else
-        #endif
-                game->loadGame(opt->color);
+            if (opt->color == 0xFFFFFFFF) { // the first line of the page of a new game
+                TR::Level *level = game->getLevel();
+                startOrRestart(level);
+                if (nextLevel != TR::LVL_MAX) {
+                    item->anim->dir = -1.0f;
+                    item->value = -100;
+                    toggle();
+                }
+                return;
+            }
+            game->loadGame(opt->color);
             item->anim->dir = -1.0f;
             item->value = -100;
             toggle();
@@ -1627,8 +1670,11 @@ struct Inventory {
 
         StringID str = STR_LOAD_GAME;
 
+        int optCount;
+        bool levels = item->value == 1 && item->getOptions(optCount); // the page lists the levels played
+
         if (game->getLevel()->isTitle()) {
-            if (item->value == 1) str = STR_START_GAME;
+            if (item->value == 1) str = levels ? STR_SELECT_LEVEL : STR_START_GAME;
             if (item->value == 2) str = STR_EXIT_GAME;
         } else {
             if (item->value == 1) str = STR_RESTART_LEVEL;
@@ -1643,7 +1689,7 @@ struct Inventory {
         if (item->value > 0) UI::specOut(vec2((UI::width - tw) * 0.5f - 32.0f + eye, 480 - 32), 108);
         if (item->value < 2) UI::specOut(vec2((UI::width + tw) * 0.5f + 16.0f + eye, 480 - 32), 109);
 
-        if (item->value != 0) return;
+        if (item->value == 2) return;
 
         if (slot == -1) {
             //
@@ -1659,8 +1705,8 @@ struct Inventory {
             return;
 
         float width  = 320.0f;
-        if (item->type == TR::Entity::INV_CONTROLS || item->type == TR::Entity::INV_DETAIL)
-            width += 80;
+        if (item->type == TR::Entity::INV_CONTROLS || item->type == TR::Entity::INV_DETAIL || item->type == TR::Entity::INV_PASSPORT)
+            width += 80; // the passport: a level name and its play time
 
         renderOptionList(options, optionsCount, slot, width, &item->getSettings(this));
     }
@@ -2302,7 +2348,7 @@ struct Inventory {
         float eye = getEyeOffset() * 0.5f;
 
         if (page == PAGE_SAVEGAME) {
-            renderOptionList(optSaveSlots, COUNT(optSaveSlots), slot, 320.0f, &settings);
+            renderOptionList(optSaveSlots, COUNT(optSaveSlots), slot, 400.0f, &settings);
             return;
         }
 

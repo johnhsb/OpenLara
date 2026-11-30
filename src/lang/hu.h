@@ -64,6 +64,7 @@ const char *STR_HU[] = { ""
     , "Kil)ep)es a kezd\"ok)eperny\"oh~oz"
     , "Kil)ep)es a j)at)ekb)ol"
     , "Szint kiv)alaszt)asa"
+    , "Az elej)et\"ol"
 // detail options
     , "R)eszletek kiv)alaszt)asa"
     , "Sz\"ur)es"

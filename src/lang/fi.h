@@ -64,6 +64,7 @@ const char *STR_FI[] = { "Suomi"
     , "P~a~avalikkoon"
     , "Poistu Pelist~a"
     , "Valitse Kentt~a"
+    , "Alusta"
 // detail options
     , "N~ayt~on Asetukset"
     , "Pehmennys"

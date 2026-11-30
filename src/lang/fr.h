@@ -64,6 +64,7 @@ const char *STR_FR[] = { ""
     , "Sortie vers titre"
     , "Quitter"
     , "Choisir Niveau"
+    , "Du d)ebut"
 // detail options
     , "Niveau de D)etail"
     , "Filtration"

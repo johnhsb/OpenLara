@@ -64,6 +64,7 @@ const char *STR_PT[] = { ""
     , "Sair para o Menu"
     , "Sair do Jogo"
     , "Selecionar N)ivel"
+    , "Do in)icio"
 // detail options
     , "Selecionar Detalhe"
     , "Filtragem"

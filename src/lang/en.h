@@ -64,6 +64,7 @@ const char *STR_EN[] = { ""
     , "Exit to Title"
     , "Exit Game"
     , "Select Level"
+    , "From the Start"
 // detail options
     , "Select Detail"
     , "Filtering"

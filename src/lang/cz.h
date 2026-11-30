@@ -64,6 +64,7 @@ const char *STR_CZ[] = { ""
     , "Zp{et na )Uvod"
     , "Ukon{cit Hru"
     , "Vybrat )Urove{n"
+    , "Od za{c)atku"
 // detail options
     , "Nastaven)i Detail^u"
     , "Filtrov)an)i"

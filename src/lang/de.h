@@ -64,6 +64,7 @@ const char *STR_DE[] = { ""
     , "Zur~uck zum Hauptmen~u"
     , "Spiel beenden"
     , "Level w~ahlen"
+    , "Von Anfang an"
 // detail options
     , "Grafikeinstellungen"
     , "Filterung"

@@ -76,6 +76,7 @@ enum StringID {
     , STR_EXIT_TO_TITLE
     , STR_EXIT_GAME
     , STR_SELECT_LEVEL
+    , STR_FROM_START
 // detail options
     , STR_SELECT_DETAIL
     , STR_OPT_DETAIL_FILTER

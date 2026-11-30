@@ -390,6 +390,8 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
     예전 빌드는 이 파일들을 모르므로 되돌아가도 `savegame.dat`은 그대로 읽힙니다.
   - 슬롯에 저장하면(`Level::saveGame`의 `user`) 그 파일과 함께 현재 위치도 다시 써서, 9 키와 `--load`는 늘 가장 최근 저장을 엽니다. 슬롯 파일은 시작할 때 `savegame.dat`을 읽은 뒤 16개를 읽습니다(웹은 비동기).
   - 저장 화면(`PAGE_SAVEGAME`)은 5 키와 TR1 세이브 크리스탈이 엽니다. 예전의 예/아니요 대신 슬롯 목록이며, 열던 액션 입력으로 바로 저장되지 않게 `lastKey`를 액션으로 두고 시작합니다.
+  - 패스포트 페이지 0(불러오기)은 `optLoadSlots`(현재 위치와 플레이어 슬롯), 페이지 1(새 게임, 게임 중에는 레벨 다시 시작)은 `optLevelSlots`입니다.
+    `optLevelSlots`의 첫 줄(`color` 0xFFFFFFFF, 타이틀은 `STR_FROM_START`, 게임 중은 `STR_RESTART_LEVEL`)은 그 페이지의 동작(`startOrRestart`)이고, 목록이 있으면 타이틀의 페이지 이름도 "레벨 선택"입니다. 그 아래가 레벨 시작 세이브입니다. 지나온 레벨이 없으면 목록 없이 예전처럼 바로 동작합니다.
   - 목록이 `OPTIONS_VISIBLE`(16줄)보다 길면 `Inventory::renderOptionList`가 선택을 가운데 두고 스크롤하며, 위아래에 화살표를 그립니다.
     위 화살표는 `"["`가 아니라 글리프 80을 `UI::specOut`으로 그립니다. `textOut`은 `[`를 자막 태그의 끝으로 보고 거기서 멈추기 때문입니다. 인벤토리 페이지의 위 화살표도 같은 이유로 보이지 않던 것을 같은 방법으로 고쳤습니다.
 - **세이브 백업이 먼저**입니다. 세이브(Windows `%APPDATA%\OpenLara\tr2\savegame.dat`, Linux `~/.openlara/tr2/savegame.dat`)를 테스트 전에 복사하고, 사용자 동의 없이 바꾸지 않습니다. 테스트가 끝나면 `cmp`로 그대로인지 확인합니다. 하네스는 `HOME`을 스크래치 폴더로 바꿔 실제 세이브를 건드리지 않게 합니다.

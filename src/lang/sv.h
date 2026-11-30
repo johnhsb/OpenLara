@@ -64,6 +64,7 @@ const char *STR_SV[] = { ""
     , "Avsluta till Titel"
     , "Avsluta Spel"
     , "V~alj Niv^a"
+    , "Fr^an b~orjan"
 // detail options
     , "V~alj detalj"
     , "Filtrering"

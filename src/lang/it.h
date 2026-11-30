@@ -64,6 +64,7 @@ const char *STR_IT[] = { ""
     , "Torna ai titoli"
     , "Esci dal gioco"
     , "Selezione del livello"
+    , "Dall'inizio"
 // detail options
     , "Livello di Dettaglio"
     , "Textures"

@@ -64,6 +64,7 @@ const char *STR_PL[] = { ""
     , "Wyjd)z to menu g}l)ownego"
     , "Wyjd)z z gry"
     , "Wybierz poziom"
+    , "Od pocz|atku"
 // detail options
     , "Wybierz poziom detali"
     , "Filtrowanie tekstur"
