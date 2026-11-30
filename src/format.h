@@ -4841,6 +4841,8 @@ namespace TR {
             for (int i = entitiesBaseCount; i < entitiesCount; i++)
                 entities[i].controller = NULL;
 
+            fixFloorData();
+
             if (isCutsceneLevel()) {
                 for (int i = 0; i < entitiesBaseCount; i++) {
                     Entity &e = entities[i];
@@ -6782,6 +6784,41 @@ namespace TR {
 
                 default : LOG("unknown func to skip: %d\n", func);
             }
+        }
+
+        // the floor data the level lacks, as TRX and the Remastered games add it (xian_fd of TRX): six sectors of the pit
+        // of lava in room 91 of the Emperor's Tomb have no floor data at all, their crust looked like lava and didn't burn
+        void fixFloorData() {
+            if (id != LVL_TR2_EMPRTOMB || roomsCount <= 91)
+                return;
+
+            static const struct { int room, x, z; } lava[] = {
+                { 91, 3, 2 }, { 91, 4, 2 }, { 91, 5, 2 }, { 91, 8, 11 }, { 91, 9, 11 }, { 91, 10, 11 },
+            };
+
+            FloorData *fd = new FloorData[floorsCount + 1];
+            memcpy(fd, floors, sizeof(FloorData) * floorsCount);
+            fd[floorsCount].value   = 0;
+            fd[floorsCount].cmd.func = FloorData::LAVA;
+            fd[floorsCount].cmd.end  = 1;
+
+            int count = 0;
+            for (int i = 0; i < COUNT(lava); i++) {
+                Room &room = rooms[lava[i].room];
+                if (lava[i].x >= room.xSectors || lava[i].z >= room.zSectors) continue;
+                Room::Sector &s = room.sectors[lava[i].x * room.zSectors + lava[i].z];
+                if (s.floorIndex || s.floor == NO_FLOOR) continue; // not the level it was made for
+                s.floorIndex = uint16(floorsCount);
+                count++;
+            }
+
+            if (!count) {
+                delete[] fd;
+                return;
+            }
+            delete[] floors;
+            floors = fd;
+            floorsCount++;
         }
 
         // the floor at the bottom of the column of sectors at x, z kills as lava (the lava pits of TR2 are water rooms
