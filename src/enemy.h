@@ -170,12 +170,34 @@ struct Enemy : Character {
         int nx = px;
         int nz = pz;
 
-        TR::Box &a = level->boxes[box];
-            
-        if (!checkPoint(px - radius, pz)) nx = a.minX + radius;
-        if (!checkPoint(px + radius, pz)) nx = a.maxX - radius;
-        if (!checkPoint(px, pz - radius)) nz = a.minZ + radius;
-        if (!checkPoint(px, pz + radius)) nz = a.maxZ - radius;
+    // the body is kept off a bad floor at the edges of the sector it stands in, a radius away from them (as in the
+    // original, Creature_Animate of TRX), it was put at the edges of its box before: a long box sent it from one end
+    // to the other in a frame when its centre went a bit out of the box (the mutants of Atlantean Stronghold)
+        int sx = px & ~1023;
+        int sz = pz & ~1023;
+        int ox = px - sx;
+        int oz = pz - sz;
+
+        bool zLow  = oz < radius;
+        bool zHigh = oz > 1024 - radius;
+        bool xLow  = ox < radius;
+        bool xHigh = ox > 1024 - radius;
+
+        if (zLow  && !checkPoint(px, pz - radius)) nz = sz + radius;
+        if (zHigh && !checkPoint(px, pz + radius)) nz = sz + 1024 - radius;
+        if (xLow  && !checkPoint(px - radius, pz)) nx = sx + radius;
+        if (xHigh && !checkPoint(px + radius, pz)) nx = sx + 1024 - radius;
+
+    // a bad floor only across the corner of the sector, the side to push it out across goes by its heading (as in the original)
+        if ((zLow || zHigh) && (xLow || xHigh) && nx == px && nz == pz
+            && !checkPoint(xLow ? px - radius : px + radius, zLow ? pz - radius : pz + radius)) {
+            float a = normalizeAngle(angle.y + PI) - PI; // -PI..PI
+            bool  b = (zLow == xLow) ? (a > -PI * 0.75f && a < PI * 0.25f) : (a > -PI * 0.25f && a < PI * 0.75f);
+            if (b == zLow)
+                nz = zLow ? sz + radius : sz + 1024 - radius;
+            else
+                nx = xLow ? sx + radius : sx + 1024 - radius;
+        }
 
         if (px != nx) pos.x = float(nx);
         if (pz != nz) pos.z = float(nz);
@@ -599,7 +621,9 @@ struct Enemy : Character {
         if (zoneOld != zone)
             targetBoxOld = TR::NO_BOX;
 
-        if (targetBoxOld != targetBox) {
+        // a game loaded keeps the box it heads for but not its path, it finds the path again (it ran on for the point
+        // it last had, for ever when the box stayed the same, the mutants of Atlantean Stronghold)
+        if (targetBoxOld != targetBox || (!path && targetBox != TR::NO_BOX)) {
             if (findPath(stepHeight, dropHeight, getEntity().isBigEnemy()))
                 nextWaypoint();
             else

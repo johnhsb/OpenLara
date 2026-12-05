@@ -278,9 +278,13 @@ struct Dart : Controller {
             armed = false;
         }
 
+        // it follows the portals into the room it flies in and breaks on the floor or a wall only (as in the original,
+        // Dart Control of TRX), the discs of Floating Islands start above the ceiling of the room of their emitter
+        level->getSector(roomIndex, pos);
+
         TR::Level::FloorInfo info;
         getFloorInfo(getRoomIndex(), pos, info);
-        if (pos.y > info.floor || pos.y < info.ceiling || !insideRoom(pos, getRoomIndex())) {
+        if (pos.y >= info.floor) {
             game->addEntity(TR::Entity::RICOCHET, getRoomIndex(), pos - dir * 64.0f); // with wall offset
             game->removeEntity(this);
         }
@@ -677,7 +681,7 @@ struct TrapLavaEmitter : Controller {
                 particles.push(part);
 
             // sparks fly off with the blob, faster and lighter (they only show)
-                for (int i = rand() % 3; i > 0; i--) {
+                for (int i = rand() % 4 == 0; i > 0; i--) { // one blob in four throws a spark
                     vec2 s;
                     sincos(PI * 2.0f * randf(), &s.x, &s.y);
                     part.velocity = vec3(s.x * LAVA_H_SPEED * 2.0f * randf(), (0.5f + randf()) * LAVA_V_SPEED * 0.8f, s.y * LAVA_H_SPEED * 2.0f * randf());
@@ -707,7 +711,7 @@ struct TrapLavaEmitter : Controller {
             flicker += Core::deltaTime;
             float f = 0.75f + 0.15f * sinf(flicker * 13.0f) + 0.1f * sinf(flicker * 31.0f + 1.3f);
             float s = min(1.0f, particles.length / 24.0f) * f;
-            light.set(level, entity, getRoomIndex(), pos - vec3(0.0f, 384.0f, 0.0f), vec3(1.0f, 0.42f, 0.1f) * s, LAVA_LIGHT_RADIUS);
+            light.set(level, entity, getRoomIndex(), pos - vec3(0.0f, 384.0f, 0.0f), vec3(1.0f, 0.42f, 0.1f) * (s * 0.6f), LAVA_LIGHT_RADIUS);
         } else
             light.off(level, entity);
     }
@@ -744,12 +748,12 @@ struct TrapLavaEmitter : Controller {
                 continue;
             }
 
-            for (int j = 3; j > 0; j--) { // the trail
+            for (int j = 2; j > 0; j--) { // the trail
                 vec3 q = p + step * float(j);
-                mesh->addDynSpriteSized(sprite, short3(int16(q.x), int16(q.y), int16(q.z)), int16(size * (1.0f - j * 0.18f)), blobColor(part.age + j * 0.15f, 0.45f - j * 0.1f));
+                mesh->addDynSpriteSized(sprite, short3(int16(q.x), int16(q.y), int16(q.z)), int16(size * (1.0f - j * 0.2f)), blobColor(part.age + j * 0.15f, 0.3f - j * 0.1f));
             }
-            mesh->addDynSpriteSized(sprite, short3(int16(p.x), int16(p.y), int16(p.z)), int16(size * 3.0f), blobColor(part.age, 0.3f));  // the glow
-            mesh->addDynSpriteSized(sprite, short3(int16(p.x), int16(p.y), int16(p.z)), int16(size), blobColor(part.age, 1.0f));         // the core
+            mesh->addDynSpriteSized(sprite, short3(int16(p.x), int16(p.y), int16(p.z)), int16(size * 1.8f), blobColor(part.age, 0.15f)); // the glow
+            mesh->addDynSpriteSized(sprite, short3(int16(p.x), int16(p.y), int16(p.z)), int16(size), blobColor(part.age, 0.85f));        // the core
         }
     }
 };
