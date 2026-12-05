@@ -323,6 +323,8 @@ struct Lara : Character {
     // TR3
         ANIM_ZIPLINE_GRAB_TR3   = 214, // the zipline set lies one lower than in TR2 (grab, ride 215, fall 216)
         ANIM_ZIPLINE_FALL_TR3   = 216,
+        ANIM_SWING_IN_TR3       = 150, // a slow swing in under a thin ledge, it ends in the monkey hang state (75) of anim 234
+        ANIM_MONKEY_HANG_TR3    = 234,
         ANIM_DUCK               = 222,
         ANIM_ALL4S              = 263,
     };
@@ -921,6 +923,27 @@ struct Lara : Character {
     // with its fall, the TR2 numbers there are its ride and the duck, she hung in the air till the handle moved
     int animZiplineGrab() const { return (level->version & TR::VER_TR3) ? ANIM_ZIPLINE_GRAB_TR3 : ANIM_ZIPLINE_GRAB; }
     int animZiplineFall() const { return (level->version & TR::VER_TR3) ? ANIM_ZIPLINE_FALL_TR3 : ANIM_ZIPLINE_FALL; }
+
+    // TR3 swings in under a thin ledge into the monkey hang state, which hangs on the ledge like STATE_HANG
+    // (the original's monkey idle runs the hang test while no monkey bars are above)
+    bool isHangState() const {
+        return state == STATE_HANG || state == STATE_HANG_LEFT || state == STATE_HANG_RIGHT
+            || (state == STATE_MONKEY_HANG && (level->version & TR::VER_TR3));
+    }
+
+    // TR3 Lara_TestHangSwingIn: a step ahead of where she caught the ledge the floor is below her feet (the ledge is
+    // thin) and the ceiling leaves room for her legs to swing in under it
+    bool testHangSwingIn(const vec3 &from) {
+        vec3 p = from + getDir() * 256.0f;
+        int16 room = getRoomIndex();
+        level->getSector(room, p); // the room there at her feet (GetFloor of the original goes through portals)
+        TR::Level::FloorInfo info;
+        getFloorInfo(room, p, info);
+        int y = int(from.y);
+        int h = int(info.floor);
+        int c = int(info.ceiling);
+        return h - y > 0 && c - y < -400 && y - c - 819 > -72;
+    }
 
     bool canSaveGame() {
         return health > 0.0f && !burn 
@@ -3462,7 +3485,7 @@ struct Lara : Character {
         if (state == STATE_BACK_JUMP && animation.index == ANIM_LADDER_BACKFLIP)
             return STAND_HANG; // push off the wall at the end of the animation
 
-        if (state == STATE_HANG || state == STATE_HANG_LEFT || state == STATE_HANG_RIGHT) {
+        if (isHangState()) {
             if (input & ACTION)
                 return STAND_HANG;
             animation.setAnim(ANIM_FALL_HANG);
@@ -3714,8 +3737,21 @@ struct Lara : Character {
             }
 
             if (catchEdge) {
+                // tested from where she is at the wall, her feet still at the height she caught it from
+                bool swingIn = state == STATE_REACH && (level->version & TR::VER_TR3) && testHangSwingIn(pos);
+
                 pos.y = float(floor + LARA_HANG_OFFSET);
                 stand = STAND_HANG;
+
+                if (state == STATE_REACH && (level->version & TR::VER_TR3)) {
+                    velocity = vec3(0.0f);
+                    if (!swingIn)
+                        return animation.setAnim(ANIM_HANG);
+                    animation.setAnim(ANIM_SWING_IN_TR3);
+                    // its hands are not where those of the reach to hang are: put them on the edge
+                    pos.y = floor - animation.getBoundingBox(vec3(0.0f), 0).min.y;
+                    return state;
+                }
 
                 if (state == STATE_REACH) {
                     velocity = vec3(0.0f);
@@ -5427,8 +5463,10 @@ struct Lara : Character {
         if (isLadderState())
             return getStateLadder();
 
-        if (state == STATE_HANG && animation.index == ANIM_HANG && animation.frameIndex >= 21 && getClimbStatus()) {
-            if (testClimbStance())
+        bool hangIdle = (state == STATE_HANG && animation.index == ANIM_HANG && animation.frameIndex >= 21)
+                     || (state == STATE_MONKEY_HANG && animation.index == ANIM_MONKEY_HANG_TR3);
+        if (hangIdle && getClimbStatus()) {
+            if (state == STATE_HANG && testClimbStance())
                 return STATE_CLIMB_START;
 
             Box bounds = animation.getBoundingBox(vec3(0.0f), 0);
@@ -5444,7 +5482,7 @@ struct Lara : Character {
                 pos = opos;
                 if (canMove)
                     return animation.setAnim(ANIM_LADDER_UP_HANG);
-            } else if (input & BACK) {
+            } else if ((input & BACK) && state == STATE_HANG) { // from the swing in only up (M_CanClimb)
                 pos.y += 256.0f;
                 bool canMove = testLadderHang(origin, height);
                 pos = opos;
@@ -5664,7 +5702,7 @@ struct Lara : Character {
             return STATE_UNDERWATER_DEATH;
         if (state == STATE_MIDAS_DEATH)
             return STATE_MIDAS_DEATH;
-        if (state == STATE_HANG || state == STATE_HANG_LEFT || state == STATE_HANG_RIGHT || state == STATE_UP_JUMP || isLadderState())
+        if (isHangState() || state == STATE_UP_JUMP || isLadderState())
             return STATE_FALL;
         return STATE_DEATH;
     }
@@ -5723,6 +5761,7 @@ struct Lara : Character {
             case STATE_HANG       :
             case STATE_HANG_LEFT  :
             case STATE_HANG_RIGHT :
+            case STATE_MONKEY_HANG :
                 camera->setAngle(-60, 0);
                 break;
             case STATE_PUSH_BLOCK :
@@ -5932,6 +5971,7 @@ struct Lara : Character {
             || state == STATE_HANG_UP
             || state == STATE_HANG_LEFT
             || state == STATE_HANG_RIGHT
+            || state == STATE_MONKEY_HANG
             || state == STATE_PUSH_BLOCK
             || state == STATE_PULL_BLOCK
             || state == STATE_PUSH_PULL_READY
