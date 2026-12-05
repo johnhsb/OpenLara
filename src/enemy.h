@@ -203,6 +203,26 @@ struct Enemy : Character {
         if (pz != nz) pos.z = float(nz);
     }
 
+    // a moving creature that comes within its radius of another one moving in its room (the distance taken in all three
+    // axes) keeps where it was in this frame, it neither pushes nor is pushed (as in TR1 and TR2, M_GetBaddieOverlap of
+    // TRX), they wait for each other to go on where pushing them apart made them jump hundreds of units in a frame
+    bool overlapsEnemy() {
+        if (health <= 0.0f || velocity.length2() == 0.0f)
+            return false;
+
+        int room = getRoomIndex();
+        float R2 = float(radius) * float(radius);
+        for (Controller *c = Controller::first; c; c = c->next) {
+            if (c == this || !c->getEntity().isEnemy() || c->getRoomIndex() != room)
+                continue;
+            if (((Character*)c)->velocity.length2() == 0.0f)
+                continue;
+            if ((c->pos - pos).length2() < R2)
+                return true;
+        }
+        return false;
+    }
+
     void collideEnemies() {
         if (getEntity().isBigEnemy())
             return;
@@ -231,7 +251,9 @@ struct Enemy : Character {
         vec3 p = pos;
         pos += velocity * (30.0f * Core::deltaTime);
 
-        collideEnemies();
+        bool tr12 = (level->version & (TR::VER_TR1 | TR::VER_TR2)) != 0;
+        if (!tr12)
+            collideEnemies();
 
         clipByBox(pos);
 
@@ -270,6 +292,9 @@ struct Enemy : Character {
                 default : ;
             }
         } else
+            pos = p;
+
+        if (tr12 && overlapsEnemy())
             pos = p;
 
         updateRoom();
