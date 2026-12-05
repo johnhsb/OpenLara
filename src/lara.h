@@ -204,6 +204,7 @@ static void laraStartGive(const char *arg) {
 
 #define PICKUP_FRAME_GROUND     40
 #define PICKUP_FRAME_UNDERWATER 18
+#define PICKUP_FRAME_CROUCH     20  // TR3: of the pickup ducked (40 frames long) and on all fours
 #define PICKUP_FRAME_FLARE      58  // she takes a flare lying on the floor into the hand
 #define PICKUP_FRAME_FLARE_UW   20
 #define PUZZLE_FRAME            80
@@ -325,6 +326,8 @@ struct Lara : Character {
         ANIM_ZIPLINE_FALL_TR3   = 216,
         ANIM_SWING_IN_TR3       = 150, // a slow swing in under a thin ledge, it ends in the monkey hang state (75) of anim 234
         ANIM_MONKEY_HANG_TR3    = 234,
+        ANIM_CROUCH_PICKUP      = 291,
+        ANIM_CRAWL_PICKUP       = 292,
         ANIM_CRAWL_TO_HANG_END  = 302, // TR3: a frame that loops, the code catches the ledge from it
         ANIM_DUCK               = 222,
         ANIM_ALL4S              = 263,
@@ -2840,6 +2843,20 @@ struct Lara : Character {
         return animation.setAnim(ANIM_TO_UNDERWATER);
     }
 
+    // TR3: an item in reach of her on all fours, she ducks first to take it (PickUpCollision of the original)
+    bool pickupInReach() {
+        int room = getRoomIndex();
+        for (int i = 0; i < level->entitiesCount; i++) {
+            TR::Entity &entity = level->entities[i];
+            if (!entity.controller || !entity.isPickup() || entity.type == TR::Entity::CRYSTAL || entity.type == TR::Entity::FLARE)
+                continue;
+            Controller *controller = (Controller*)entity.controller;
+            if (isNearRoom(room, controller->getRoomIndex()) && !controller->flags.invisible && canPickup(controller, false))
+                return true;
+        }
+        return false;
+    }
+
     bool doPickUp() {
         if (!animation.canSetState(STATE_PICK_UP))
             return false;
@@ -2945,7 +2962,7 @@ struct Lara : Character {
         }
     }
 
-    bool canPickup(Controller *controller) {
+    bool canPickup(Controller *controller, bool align = true) {
         TR::Entity::Type type = controller->getEntity().type;
 
         if (type == TR::Entity::FLARE) {
@@ -2963,8 +2980,11 @@ struct Lara : Character {
             default : limit = stand == STAND_UNDERWATER ? &TR::Limits::PICKUP_UNDERWATER : &TR::Limits::PICKUP; // standing in the water she picks up as on the ground
         }
 
-        if (!checkInteraction(controller, limit, true))
+        if (!checkInteraction(controller, limit, true, align))
             return false;
+
+        if (!align)
+            return true;
 
         if (stand == Character::STAND_UNDERWATER)
             angle.x = -25 * DEG2RAD;
@@ -3034,8 +3054,10 @@ struct Lara : Character {
     }
 
 
-    bool checkInteraction(Controller *controller, const TR::Limits::Limit *limit, bool action) {
-        if ((state != STATE_STOP && state != STATE_TREAD && state != STATE_PUSH_PULL_READY) || !action || !emptyHands())
+    bool checkInteraction(Controller *controller, const TR::Limits::Limit *limit, bool action, bool align = true) {
+        // TR3: ducked or on all fours she picks up too (with the same box)
+        bool ducked = limit == &TR::Limits::PICKUP && (state == STATE_DUCK || state == STATE_ALL4S);
+        if ((state != STATE_STOP && state != STATE_TREAD && state != STATE_PUSH_PULL_READY && !ducked) || !action || !emptyHands())
             return false;
 
         vec3 tmpAngle = controller->angle;
@@ -3074,6 +3096,8 @@ struct Lara : Character {
             }
 
             if (fabsf(deltaAngY) <= limit->ay * DEG2RAD) {
+                if (!align)
+                    return true;
             // align
                 if (limit->alignAngle)
                     angle = controller->angle;
@@ -5282,8 +5306,13 @@ struct Lara : Character {
         if (waterDepth > 0.0f && !(animation.frameIndex % 4))
             game->waterDrop(getJoint(jointChest).pos + vec3(randf(), 0.0f, randf()) * 64.0f, 96.0f, 0.02f);
 
-        if ((input == ACTION || input == (ACTION | DUCK)) && (state == STATE_STOP || state == STATE_DUCK || state == STATE_ALL4S) && emptyHands() && doPickUp())
-            return state;
+        if ((input == ACTION || input == (ACTION | DUCK)) && (state == STATE_STOP || state == STATE_DUCK || state == STATE_ALL4S) && emptyHands()) {
+            if (state == STATE_ALL4S) {
+                if (pickupInReach() && animation.canSetState(STATE_DUCK))
+                    return STATE_DUCK;
+            } else if (doPickUp())
+                return state;
+        }
 
         if (level->version & TR::VER_TR3) {
             int s = getStateGroundTR3();
@@ -6096,6 +6125,8 @@ struct Lara : Character {
             }
             case STATE_PICK_UP : {
                 int pickupFrame = stand == STAND_UNDERWATER ? PICKUP_FRAME_UNDERWATER : PICKUP_FRAME_GROUND;
+                if ((level->version & TR::VER_TR3) && (animation.index == ANIM_CROUCH_PICKUP || animation.index == ANIM_CRAWL_PICKUP))
+                    pickupFrame = PICKUP_FRAME_CROUCH;
                 if (animation.isFrameActive(pickupFrame)) {
                     camera->setup(true);
 
