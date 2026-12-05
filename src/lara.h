@@ -321,6 +321,8 @@ struct Lara : Character {
         ANIM_ZIPLINE_GRAB       = 215,
         ANIM_ZIPLINE_FALL       = 217,
     // TR3
+        ANIM_ZIPLINE_GRAB_TR3   = 214, // the zipline set lies one lower than in TR2 (grab, ride 215, fall 216)
+        ANIM_ZIPLINE_FALL_TR3   = 216,
         ANIM_DUCK               = 222,
         ANIM_ALL4S              = 263,
     };
@@ -915,6 +917,11 @@ struct Lara : Character {
         return level->id == TR::LVL_TR4_ANGKOR1 || level->id == TR::LVL_TR4_ANG_RACE;
     }
 
+    // the zipline animations of the game: in TR3 she plays its grab (as long as the grab of the handle) and lets go
+    // with its fall, the TR2 numbers there are its ride and the duck, she hung in the air till the handle moved
+    int animZiplineGrab() const { return (level->version & TR::VER_TR3) ? ANIM_ZIPLINE_GRAB_TR3 : ANIM_ZIPLINE_GRAB; }
+    int animZiplineFall() const { return (level->version & TR::VER_TR3) ? ANIM_ZIPLINE_FALL_TR3 : ANIM_ZIPLINE_FALL; }
+
     bool canSaveGame() {
         return health > 0.0f && !burn 
                && state != STATE_USE_KEY
@@ -1015,8 +1022,8 @@ struct Lara : Character {
 
         // the zipline ride isn't saved, drop off it
         zipline = NULL;
-        if (state == STATE_DEATH_SLIDE || animation.index == ANIM_ZIPLINE_GRAB) {
-            animation.setAnim(ANIM_ZIPLINE_FALL);
+        if (state == STATE_DEATH_SLIDE || animation.index == animZiplineGrab()) {
+            animation.setAnim(animZiplineFall());
             stand = STAND_AIR;
         }
 
@@ -4539,7 +4546,7 @@ struct Lara : Character {
         zipline = NULL;
         if (state != STATE_DEATH_SLIDE)
             return;
-        animation.setAnim(ANIM_ZIPLINE_FALL);
+        animation.setAnim(animZiplineFall());
         angleExt   = angle.y;
         velocity   = getDir() * speed;
         velocity.y = speed * 0.25f;
@@ -5261,7 +5268,7 @@ struct Lara : Character {
                 if (z) {
                     zipline = z;
                     zipline->grab();
-                    return animation.setAnim(ANIM_ZIPLINE_GRAB);
+                    return animation.setAnim(animZiplineGrab());
                 }
             }
 
