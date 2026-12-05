@@ -4009,9 +4009,14 @@ struct Dragon : Enemy {
             }
             if (isGone())
                 return;
-            if (goal > -1)
-                animation.setState(goal);
-            Controller::updateAnimation(true);
+            // once the dagger is out it keeps the pose it has and only sinks (as in the original, Dragon Control
+            // of TRX returns before Creature_Animate then): pulled while it got up, the animation went on to its
+            // stand, it fell down again and lay there with the dagger in it once more, the scene played twice
+            if (phase >= 0) {
+                if (goal > -1)
+                    animation.setState(goal);
+                Controller::updateAnimation(true);
+            }
             updateRoom();
             updateLights();
         } else
