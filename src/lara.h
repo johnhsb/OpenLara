@@ -325,6 +325,7 @@ struct Lara : Character {
         ANIM_ZIPLINE_FALL_TR3   = 216,
         ANIM_SWING_IN_TR3       = 150, // a slow swing in under a thin ledge, it ends in the monkey hang state (75) of anim 234
         ANIM_MONKEY_HANG_TR3    = 234,
+        ANIM_CRAWL_TO_HANG_END  = 302, // TR3: a frame that loops, the code catches the ledge from it
         ANIM_DUCK               = 222,
         ANIM_ALL4S              = 263,
     };
@@ -2075,6 +2076,7 @@ struct Lara : Character {
     // both hands are busy, no new flare can be lit and the arm follows the body animation
     bool flareHandsBusy() {
         return stand == STAND_HANG || isLadderState() || state == STATE_HANG_UP || state == STATE_HANDSTAND
+            || state == STATE_HANG_TO_DUCK || state == STATE_CRAWL_TO_HANG
             || state == STATE_PUSH_BLOCK || state == STATE_PULL_BLOCK || state == STATE_PUSH_PULL_READY || zipline;
     }
 
@@ -3494,7 +3496,8 @@ struct Lara : Character {
             return STAND_AIR;
         }
 
-        if (state == STATE_HANDSTAND || (state == STATE_HANG_UP && animation.index != ANIM_CLIMB_JUMP))
+        if (state == STATE_HANDSTAND || (state == STATE_HANG_UP && animation.index != ANIM_CLIMB_JUMP)
+            || state == STATE_HANG_TO_DUCK || state == STATE_CRAWL_TO_HANG) // moved by the animation, as the climb up
             return STAND_HANG;
 
         // in the mud of a swamp she neither falls nor swims nor slides: she wades and sinks slowly down to the floor
@@ -5108,6 +5111,77 @@ struct Lara : Character {
         return collision.side != Collision::FRONT;
     }
 
+    // TR3: from the hang she climbs up into a crawlspace (the col of the hang, LS_CLIMB_TO_CRAWL of TRX): the ledge
+    // 650..850 above her feet with at least 256 less than her height of room over it ahead and at the both sides
+    bool testHangToCrawl() {
+        vec3 dir  = getDir();
+        vec3 side = vec3(dir.z, 0.0f, -dir.x) * LARA_RADIUS;
+        vec3 p    = pos + dir * (LARA_RADIUS + 2.0f);
+        for (int i = -1; i <= 1; i++) {
+            TR::Level::FloorInfo info;
+            getLedgeInfo(p + side * float(i), pos.y - LARA_HANG_OFFSET, info);
+            float h = info.floor - pos.y;
+            if (h <= -850.0f || h >= -650.0f || info.floor - info.ceiling < LARA_HEIGHT - 256)
+                return false;
+        }
+        return !hitStatic(pos, LARA_HEIGHT);
+    }
+
+    // TR3: the end of the way back off a crawlspace, she takes the ledge as from the reach (M_CrawlToClimb of TRX)
+    // or swings in under a thin one, without an edge there she falls
+    int catchCrawlToHang() {
+        velocity = vec3(0.0f);
+        float hands = pos.y - LARA_HANG_OFFSET;
+        vec3  opos  = pos;
+        alignToWall(-LARA_RADIUS);
+        TR::Level::FloorInfo info;
+        getLedgeInfo(pos + getDir() * (LARA_RADIUS + 2.0f), hands, info);
+        if (fabsf(info.floor - hands) < 256.0f && int(info.floor) != int(info.ceiling)
+            && !hitStatic(vec3(pos.x, info.floor + LARA_HANG_OFFSET, pos.z), LARA_HEIGHT)) {
+            bool swingIn = testHangSwingIn(pos);
+            pos.y = info.floor + LARA_HANG_OFFSET;
+            if (!swingIn)
+                return animation.setAnim(ANIM_HANG);
+            animation.setAnim(ANIM_SWING_IN_TR3);
+            pos.y = info.floor - animation.getBoundingBox(vec3(0.0f), 0).min.y;
+            return state;
+        }
+        pos = opos;
+        pos.y += 128.0f;
+        return animation.setAnim(ANIM_FALL_HANG);
+    }
+
+    // TR3: on all fours she backs off a ledge into the hang (M_CrawlIdle of TRX): a drop of more than 768 behind,
+    // no wall nor static mesh there, then she turns square to the edge and stands 225 off it
+    bool testCrawlToHang() {
+        vec3 back = pos - getDir() * 300.0f;
+        TR::Level::FloorInfo info;
+        int16 room = int16(getRoomIndex());
+        level->getSector(room, vec3(back.x, pos.y - 128.0f, back.z));
+        getFloorInfo(room, vec3(back.x, pos.y - 128.0f, back.z), info);
+        if (info.ceiling > pos.y + 128.0f || info.floor - pos.y <= 768.0f)
+            return false;
+        if (hitStatic(pos - getDir() * 512.0f, 300.0f))
+            return false;
+
+        vec3  opos   = pos;
+        float oangle = angle.y;
+        int   q      = angleQuadrant(angle.y, 0.25f);
+        angle.y = q * (PI * 0.5f);
+        switch (q) {
+            case 0 : pos.z = floorf(pos.z / 1024.0f) * 1024.0f + 225.0f;  break;
+            case 1 : pos.x = floorf(pos.x / 1024.0f) * 1024.0f + 225.0f;  break;
+            case 2 : pos.z = floorf(pos.z / 1024.0f) * 1024.0f + 1023.0f - 225.0f; break;
+            case 3 : pos.x = floorf(pos.x / 1024.0f) * 1024.0f + 1023.0f - 225.0f; break;
+        }
+        getFloorInfo(getRoomIndex(), pos, info);
+        if (fabsf(info.floor - pos.y) < 255.0f && abs(info.slantX) <= 2 && abs(info.slantZ) <= 2) // no big slope
+            return true;
+        pos     = opos;
+        angle.y = oangle;
+        return false;
+    }
+
     // TR3: the states of ducking, crawling and the sprint, -1 for the others
     int getStateGroundTR3() {
         bool duck    = (input & DUCK) != 0;
@@ -5167,6 +5241,8 @@ struct Lara : Character {
                     if (testCrawl(false)) TRY_STATE(STATE_CRAWL);
                 } else if (input & BACK) {
                     if (!(input & FORTH) && testCrawl(true)) TRY_STATE(STATE_CRAWL_BACK);
+                    if (!(input & FORTH) && (input & ACTION) && animation.canSetState(STATE_CRAWL_TO_HANG) && testCrawlToHang())
+                        return STATE_CRAWL_TO_HANG;
                 } else if (input & LEFT) {
                     TRY_STATE(STATE_ALL4_TURN_LEFT);
                 } else if (input & RIGHT) {
@@ -5463,6 +5539,12 @@ struct Lara : Character {
         if (isLadderState())
             return getStateLadder();
 
+        if (state == STATE_CRAWL_TO_HANG && animation.index == ANIM_CRAWL_TO_HANG_END)
+            return catchCrawlToHang();
+
+        if (state == STATE_HANG_TO_DUCK || state == STATE_CRAWL_TO_HANG)
+            return state;
+
         bool hangIdle = (state == STATE_HANG && animation.index == ANIM_HANG && animation.frameIndex >= 21)
                      || (state == STATE_MONKEY_HANG && animation.index == ANIM_MONKEY_HANG_TR3);
         if (hangIdle && getClimbStatus()) {
@@ -5502,6 +5584,9 @@ struct Lara : Character {
             if (onLedge && info.floor - info.ceiling >= LARA_HEIGHT && !hitStatic(pos, LARA_HEIGHT))
                 return (input & WALK) ? STATE_HANDSTAND : STATE_HANG_UP;
         }
+        // TR3: too low to stand up there (or ducking), she climbs up on all fours
+        if ((level->version & TR::VER_TR3) && (input & (FORTH | DUCK)) && state == STATE_HANG && testHangToCrawl())
+            return STATE_HANG_TO_DUCK;
         return STATE_HANG;
     }
 
@@ -6207,7 +6292,9 @@ struct Lara : Character {
                 dash = max(0.0f, dash - Core::deltaTime);
             else
                 dash = min(LARA_DASH_TIME, dash + Core::deltaTime);
-            keepDucked = stand == STAND_GROUND && isCrouchState() && testKeepDucked();
+            // out of the climb into a crawlspace she is ducked still on the stand of the hang
+            keepDucked = state == STATE_HANG_TO_DUCK
+                      || ((stand == STAND_GROUND || stand == STAND_HANG) && isCrouchState() && testKeepDucked());
         }
 
         usedItem = TR::Entity::NONE;
@@ -6665,7 +6752,7 @@ struct Lara : Character {
     // trapdoor) she stays in the room above, jumping up to a ledge over a lower opening she meets it from the room above
     virtual void updateRoom() {
         // climbing up onto a ledge on the room border ends with the feet right on it, the body tells the room above
-        if (stand == STAND_GROUND || stand == STAND_AIR || state == STATE_HANG_UP || state == STATE_HANDSTAND) {
+        if (stand == STAND_GROUND || stand == STAND_AIR || state == STATE_HANG_UP || state == STATE_HANDSTAND || state == STATE_HANG_TO_DUCK) {
             level->getSector(roomIndex, pos - vec3(0.0f, LARA_HEIGHT * 0.5f, 0.0f));
             level->getWaterInfo(getRoomIndex(), pos, waterLevel, waterDepth);
         } else
@@ -6731,7 +6818,7 @@ struct Lara : Character {
             offset.y  = -1;
         }
 
-        bool standHang = stand == STAND_HANG && state != STATE_HANG_UP && state != STATE_HANDSTAND;
+        bool standHang = stand == STAND_HANG && state != STATE_HANG_UP && state != STATE_HANDSTAND && state != STATE_HANG_TO_DUCK && state != STATE_CRAWL_TO_HANG;
 
         if (standHang) {
             maxHeight = 0;
