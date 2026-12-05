@@ -83,6 +83,7 @@ const char *STR_PL[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Ustaw g}lo)sno)s)c"
     , "Pog}los"

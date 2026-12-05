@@ -118,12 +118,14 @@ void loadSettings(Stream *stream, void *userData) {
     if (stream) {
         uint8 version;
         stream->read(version);
-        if ((version == SETTINGS_VERSION || version == 9 || version == 8) && stream->size == sizeof(Core::Settings))
+        if ((version == SETTINGS_VERSION || version == 10 || version == 9 || version == 8) && stream->size == sizeof(Core::Settings))
             stream->raw((char*)&Core::settings + 1, stream->size - 1); // read settings data right after version number
         else if (version == 7 && stream->size == OFFSETOF(Core::Settings, effects))
             stream->raw((char*)&Core::settings + 1, stream->size - 1); // the settings before the effects, these keep their defaults
 
-        if (version != SETTINGS_VERSION) // the old effects had their place there, the relief and the haze take their defaults
+        if (version == 10) // the weather came after, in a byte kept free
+            Core::settings.effects.setWeather(true);
+        else if (version != SETTINGS_VERSION) // the old effects had their place there, the relief and the haze take their defaults
             Core::settings.effects.setDefaults();
         delete stream;
     }
@@ -143,6 +145,7 @@ void loadSettings(Stream *stream, void *userData) {
     Core::settings.detail.setLighting((Core::Settings::Quality)Core::settings.detail.lighting);
     Core::settings.detail.setShadows ((Core::Settings::Quality)Core::settings.detail.shadows);
     Core::settings.detail.setWater   ((Core::Settings::Quality)Core::settings.detail.water);
+    Core::settings.effects.setWeather(Core::settings.effects.weather != 0);
 
     #if defined(_GAPI_SW) || defined(_GAPI_GU)
         Core::settings.detail.filter = Core::Settings::LOW;

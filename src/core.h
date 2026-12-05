@@ -366,7 +366,7 @@ namespace Core {
     #endif
     } support;
 
-#define SETTINGS_VERSION 10
+#define SETTINGS_VERSION 11
 #define SETTINGS_READING 0xFF
 
     struct Settings {
@@ -458,13 +458,27 @@ namespace Core {
             uint8 bump;     // the strength of the normal maps in tenths, 0 for none
             uint8 fog;      // the range of the haze in 3 blocks, 0 for none
             uint8 fogColor;
-            uint8 reserved[13];
+            uint8 weather;  // the rain and the snow of the TR3 levels out in the open
+            uint8 reserved[12];
 
             void setDefaults() {
                 memset(this, 0, sizeof(*this));
                 bump     = 3;
                 fog      = 5;
                 fogColor = FOG_COLOR_GRAY;
+                setWeather(true);
+            }
+
+            // off on the software and handheld renderers and on the graphics cards too weak for the water of the
+            // medium quality (no float textures), the drops are many small polygons blended over the scene
+            void setWeather(bool value) {
+            #if defined(_GAPI_SW) || defined(_GAPI_GU) || defined(_GAPI_C3D)
+                value = false;
+            #else
+                if (value && !(support.texFloat || support.texHalf))
+                    value = false;
+            #endif
+                weather = value;
             }
         } effects;
     } settings;

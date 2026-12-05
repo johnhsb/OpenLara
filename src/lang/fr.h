@@ -83,6 +83,7 @@ const char *STR_FR[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "R)egler Volume"
     , "R)everb)eration"

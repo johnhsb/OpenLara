@@ -1676,6 +1676,36 @@ struct MeshBuilder {
         dynVCount += 4;
     }
 
+    void addDynSpriteTex(const short3 &center, int16 size, const Color32 &color) { // a square billboard of the whole of the texture bound
+        dynCheck(1 * 6);
+
+        TR::TextureInfo sprite = whiteFX;
+        sprite.texCoordAtlas[0] = short2(0, 0);
+        sprite.texCoordAtlas[1] = short2(32767, 32767);
+        sprite.l = sprite.t = -size;
+        sprite.r = sprite.b = size;
+
+        addSprite(dynIndices, dynVertices, dynICount, dynVCount, 0, center.x, center.y, center.z, false, false, sprite, color, color);
+    }
+
+    void addDynQuadFX(const short3 *v, const Color32 *c) { // a quad in the world of the flat color (a drop of the rain), both sides
+        dynCheck(2 * 6);
+
+        addQuad(dynIndices, dynICount, dynVCount, 0, NULL, NULL, true, false);
+
+        Vertex *quad = &dynVertices[dynVCount];
+        short4 uv = short4(whiteFX.texCoordAtlas[0].x, whiteFX.texCoordAtlas[0].y, 0, 0);
+        for (int i = 0; i < 4; i++) {
+            quad[i].coord    = short4(v[i].x, v[i].y, v[i].z, 0);
+            quad[i].normal   = short4(0, 0, 0, 0);
+            quad[i].color    = ubyte4(255, 255, 255, 255);
+            quad[i].light    = ubyte4(c[i].r, c[i].g, c[i].b, c[i].a);
+            quad[i].texCoord = uv;
+        }
+
+        dynVCount += 4;
+    }
+
     void renderRoomSprites(int roomIndex) {
     #ifndef MERGE_SPRITES
         Core::mModel.identity();

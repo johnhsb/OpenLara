@@ -83,6 +83,7 @@ const char *STR_IT[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Impostazioni audio"
     , "Riverbero"

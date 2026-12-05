@@ -83,6 +83,7 @@ const char *STR_PT[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Configurar o Volume"
     , "Revertebra|c+ao"

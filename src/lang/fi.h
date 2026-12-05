@@ -83,6 +83,7 @@ const char *STR_FI[] = { "Suomi"
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "~A~anenvoimakkus"
     , "Kaikueffekti"

@@ -83,6 +83,7 @@ const char *STR_SV[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "St~all in Volym"
     , "Eko"

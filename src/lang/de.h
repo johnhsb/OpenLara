@@ -83,6 +83,7 @@ const char *STR_DE[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Lautst~arke einstellen"
     , "Nachhall"

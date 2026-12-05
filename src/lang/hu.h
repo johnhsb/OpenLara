@@ -83,6 +83,7 @@ const char *STR_HU[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Hanger\"o be)all)it)asa"
     , "Visszaver\"od)es"

@@ -57,6 +57,7 @@ struct OptionItem {
             case STR_OPT_DETAIL_LIGHTING : stg.detail.setLighting((Core::Settings::Quality)value); return stg.detail.lighting == value;
             case STR_OPT_DETAIL_SHADOWS  : stg.detail.setShadows((Core::Settings::Quality)value);  return stg.detail.shadows  == value;
             case STR_OPT_DETAIL_WATER    : stg.detail.setWater((Core::Settings::Quality)value);    return stg.detail.water    == value;
+            case STR_OPT_DETAIL_WEATHER  : stg.effects.setWeather(value != 0);                       return stg.effects.weather == value;
             default : return true;
         }
     }
@@ -175,6 +176,7 @@ static const OptionItem optDetail[] = {
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_BUMP,     SETTINGS( effects.bump     ), STR_OFF, 0, 10 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_FOG,      SETTINGS( effects.fog      ), STR_OFF, 0, 10 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_FOG_COLOR, SETTINGS( effects.fogColor ), STR_FOG_GRAY, 0, Core::Settings::FOG_COLOR_MAX - 1 ),
+    OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_WEATHER,  SETTINGS( effects.weather  ), STR_OFF, 0, 1 ),
 #endif
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_SIMPLE_ITEMS,    SETTINGS( detail.simple    ), STR_OFF, 0, 1 ),
 #ifdef INV_QUALITY

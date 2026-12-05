@@ -13,6 +13,7 @@
 #include "savegame.h"
 #include "network.h"
 #include "extension.h"
+#include "weather.h"
 
 #ifdef _WIN32
     #include <direct.h> // _mkdir
@@ -76,6 +77,7 @@ struct Level : IGame {
     ZoneCache    *zoneCache;
     AmbientCache *ambientCache;
     WaterCache   *waterCache;
+    Weather      weather;      // the rain and the snow of the TR3 levels
     Array<vec4>  lavaSurfaces; // the middle of each sector of the surface over a pit of lava, w - the room under it
 
     Sound::Sample *sndTrack, *sndWater;
@@ -1212,6 +1214,7 @@ struct Level : IGame {
         initShadow();
 
         initLava();
+        weather.init(&level);
 
         if (!(lastTitle = level.isTitle())) {
             ASSERT(players[0] != NULL);
@@ -3387,6 +3390,8 @@ struct Level : IGame {
                     c->update();
                     c = next;
                 }
+
+                updateWeather();
             } else {
                 if (camera->spectator) {
                     camera->update();
@@ -3542,6 +3547,16 @@ struct Level : IGame {
         setupBinding();
     }
 
+    // the weather falls around a block over Lara, around the camera where it's fixed
+    void updateWeather() {
+        if (!player || !camera) {
+            weather.update(vec3(0.0f), vec3(0.0f));
+            return;
+        }
+        vec3 base = (camera->mode == Camera::MODE_STATIC || camera->mode == Camera::MODE_CUTSCENE) ? camera->eye.pos : player->pos - vec3(0.0f, 512.0f, 0.0f);
+        weather.update(base - vec3(0.0f, 1024.0f, 0.0f), camera->eye.pos);
+    }
+
     void renderEntitiesTransp(int transp) {
         mesh->dynBegin();
         mesh->transparent = transp;
@@ -3556,25 +3571,43 @@ struct Level : IGame {
         {
             PROFILE_MARKER("ENTITY_SPRITES");
 
-            if (mesh->dynICount) {
-                atlasSprites->bind(sDiffuse);
-                Core::lightPos[0]   = vec4(0, 0, 0, 0);
-                Core::lightColor[0] = vec4(0, 0, 0, 1);
-                setRoomParams(getLara()->getRoomIndex(), Shader::SPRITE, 1.0f, 1.0f, 0.0f, 1.0f, mesh->transparent == 1);
-
-                Basis b;
-                b.w   = 1.0f;
-                b.pos = Core::viewPos.xyz();
-                #ifdef MERGE_SPRITES
-                    b.rot = Core::mViewInv.getRot();
-                #else
-                    b.rot = quat(0, 0, 0, 1);
-                #endif
-                Core::setBasis(&b, 1);
-            }
+            if (mesh->dynICount)
+                setupDynSprites(atlasSprites);
 
             mesh->dynEnd();
         }
+
+    // the rain and the snow, the textures of their own (the small white spot of the atlas bleeds in its mipmaps)
+        if (transp == 2 && Core::pass == Core::passCompose && weather.isActive()) {
+            PROFILE_MARKER("WEATHER");
+            setupDynSprites(Core::whiteTex); // before, the buffer is drawn each time it's full
+            mesh->dynBegin();
+            weather.renderStreaks(mesh, Core::viewPos.xyz());
+            mesh->dynEnd();
+
+            setupDynSprites(weather.flakeTex);
+            mesh->dynBegin();
+            weather.renderFlakes(mesh, Core::viewPos.xyz());
+            mesh->dynEnd();
+        }
+    }
+
+    // the shader and the basis of the sprites batched relative to the view position
+    void setupDynSprites(Texture *tex) {
+        tex->bind(sDiffuse);
+        Core::lightPos[0]   = vec4(0, 0, 0, 0);
+        Core::lightColor[0] = vec4(0, 0, 0, 1);
+        setRoomParams(getLara()->getRoomIndex(), Shader::SPRITE, 1.0f, 1.0f, 0.0f, 1.0f, mesh->transparent == 1);
+
+        Basis b;
+        b.w   = 1.0f;
+        b.pos = Core::viewPos.xyz();
+        #ifdef MERGE_SPRITES
+            b.rot = Core::mViewInv.getRot();
+        #else
+            b.rot = quat(0, 0, 0, 1);
+        #endif
+        Core::setBasis(&b, 1);
     }
 
     void renderEntities(int transp) {

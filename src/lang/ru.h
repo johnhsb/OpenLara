@@ -87,6 +87,7 @@ const char *STR_RU[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Настро{ика звука"
     , "Реверберация"

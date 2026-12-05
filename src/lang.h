@@ -98,6 +98,7 @@ enum StringID {
     , STR_FOG_BLACK
     , STR_FOG_BLUE
     , STR_FOG_SAND
+    , STR_OPT_DETAIL_WEATHER
 // sound options
     , STR_SET_VOLUMES
     , STR_REVERBERATION

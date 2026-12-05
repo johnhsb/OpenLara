@@ -83,6 +83,7 @@ const char *STR_CZ[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Nastaven)i Zvuku"
     , "Dozvuk"
