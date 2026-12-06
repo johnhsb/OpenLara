@@ -19,6 +19,7 @@
 #define WEATHER_SNOW_SPAWN  2
 #define WEATHER_RAIN_RADIUS 6144.0f // the circle around Lara it rains in, evenly whichever way the camera looks
 #define WEATHER_SNOW_RADIUS 4096.0f // (a view of more of it than of the rest would leave it thin a while as it turns)
+#define WEATHER_RAIN_BRIGHT 50.0f   // of the drops added to the scene, more reads as white lines
 #define WEATHER_HEIGHT      2048.0f // spawn up to that above a block over Lara
 
 struct Weather {
@@ -437,9 +438,9 @@ struct Weather {
                 if (len < 1e-3f) continue;
                 side = side * (max(1.5f, dist * 0.0011f) / len);
 
-                uint8 c0 = uint8(clamp(fade * 90.0f, 0.0f, 255.0f));
-                Color32 top(0, 0, 0, 255); // the tail fades out, the drop at the bottom is pale blue
-                Color32 bottom(uint8(c0 * 0.75f), uint8(c0 * 0.85f), c0, 255);
+                uint8 c0 = uint8(clamp(fade * WEATHER_RAIN_BRIGHT, 0.0f, 255.0f));
+                Color32 top(0, 0, 0, 255); // the tail fades out, the drop at the bottom is a dim grey blue (added to the scene)
+                Color32 bottom(uint8(c0 * 0.6f), uint8(c0 * 0.75f), uint8(c0 * 0.9f), 255);
 
                 short3  v[4] = { toShort(a - side), toShort(a + side), toShort(b + side), toShort(b - side) };
                 Color32 c[4] = { top, top, bottom, bottom };
@@ -461,8 +462,8 @@ struct Weather {
                 if (s.age < 0.0f) continue;
                 float age = s.age + t;
                 vec3 p = s.pos - viewPos;
-                uint8 c0 = uint8(clamp((1.0f - age / 7.0f) * 90.0f, 0.0f, 255.0f));
-                Color32 color(uint8(c0 * 0.8f), uint8(c0 * 0.9f), c0, 255);
+                uint8 c0 = uint8(clamp((1.0f - age / 7.0f) * WEATHER_RAIN_BRIGHT, 0.0f, 255.0f));
+                Color32 color(uint8(c0 * 0.6f), uint8(c0 * 0.75f), uint8(c0 * 0.9f), 255);
                 for (int j = 0; j < 3; j++) { // a few droplets thrown up around
                     float angle = float(j) * (PI * 2.0f / 3.0f) + float(i) * 1.7f;
                     float r = age * 6.0f;
