@@ -25,9 +25,15 @@ struct TrapSpindle : Controller {
     };
 
     bool stopping, spinning;
+    bool sounding;  // its looped sound plays, stopped when it doesn't spin (as the original does)
 
-    TrapSpindle(IGame *game, int entity) : Controller(game, entity), stopping(false), spinning(false) {
+    TrapSpindle(IGame *game, int entity) : Controller(game, entity), stopping(false), spinning(false), sounding(false) {
         animation.setAnim(3);
+    }
+
+    virtual ~TrapSpindle() {
+        if (sounding)
+            Sound::stop(SND_TR2_ROLLING_BLADE, &pos);
     }
 
     virtual void update() {
@@ -50,7 +56,12 @@ struct TrapSpindle : Controller {
                 lara->hit(SPINDLE_DAMAGE * 30.0f * Core::deltaTime, this, TR::HIT_BLADE);
 
             game->playSound(SND_TR2_ROLLING_BLADE, pos, Sound::PAN | Sound::UNIQUE);
+            sounding = true;
         } else {
+            if (sounding) {
+                Sound::stop(SND_TR2_ROLLING_BLADE, &pos);
+                sounding = false;
+            }
             if (isActive())
                 animation.setState(STATE_SPIN);
         }
@@ -180,8 +191,28 @@ struct TrapPropeller : Controller {
 
     int  touchBits;
     bool turning;
+    bool humming;   // its looped sound plays, stopped when it isn't played again (as the original does)
 
-    TrapPropeller(IGame *game, int entity) : Controller(game, entity), touchBits(0), turning(false) {}
+    TrapPropeller(IGame *game, int entity) : Controller(game, entity), touchBits(0), turning(false), humming(false) {}
+
+    virtual ~TrapPropeller() {
+        hum(false);
+    }
+
+    void hum(bool on) {
+        int sound;
+        switch (getEntity().type) {
+            case TR::Entity::PROPELLER_PLANE : sound = SND_TR2_AIRPLANE_IDLE;     break;
+            case TR::Entity::PROPELLER_WATER : sound = SND_TR2_UNDERWATER_FAN_ON; break;
+            case TR::Entity::SAW             : sound = SND_TR2_SAW_REVVING;       break;
+            default                          : sound = SND_TR2_SMALL_FAN_ON;
+        }
+        if (on)
+            game->playSound(sound, pos, Sound::PAN | Sound::UNIQUE);
+        else if (humming)
+            Sound::stop(sound, &pos);
+        humming = on;
+    }
 
     virtual void touchedBy(int mask) {
         touchBits |= mask;
@@ -201,14 +232,6 @@ struct TrapPropeller : Controller {
         int touch = touchBits;
         touchBits = 0;
 
-        int sound;
-        switch (getEntity().type) {
-            case TR::Entity::PROPELLER_PLANE : sound = SND_TR2_AIRPLANE_IDLE;     break;
-            case TR::Entity::PROPELLER_WATER : sound = SND_TR2_UNDERWATER_FAN_ON; break;
-            case TR::Entity::SAW             : sound = SND_TR2_SAW_REVVING;       break;
-            default                          : sound = SND_TR2_SMALL_FAN_ON;
-        }
-
         if (isActive() && !flags.once) { // a one-shot trigger spends it, it stops for good (a saw turned off)
             animation.setState(STATE_ON);
             turning = true;
@@ -217,13 +240,15 @@ struct TrapPropeller : Controller {
             touch |= touchLara(this, lara);
             if ((touch & PROPELLER_MASK) && lara->health > 0.0f) {
                 lara->hit(PROPELLER_DAMAGE * 30.0f * Core::deltaTime, this, TR::HIT_BLADE);
-                if (getEntity().type == TR::Entity::SAW)
+                if (getEntity().type == TR::Entity::SAW) {
+                    hum(false); // the saw sounds its cutting instead
                     game->playSound(SND_TR2_SAW_STOP, pos, Sound::PAN | Sound::UNIQUE);
+                } else
+                    hum(true);
             } else
-                game->playSound(sound, pos, Sound::PAN | Sound::UNIQUE);
+                hum(true);
         } else {
-            if (state == STATE_ON && getEntity().type == TR::Entity::PROPELLER_PLANE)
-                game->playSound(sound, pos, Sound::PAN | Sound::UNIQUE);
+            hum(state == STATE_ON && getEntity().type == TR::Entity::PROPELLER_PLANE);
             if (turning && getEntity().type == TR::Entity::PROPELLER_WATER)
                 game->playSound(SND_TR2_UNDERWATER_FAN_OFF, pos, Sound::PAN);
             turning = false;
@@ -252,6 +277,7 @@ struct SoundAlarm : Controller {
         getRoom().removeDynLight(entity);
 
         if (flags.active != TR::ACTIVE) {
+            Sound::stop(SND_TR2_PLATFORM_ALARM, &pos); // the sample loops
             deactivate(true);
             return;
         }
@@ -2122,6 +2148,7 @@ struct BurglarAlarm : Controller {
 
     virtual void update() {
         if (flags.active != TR::ACTIVE) {
+            Sound::stop(SND_TR2_BURGLAR_ALARM, &pos); // the sample loops
             deactivate(true);
             return;
         }
@@ -2481,7 +2508,12 @@ struct FlameStream : Sprite {
         }
 
         if (time >= life) {
-            game->playSound(SND_TR2_DRAGON_FIRE, pos, Sound::PAN);
+            // the sample loops (the original plays it the last frame only), it plays through once as it goes out
+            Sound::Sample *sample = game->playSound(SND_TR2_DRAGON_FIRE, pos, Sound::PAN);
+            if (sample) {
+                OS_LOCK(Sound::lock);
+                sample->flags &= ~Sound::LOOP;
+            }
             game->removeEntity(this);
         }
     }
@@ -2918,12 +2950,31 @@ struct EarthquakeTR2 : Controller {
 #define SND_TR2_BOWL_POUR   284
 #define SND_TR2_WATERFALL_2 285
 
+// the sounds of the pouring of the big bowl: both samples loop, the original stops a looped sound not played again in
+// a frame; here the drops only tell where they are and the bowl plays each sound once a step by that one position,
+// till the last drop lands
+struct BowlSound {
+    vec3 pour;      // where the drop falling last is
+    vec3 splash;    // where the drop landing last is
+    int  drops;     // the drops still falling
+    bool landed;    // a drop landed in this step
+    bool quiet;     // all the drops landed, the sounds stopped
+
+    BowlSound() : pour(0.0f), splash(0.0f), drops(0), landed(false), quiet(false) {}
+
+    void stop() {
+        Sound::stop(SND_TR2_BOWL_POUR,   &pour);
+        Sound::stop(SND_TR2_WATERFALL_2, &splash);
+    }
+};
+
 // the hot liquid poured out of the big bowl of the Ice Palace, it falls and splashes on the floor (as in the original)
 struct HotLiquid : Sprite {
-    int   fallSpeed;
-    float stepTime;
+    int        fallSpeed;
+    float      stepTime;
+    BowlSound *sound;   // of the bowl that poured it
 
-    HotLiquid(IGame *game, int entity) : Sprite(game, entity, false, FRAME_RANDOM), fallSpeed(0), stepTime(0.0f) {
+    HotLiquid(IGame *game, int entity) : Sprite(game, entity, false, FRAME_RANDOM), fallSpeed(0), stepTime(0.0f), sound(NULL) {
         intensity = intensityf(2048); // lit by itself, not by the room
     }
 
@@ -2943,16 +2994,21 @@ struct HotLiquid : Sprite {
             getFloorInfo(getRoomIndex(), pos, info);
             if (pos.y >= info.floor) {
                 pos.y = info.floor;
-                game->playSound(SND_TR2_WATERFALL_2, pos, Sound::PAN);
                 float a = randf() * PI2;
                 Sprite *splash = (Sprite*)game->addEntity(TR::Entity::WATER_SPLASH, getRoomIndex(), pos);
                 if (splash)
                     splash->velocity = vec3(sinf(a), 0.0f, cosf(a)) * 50.0f;
+                if (sound) {
+                    sound->splash = pos;
+                    sound->landed = true;
+                    sound->drops--;
+                }
                 game->removeEntity(this);
                 return;
             }
 
-            game->playSound(SND_TR2_BOWL_POUR, pos, Sound::PAN);
+            if (sound)
+                sound->pour = pos;
         }
     }
 };
@@ -2962,14 +3018,33 @@ struct HotLiquid : Sprite {
 struct LavaBowl : Controller {
     enum { STATE_TIP, STATE_POUR };
 
-    int   pourTime;
-    float stepTime;
+    int       pourTime;
+    float     stepTime;
+    BowlSound sound;
 
     LavaBowl(IGame *game, int entity) : Controller(game, entity), pourTime(0), stepTime(0.0f) {}
 
+    virtual ~LavaBowl() {
+        sound.stop();
+    }
+
     virtual void deactivate(bool removeFromList = false) {
-        if (pourTime >= BOWL_POUR_TIME)
-            Controller::deactivate(removeFromList); // not at the end of its animation, it pours on
+        if (pourTime >= BOWL_POUR_TIME && sound.drops <= 0)
+            Controller::deactivate(removeFromList); // not at the end of its animation, it pours on (its drops sound)
+    }
+
+    // once a step: the drops falling and the one landing last
+    void playSounds() {
+        if (sound.drops > 0)
+            game->playSound(SND_TR2_BOWL_POUR, sound.pour, Sound::PAN);
+        if (sound.landed)
+            game->playSound(SND_TR2_WATERFALL_2, sound.splash, Sound::PAN);
+        sound.landed = false;
+
+        if (sound.drops <= 0 && pourTime >= BOWL_POUR_TIME) {
+            sound.stop();
+            sound.quiet = true;
+        }
     }
 
     virtual void update() {
@@ -2977,12 +3052,18 @@ struct LavaBowl : Controller {
         while (stepTime >= 1.0f / 30.0f) {
             stepTime -= 1.0f / 30.0f;
 
+            if (pourTime > 0 && !sound.quiet)
+                playSounds();
+
             if (state != STATE_POUR || pourTime >= BOWL_POUR_TIME)
                 continue;
 
-            Controller *liquid = game->addEntity(TR::Entity::TRAP_EXTRA_FIRE, getRoomIndex(), pos + vec3(512.0f, 612.0f, 512.0f));
-            if (liquid)
+            HotLiquid *liquid = (HotLiquid*)game->addEntity(TR::Entity::TRAP_EXTRA_FIRE, getRoomIndex(), pos + vec3(512.0f, 612.0f, 512.0f));
+            if (liquid) {
+                liquid->sound = &sound;
+                sound.drops++;
                 liquid->activate();
+            }
 
             if (++pourTime == BOWL_FLIP_TIME && !level->state.flags.flipped) {
                 SaveState::ByteFlags &flip = level->state.flipmaps[BOWL_FLIP_MAP];

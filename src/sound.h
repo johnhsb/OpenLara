@@ -1294,6 +1294,50 @@ namespace Sound {
         return NULL;
     }
 
+    // the checks play makes before it needs the sample (the lock held): rejected when it doesn't play (no output, silent,
+    // too far), the channel of a unique or replayed sound still going is updated and returned
+    Sample* findPlaying(const vec3 *pos, float volume, float pitch, int flags, int id, bool &rejected)
+    {
+        rejected = true;
+        if (noOutput || volume <= 0.001f)
+            return NULL;
+
+        if (pos && !(flags & (FLIPPED | UNFLIPPED | MUSIC)) && (flags & PAN)) {
+            vec3 listenerPos = getListener(*pos).matrix.getPos();
+            vec3 d = *pos - listenerPos;
+
+            if (fabsf(d.x) > SND_FADEOFF_DIST || fabsf(d.y) > SND_FADEOFF_DIST || fabsf(d.z) > SND_FADEOFF_DIST)
+                return NULL;
+        }
+
+        rejected = false;
+        if (!(flags & (UNIQUE | REPLAY)))
+            return NULL;
+
+        Sample *ch = getChannel(id, pos);
+        if (!ch || !ch->isPlaying) // a channel stopped but not freed yet doesn't play again, a new one takes its place
+            return NULL;
+
+        if (pos)
+            ch->pos = *pos;
+        ch->pitch = pitch;
+        if (flags & REPLAY)
+            ch->replay();
+        return ch;
+    }
+
+    // a sound played again every frame mostly finds its channel still going, so its sample isn't made each time
+    Sample* playAgain(const vec3 *pos, float volume, float pitch, int flags, int id, bool &rejected)
+    {
+    #ifndef NO_SOUND
+        OS_LOCK(lock);
+        return findPlaying(pos, volume, pitch, flags, id, rejected);
+    #else
+        rejected = true;
+        return NULL;
+    #endif
+    }
+
     Sample* play(Stream *stream, const vec3 *pos = NULL, float volume = 1.0f, float pitch = 0.0f, int flags = 0, int id = - 1)
     {
     #ifndef NO_SOUND
@@ -1301,51 +1345,20 @@ namespace Sound {
 
         ASSERT(pitch >= 0.0f);
         if (!stream) return NULL;
-        if (noOutput) {
+
+        bool rejected;
+        Sample *ch = findPlaying(pos, volume, pitch, flags, id, rejected);
+        if (ch || rejected) {
             delete stream;
-            return NULL;
+            return ch;
         }
-        if (volume > 0.001f) {
-            if (pos && !(flags & (FLIPPED | UNFLIPPED | MUSIC)) && (flags & PAN)) {
-                vec3 listenerPos = getListener(*pos).matrix.getPos();
-                vec3 d = *pos - listenerPos;
 
-                if (fabsf(d.x) > SND_FADEOFF_DIST || fabsf(d.y) > SND_FADEOFF_DIST || fabsf(d.z) > SND_FADEOFF_DIST) {
-                    delete stream;
-                    return NULL;
-                }
-            }
-
-            if (flags & (UNIQUE | REPLAY))
-            {
-                Sample *ch = getChannel(id, pos);
-
-                if (ch)
-                {
-                    if (pos)
-                    {
-                        ch->pos = *pos;
-                    }
-
-                    ch->pitch = pitch;
-
-                    if (flags & REPLAY)
-                    {
-                        ch->replay();
-                    }
-
-                    delete stream;
-                    return ch;
-                }
-            }
-
-            if (channelsCount < SND_CHANNELS_MAX)
-            {
-                return channels[channelsCount++] = new Sample(stream, pos, volume, pitch, flags, id);
-            }
-
-            LOG("! no free channels\n");
+        if (channelsCount < SND_CHANNELS_MAX)
+        {
+            return channels[channelsCount++] = new Sample(stream, pos, volume, pitch, flags, id);
         }
+
+        LOG("! no free channels\n");
     #endif
         delete stream;
         return NULL;

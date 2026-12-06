@@ -1073,6 +1073,10 @@ struct Level : IGame {
             }
             if (b.flags.gain) volume = max(0.0f, volume - randf() * 0.25f);
             //if (b.flags.camera) flags &= ~Sound::PAN;
+            bool rejected;
+            Sound::Sample *ch = Sound::playAgain(&pos, volume, pitch, flags, id, rejected);
+            if (ch || rejected)
+                return ch; // still going (a looped sound played every frame) or not to play at all, no sample made
             return Sound::play(level.getSampleStream(index), &pos, volume, pitch, flags, id);
         }
         return NULL;
