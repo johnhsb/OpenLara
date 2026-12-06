@@ -374,6 +374,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 
 - `src/lang.h`는 매크로라 줄 끝에 `\`가 붙고 **마지막 줄에는 없습니다.** 파일이 순수 UTF-8이 아니어서 도구는 surrogateescape로 읽습니다.
 - `src/lang/ko.h`는 `#if 0` 안의 UTF-8 원문만 고치면 빌드에 반영되지 않습니다. `src/tools/glyphs/ko_glyphs.py`로 글리프 문자열과 `glyph_ko.*`를 다시 만들어야 합니다. 글리프 순서는 `glyph_ko.txt`가 유지합니다.
+- 새 문자열을 넣을 때 ko.h의 인코딩된 표(`#endif` 뒤)에 빠뜨리면 그 뒤 한국어 문자열이 모두 하나씩 밀립니다(날씨 효과 줄에 "볼륨 설정"이 보였음). cn·ja·gr도 표가 둘이니 둘 다 넣습니다. 이미 있는 글리프만 쓰는 문자열은 `ko_glyphs.py`의 `glyph_code`(i+1, 255 넘으면 +1, +256)로 손으로 인코딩해도 같습니다.
 - 자막 형식은 `"[ms]대사"`, `@`는 줄바꿈. 싱크 편집은 `src/tools/subtitles/` (serve.py).
 - 컷씬 레벨(`data/cut3.TR2` 등)을 직접 실행하면 끝날 때 자동 저장되어 체크포인트가 지워질 수 있습니다.
 
