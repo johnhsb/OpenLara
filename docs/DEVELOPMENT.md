@@ -63,6 +63,10 @@ cd "$WINTMP" && /mnt/c/Windows/System32/cmd.exe /c '%TEMP%\olbuild\src\platform\
 - `install-deps.sh`는 실행 파일 옆에 있으면 `ldd`로 빠진 라이브러리와 glibc 버전 부족을 찾고, 없으면 `ldconfig -p`로 찾습니다. apt는 패키지 이름
   (Ubuntu 24.04·Debian 13은 `libasound2t64`), dnf·zypper는 라이브러리 이름(`libSDL2-2.0.so.0()(64bit)`), pacman은 패키지 이름으로 설치합니다.
   컨테이너(ubuntu 22.04·24.04, debian 13, fedora 41, arch, opensuse tumbleweed)에서 확인했습니다. 최소 이미지에는 `awk`가 없을 수 있어 쓰지 않습니다.
+- SDL이 실행 중에 `dlopen`으로 여는 그래픽 부품(`libgbm`, `libdrm`, Mesa EGL `libEGL_mesa`, GPU 드라이버 `*_dri.so`·`libgallium*`)은 `ldd`에 보이지 않아
+  `install-deps.sh`가 따로 찾습니다. 데스크톱이 없으면(라즈베리파이 콘솔, DietPi) SDL은 KMS/DRM으로 그리므로 `/dev/dri/card*`(파이는 `dtoverlay=vc4-kms-v3d`)와
+  그 접근 권한(video·render·input 그룹)도 알려 줍니다. 패키지로 고칠 수 없어 `--check`의 결과에는 넣지 않습니다.
+- 정적 링크로는 그래픽 문제가 풀리지 않습니다: GPU 드라이버는 시스템의 것을 써야 하고 SDL은 어차피 그것을 실행 중에 엽니다.
 - 러너 이름은 GitHub가 주기적으로 없앱니다(`macos-14`가 없어져 작업이 시작도 못 하고 취소된 적이 있음). 작업이 단계 없이 취소되면 러너 이름부터 확인합니다.
 
 ## 3. 실행 옵션과 환경 변수
@@ -162,6 +166,9 @@ HOME=$S/home GALLIUM_DRIVER=llvmpipe timeout 30 stdbuf -oL $S/t/platform/sdl2/Op
 - 프레임률에 따라 달라지는 문제(점프 높이, 잡기)는 30/60/120/144 Hz 네 가지로 모두 확인합니다.
 - Linux 빌드는 OpenGL ES 3(셰이더는 WebGL2와 같은 `#version 300 es`)로 돕니다. WebGL1(`#version 100`)에서 셰이더가 도는지는
   `build.sh`의 GLES2 줄(`-D_GAPI_GLES2`)로 따로 빌드해 화면을 찍어 확인합니다 (용암 셰이더를 이렇게 확인함).
+- GLES 3이 없는 GPU(라즈베리파이 3 이하의 VideoCore IV, vc4)에서는 GLES 2로 돕니다. KMS/DRM의 SDL은 창을 만들 때 요청한 GLES 버전의 EGL 설정을
+  찾으므로 창 생성부터 실패합니다("Can't window GBM/EGL surfaces on window creation."). 그래서 창 생성과 컨텍스트 생성 둘 다 GLES 2로 다시 시도하고,
+  렌더러는 `SDL_GL_CONTEXT_MAJOR_VERSION`을 읽어 3D 텍스처(하늘 구름)를 끕니다. 초기화가 실패하면 SDL 오류를 찍고 종료합니다(전에는 조용히 계속 감).
 
 **레벨·세이브 파일을 직접 읽기**
 

@@ -8,7 +8,7 @@
 #   ./install-deps.sh --yes     installs without asking
 #
 # The libraries: SDL2, EGL and GLES (the graphics driver of the system), ALSA (sound), udev (gamepads),
-# libstdc++ and glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35, Raspberry Pi OS 12 and newer).
+# GBM, DRM and the Mesa GPU drivers (loaded at run time), libstdc++ and glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35, Raspberry Pi OS 12 and newer).
 
 MODE=ask
 case "$1" in
@@ -52,6 +52,34 @@ else
     done
 fi
 
+# SDL loads the graphics stack at run time (ldd doesn't see it): GBM and DRM to draw without a desktop
+# (KMS/DRM, the console of a Raspberry Pi), and the Mesa EGL vendor and GPU drivers behind libEGL
+LDCONFIG=$(command -v ldconfig || echo /sbin/ldconfig)
+CACHE=$("$LDCONFIG" -p 2>/dev/null)
+for lib in libgbm.so.1 libdrm.so.2; do
+    echo "$CACHE" | grep -q "^[[:space:]]*$lib " || MISSING="$MISSING$lib "
+done
+if [ -n "$CACHE" ]; then
+    echo "$CACHE" | grep -q "^[[:space:]]*libEGL_mesa.so.0 " || MISSING="${MISSING}mesa-egl "
+    DRI=
+    for f in /usr/lib/dri/*_dri.so /usr/lib/*/dri/*_dri.so /usr/lib64/dri/*_dri.so \
+             /usr/lib/libgallium* /usr/lib/*/libgallium* /usr/lib64/libgallium*; do
+        [ -e "$f" ] && DRI=1 && break
+    done
+    [ -n "$DRI" ] || MISSING="${MISSING}mesa-dri "
+fi
+
+# without a desktop: the GPU must be on and the user allowed to use it (no package gives these)
+if [ -z "$DISPLAY$WAYLAND_DISPLAY" ] && [ "$MODE" != check -o -t 1 ]; then
+    if ! ls /dev/dri/card* >/dev/null 2>&1; then
+        echo "No /dev/dri/card*: the GPU driver is off (Raspberry Pi: dtoverlay=vc4-kms-v3d in config.txt, then reboot)."
+    elif [ "$(id -u)" -ne 0 ]; then
+        for dev in /dev/dri/card* /dev/dri/renderD*; do
+            [ -e "$dev" ] && [ ! -r "$dev" -o ! -w "$dev" ] && echo "No access to $dev: sudo usermod -aG video,render,input $(id -un), then log in again."
+        done
+    fi
+fi
+
 if [ -z "$MISSING" ]; then
     echo "All the libraries OpenLara needs are installed."
     exit 0
@@ -72,6 +100,10 @@ apt_pkg() {
                 if [ "${v:-0}" -ge 39 ]; then echo libasound2t64; else echo libasound2; fi
             fi ;;
         libudev.so.1)     echo libudev1 ;;
+        libgbm.so.1)      echo libgbm1 ;;
+        libdrm.so.2)      echo libdrm2 ;;
+        mesa-egl)         echo libegl-mesa0 ;;
+        mesa-dri)         echo libgl1-mesa-dri ;;
         libstdc++.so.6)   echo libstdc++6 ;;
         libgcc_s.so.1)    echo libgcc-s1 ;;
     esac
@@ -82,10 +114,16 @@ pacman_pkg() {
         libEGL.so.1|libGLESv2.so.2)  echo libglvnd ;;
         libasound.so.2)              echo alsa-lib ;;
         libudev.so.1)                echo systemd-libs ;;
+        libgbm.so.1|mesa-egl|mesa-dri) echo mesa ;;
+        libdrm.so.2)                 echo libdrm ;;
         libstdc++.so.6|libgcc_s.so.1) echo gcc-libs ;;
     esac
 }
 rpm_cap() { # dnf and zypper install a package by the library it gives
+    case "$1" in
+        mesa-egl) echo "libEGL_mesa.so.0$(rpm_cap x | sed 's/^x//')"; return ;;
+        mesa-dri) if command -v zypper >/dev/null 2>&1; then echo Mesa-dri; else echo mesa-dri-drivers; fi; return ;;
+    esac
     case "$(uname -m)" in
         x86_64|aarch64|ppc64le|s390x) echo "$1()(64bit)" ;;
         *) echo "$1" ;;
