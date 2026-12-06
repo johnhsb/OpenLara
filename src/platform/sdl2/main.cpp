@@ -563,9 +563,24 @@ int main(int argc, char **argv) {
 
     int w, h;
     SDL_GameControllerAddMappingsFromFile("gamecontrollerdb.txt");
-    SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_EVENTS|SDL_INIT_GAMECONTROLLER|SDL_INIT_HAPTIC);
+    if (SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_EVENTS|SDL_INIT_GAMECONTROLLER|SDL_INIT_HAPTIC) != 0) {
+        // the sound or the gamepads may fail alone, the game goes on without them, but not without the video
+        printf("SDL_Init: %s\n", SDL_GetError());
+        if (!SDL_WasInit(SDL_INIT_VIDEO) && SDL_InitSubSystem(SDL_INIT_VIDEO|SDL_INIT_EVENTS) != 0) {
+            printf("No video: %s\n", SDL_GetError());
+            printf("Without a desktop (X11, Wayland) SDL draws through KMS/DRM: the GPU driver must be on (Raspberry Pi:\n"
+                   "dtoverlay=vc4-kms-v3d in config.txt), the user in the video, render and input groups, and Mesa\n"
+                   "installed (libgbm1, libgl1-mesa-dri, libegl-mesa0). ./install-deps.sh checks these.\n");
+            return 1;
+        }
+    }
+    printf("Video driver: %s\n", SDL_GetCurrentVideoDriver());
 
-    SDL_GetCurrentDisplayMode(0, &sdl_displaymode);
+    if (SDL_GetCurrentDisplayMode(0, &sdl_displaymode) != 0) {
+        printf("SDL_GetCurrentDisplayMode: %s\n", SDL_GetError());
+        sdl_displaymode.w = WIN_W;
+        sdl_displaymode.h = WIN_H;
+    }
 
 #ifdef _GAPI_GLES
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -597,6 +612,22 @@ int main(int argc, char **argv) {
     }
 #endif
  
+#if defined(_GAPI_GLES) && !defined(_GAPI_GLES2)
+    if (!sdl_window) {
+        // SDL looks for an EGL config of the GLES version asked for when it makes the window (KMS/DRM),
+        // a GPU of GLES 2 only (the VideoCore IV of a Raspberry Pi 3 and older) has none of GLES 3
+        printf("SDL_CreateWindow (GLES 3): %s, trying GLES 2\n", SDL_GetError());
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+        sdl_window = SDL_CreateWindow(WND_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            sdl_displaymode.w, sdl_displaymode.h, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP);
+    }
+#endif
+    if (!sdl_window) {
+        printf("SDL_CreateWindow: %s\n", SDL_GetError());
+        SDL_Quit();
+        return 1;
+    }
+
     // We try to use the current video mode, but we inform the core of whatever mode SDL2 gave us in the end. 
     SDL_GetWindowSize(sdl_window, &w, &h);
 
@@ -610,6 +641,11 @@ int main(int argc, char **argv) {
         context = SDL_GL_CreateContext(sdl_window);
     }
 #endif
+    if (!context) {
+        printf("SDL_GL_CreateContext: %s\n", SDL_GetError());
+        SDL_Quit();
+        return 1;
+    }
 
     SDL_ShowCursor(SDL_DISABLE);
 
