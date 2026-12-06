@@ -3128,9 +3128,10 @@ struct SkidooDriver : Human {
     mat4      riderMatrix;          // where he fell off
     bool      riderDead;
     int       burst;                // the frames the guns keep firing
+    int       engineSound;          // the looped engine sample playing (idle or moving), -1: none
     Basis     riderBasis[MAX_JOINTS]; // kept, the renderer holds on to the joints it is given
 
-    SkidooDriver(IGame *game, int entity) : Human(game, entity, 100), riderDead(false), burst(0) {
+    SkidooDriver(IGame *game, int entity) : Human(game, entity, 100), riderDead(false), burst(0), engineSound(-1) {
         radius     = SKIDOO_DRIVER_RADIUS;
         stepHeight = 512;
         dropHeight = -1024;
@@ -3177,7 +3178,8 @@ struct SkidooDriver : Human {
     }
 
     int getStateDead() {
-        if (!riderDead) { // he falls off where he is
+        if (!riderDead) { // he falls off where he is, the engine dies
+            stopEngine();
             riderDead   = true;
             riderMatrix = getMatrix();
             rider.setAnim(ANIM_DEATH);
@@ -3255,6 +3257,11 @@ struct SkidooDriver : Human {
         int x = int(pos.x), y = int(pos.y), z = int(pos.z);
         int rotY = int(angle.y * (32768.0f / PI)), rotX = int(angle.x * (32768.0f / PI));
         int speed = int(animation.getSpeed());
+        int sound = (state == STATE_WAIT) ? SND_TR2_SKIDOO_IDLE : SND_TR2_SKIDOO_MOVING;
+        if (sound != engineSound) // both samples loop, one at a time (the original plays one a frame)
+            stopEngine();
+        engineSound = sound;
+
         if (state == STATE_WAIT) {
             game->playSound(SND_TR2_SKIDOO_IDLE, pos, Sound::PAN);
         } else {
@@ -3264,8 +3271,19 @@ struct SkidooDriver : Human {
         }
     }
 
+    void stopEngine() {
+        if (engineSound != -1)
+            Sound::stop(engineSound, &pos);
+        engineSound = -1;
+    }
+
+    virtual ~SkidooDriver() {
+        stopEngine();
+    }
+
     // his body stays where he fell, Lara can take the snowmobile
     void leave() {
+        stopEngine();
         vec3 p = pos;
         float a = angle.y;
         int16 room = getRoomIndex();
@@ -3652,10 +3670,28 @@ struct XianKnight : XianWarrior {
         STATE_DEATH,
     };
 
-    XianKnight(IGame *game, int entity) : XianWarrior(game, entity, 80, TR::Entity::ENEMY_GUARD_SWORD_STATUE, STATE_START) {
+    bool hovering;  // the looped sound of its flight plays, stopped once it doesn't fly (as in the original)
+
+    XianKnight(IGame *game, int entity) : XianWarrior(game, entity, 80, TR::Entity::ENEMY_GUARD_SWORD_STATUE, STATE_START), hovering(false) {
         jointChest = 7;
         jointHead  = 17;
         walk();
+    }
+
+    virtual ~XianKnight() {
+        stopHover();
+    }
+
+    void stopHover() {
+        if (hovering)
+            Sound::stop(SND_TR2_WARRIOR_HOVER, &pos);
+        hovering = false;
+    }
+
+    virtual void update() {
+        XianWarrior::update();
+        if (state != STATE_FLY || health <= 0.0f)
+            stopHover();
     }
 
     void walk() {
@@ -3675,6 +3711,7 @@ struct XianKnight : XianWarrior {
         vec3 p = pos + vec3(randf() * 256.0f - 128.0f, randf() * 256.0f - 256.0f, randf() * 256.0f - 128.0f);
         game->addEntity(TR::Entity::SPARKLES, getRoomIndex(), p);
         game->playSound(SND_TR2_WARRIOR_HOVER, pos, Sound::PAN);
+        hovering = true;
     }
 
     virtual int getStateGround() {
@@ -3812,10 +3849,21 @@ struct Dragon : Enemy {
     int   goal;
     float turnRate;     // a frame
     float stepTime;
+    bool  roaring;      // the looped sound of its fire plays, stopped once it stops breathing fire (as in the original)
 
-    Dragon(IGame *game, int entity) : Enemy(game, entity, DRAGON_HEALTH, DRAGON_RADIUS, 300.0f, 1.0f), back(NULL), phase(0), goal(-1), turnRate(0.0f), stepTime(0.0f) {
+    Dragon(IGame *game, int entity) : Enemy(game, entity, DRAGON_HEALTH, DRAGON_RADIUS, 300.0f, 1.0f), back(NULL), phase(0), goal(-1), turnRate(0.0f), stepTime(0.0f), roaring(false) {
         jointHead = -1;
         ai = AI_FIXED; // the violent mood of the original: it attacks Lara anywhere in its zone
+    }
+
+    virtual ~Dragon() {
+        stopRoar();
+    }
+
+    void stopRoar() {
+        if (roaring)
+            Sound::stop(SND_TR2_DRAGON_FIRE, &pos);
+        roaring = false;
     }
 
     bool isGone() const {
@@ -3952,6 +4000,7 @@ struct Dragon : Enemy {
             case STATE_FIRE :
                 turnRate = 0.0f;
                 game->playSound(SND_TR2_DRAGON_FIRE, pos, Sound::PAN);
+                roaring = true;
                 if (phase) {
                     if (targetInView)
                         fire();
@@ -3998,6 +4047,8 @@ struct Dragon : Enemy {
 
     virtual void update() {
         link();
+        if (state != STATE_FIRE || health <= 0.0f || isGone())
+            stopRoar();
         if (isGone())
             return;
 

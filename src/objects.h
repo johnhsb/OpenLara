@@ -425,6 +425,8 @@ struct Flame : Sprite {
 
     virtual ~Flame() {
         light.off(level, entity);
+        if (jointIndex <= 0) // its own fire sound (looped in TR2), not the one of another fire
+            Sound::stop(TR::SND_FLAME, &pos);
     }
 
     virtual bool getSaveData(SaveEntity &data) {
@@ -479,8 +481,7 @@ struct TrapFlameEmitter : Controller {
     void virtual update() {
         if (!isActive()) {
             if (flame) {
-                Sound::stop(TR::SND_FLAME);
-                game->removeEntity(flame);
+                game->removeEntity(flame); // it stops its sound
                 flame = NULL;
             }
             return;
