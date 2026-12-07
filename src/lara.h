@@ -6536,6 +6536,15 @@ struct Lara : Character {
                     vec3 v(sinf(angleExt), 0.0f, cosf(angleExt));
                     velocity = info.getSlant(v) * speed;
 
+                // a slide goes its speed on the level and down the slope with it (the original moves her by it on the
+                // level and drops her onto the floor): along the slope she went 28 to 40 a frame on the steep ones and
+                // the rolling ball behind her (60) caught her up 2 to 3 times as fast (Temple of Xian)
+                    if (stand == STAND_SLIDE) {
+                        float h = sqrtf(velocity.x * velocity.x + velocity.z * velocity.z);
+                        if (h > EPS)
+                            velocity *= fabsf(speed) / h;
+                    }
+
                 // the take-off of a jump down a slope keeps its height and goes on at the speed of its animation: the
                 // original moves her by it on the level and turns the gravity on with the jump command only. Along the
                 // slope she slid down before the jump (125 and more on a steep one) and missed the ledge it reaches
