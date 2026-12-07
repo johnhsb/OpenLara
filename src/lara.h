@@ -3644,7 +3644,7 @@ struct Lara : Character {
     // the take-off of a jump (the animation that ends with the jump command) stays on the ground though its run takes
     // her past an edge: the original turns the gravity on with that command only. Falling through it she started
     // the jump lower (28 off a standing jump forward) and missed the ledges that jump just reaches
-        if (stand == STAND_GROUND && health > 0.0f && isTakeOff())
+        if ((stand == STAND_GROUND || stand == STAND_SLIDE) && health > 0.0f && isTakeOff()) // a slide too: off a slope
             return STAND_GROUND;
 
         int extra = (stand != STAND_AIR && stand != STAND_SLIDE) ? 256 : 0;
@@ -6535,6 +6535,12 @@ struct Lara : Character {
 
                     vec3 v(sinf(angleExt), 0.0f, cosf(angleExt));
                     velocity = info.getSlant(v) * speed;
+
+                // the take-off of a jump down a slope keeps its height and goes on at the speed of its animation: the
+                // original moves her by it on the level and turns the gravity on with the jump command only. Along the
+                // slope she slid down before the jump (125 and more on a steep one) and missed the ledge it reaches
+                    if (velocity.y > 0.0f && stand != STAND_HANG && isTakeOff())
+                        velocity = v * speed;
                 }
                 break;
             }
