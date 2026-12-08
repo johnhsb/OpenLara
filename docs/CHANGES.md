@@ -134,6 +134,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 ![Midas hand](screenshots/tr1-midas-hand.jpg)
 
 - **Interactive Object Highlight**: Switches, keyholes, puzzle holes, detonators, and the Midas Hand glow subtly to stand out from walls without ever darkening below room lighting; highlight turns off once used
+- **Look First-Person Switch**: Looking about where a wall, low ceiling, or narrow passage pushes the camera within `256` of her head, the view moves to Lara's eyes (head hidden, same FOV), returning to the camera `512` behind her head once there is more than `384` of room
 - **`F`**: Toggle FPS display · **`F12`**: Save JPG screenshot to the game's save folder
 - Separate save/config/screenshot folders per game (`tr1/`, `tr2/`, with automatic one-time migration from legacy files)
 - CLI options for level, starting position (`--pos`), inventory items (`--give`, including `--give=ALL` for all level key/puzzle/quest items), entity activation (`--activate`), and direct load (`--load`)

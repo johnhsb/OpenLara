@@ -122,7 +122,7 @@
 * **심연 / `NoFloor` (`Controller::getFloorInfo`, `Lara::update`)**:
   * `NoFloor` 높이가 지정된 레벨(`LVL_TR2_FLOATING`: `9728`)에서는 라라에 한해 `>= 9728`인 바닥을 `9728 + 26 * 256`으로 취급하고 `pos.y >= 9728` 도달 시 즉사시킵니다(적은 원래 바닥에 정지).
 * **카메라 (`src/camera.h`)**:
-  * **보기(Look) 카메라**: 몸체 상단 3/4 지점을 기준으로 거리 `CAM_OFFSET_LOOK = 1536`을 유지하며, 상하 시선에 따라 타깃을 수평으로 `-512 * sin(pitch)`(아래를 볼 때 전방, 위를 볼 때 후방)만큼 이동합니다(바닥~천장 내부일 때만 적용).
+  * **보기(Look) 카메라**: 머리 관절에서 `128` 위의 점을 기준으로 `CAM_OFFSET_LOOK = 512` 뒤에서 돕니다. 벽, 낮은 천장, 좁은 통로에 밀려 그 점에서 `CAM_LOOK_HEAD_IN = 256` 안으로 들어오면 라라의 눈 위치(`updateFirstPerson`, 머리 숨김, 시야각 유지)에서 보고, 공간이 `CAM_LOOK_HEAD_OUT = 384`보다 넓어지면 돌아옵니다. 그동안에도 3인칭 위치(`lookEye`)를 계속 계산해 돌아올 때 튀지 않습니다.
   * **트리거·헤비·고정 카메라**: `MODE_HEAVY`도 고정 카메라 위치와 `viewTarget`을 사용합니다. `MODE_LOOK`/`MODE_COMBAT` 중에는 트리거 카메라로 전환하지 않고, `MODE_HEAVY`는 타이머 만료 전까지 유지됩니다. 프레임 단위 임시 거리(`ICamera::distance`, 예: 징 치기 `3072`)를 지원합니다.
   * **오페라 하우스 엘리베이터 클리핑 (`Camera::clipLift`)**: 시점→타깃 8단계 샘플링으로 활성 `ELEVATOR`의 `liftFloor()`와 충돌 보정합니다.
   * **컷씬·늪·용암·심연**: `doCutscene()`은 마지막 프레임 정지(`hold`, 저택 엔딩)와 종료 시 기본 FOV 복원(`90°`/`65°`)을 지원합니다. `liftOverSwamp()`은 TR3 카메라를 늪 천장 1블록 위로 유지하고, `isUnderwater()`는 `room.flags.water && !room.lava`로 용암 방을 제외하며, `NoFloor` 추락 시 카메라 위치를 고정하고 라라만 바라봅니다.

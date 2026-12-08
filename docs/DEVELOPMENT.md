@@ -401,7 +401,7 @@ Original 30 fps reference constants (verified on Offshore Rig room 22 benchmark 
 | Jump taken off down a slope started 125–140 units low (*Bartoli's Hideout* room 18) | Take-off bent velocity along steep downward slope before jump command | Keep take-off velocity horizontal and stay grounded from `STAND_SLIDE` until jump command | `aea4753` |
 | Failed to grab ledge while falling past | Wrong vertical probe reference | Probe from above ledge edge and grab only on hand-crossing frame | `6ffb589`, `232d2a2` |
 | Slope sliding slower than original (*Temple of Xian* boulder caught up 2–3× fast) | Animation speed (`50`) applied along slope hypotenuse gave horizontal speed 28–40 on steep slopes | Normalize slide vector by horizontal magnitude so level speed equals full animation speed | `d6b3beb` |
-| Look camera hugged Lara too closely | Positioned `512` behind head joint | Position `1536` behind mid-body view point and shift forward/back by up to `512 * sin(pitch)` (`M_Look`) | `0ebe8e8` |
+| Look camera of the original (`M_Look`, `1536` behind mid-body, `0ebe8e8`) was too far for looking about | Matching `M_LOOK_DISTANCE` left too much body in view | Reverted to `512` behind the head; switch to Lara's eyes when pushed within `256` (back out above `384`) | `b0f5001` |
 
 ---
 
