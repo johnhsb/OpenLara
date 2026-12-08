@@ -88,7 +88,7 @@
   * **수평 오프셋 및 뒤점프 처리**: 현재 속도(벽에 막혀 0이 되기 전 저장한 `jumpVelocity` 포함)와 충돌 밀림을 반영해 `LARA_RADIUS` 앞을 탐색합니다. 뒤로 점프하거나 정지한 경우(`v · dir <= 0`)에는 앞쪽(`dir * 128`)을 탐색해 라라가 마주 본 모서리를 잡습니다.
   * **손 통과 프레임 판정**: `|floor - hands| < 256` 확인 및 `getLedgeInfo()`로 경사 턱 재샘플링 후, `h1 = floor - hands`와 `h2 = h1 + stepY`의 부호가 교차하는(손이 모서리를 지나가는) 프레임에만 잡기가 성립합니다.
   * **정적 메시 겹침 차단 (`Lara::hitStatic`)**: 주변 최대 9개 방의 충돌 정적 메시를 `(LARA_RADIUS + 50, height + 50)` 범위에서 검사하여, 라라 몸체와 엄격히 겹치면 모서리 잡기와 올라서기를 모두 차단합니다.
-  * **낮은 천장·경사 축·겹친 방**: `getLedgeInfo()`가 턱 위 `ledge - 160` 높이에서 방을 판정하고 필요 시 `roomAbove`를 재조회합니다. 매달림 중에는 `Collision::ledge`로 낮은 천장 해제를 막고 벽 방향 경사(`slantAxis`)만 가파름으로 판정합니다. 올라서기(`STATE_HANG_UP`/`STATE_HANDSTAND`) 중에는 턱 아래 방 경계 정면 충돌을 무시합니다.
+  * **낮은 천장·경사 축·겹친 방**: `getLedgeInfo()`가 턱 위 `ledge - 160` 높이에서 방을 판정하고 필요 시 `roomAbove`를 재조회합니다. 매달림 중에는 `Collision::ledge`로 낮은 천장 해제를 막고 벽 방향 경사(`slantAxis`)만 가파름으로 판정합니다(원작의 손 간격 `SLOPE_DIF = 60`에 맞춰 `1` 초과면 옆 이동을 멈춤). 옆 이동이 막히면 높이까지 매달렸던 위치(`opos`, 원작의 `old_pos`)로 되돌리고 `ANIM_HANG`으로 돌아갑니다. 올라서기(`STATE_HANG_UP`/`STATE_HANDSTAND`) 중에는 턱 아래 방 경계 정면 충돌을 무시합니다.
   * **머리끈(`Braid`)**: 머리가 벽 섹터(`NO_FLOOR`)에 겹칠 때 바닥 보정을 생략합니다.
 * **TR2+ 사다리 / 등반 벽 (`Lara`)**:
   * `getClimbStatus`, `getClimbFloor`(다리·트랩도어 오브젝트 바닥 포함), `getClimbCeiling`, `testClimbPos`/`UpPos`/`Stance`, `testLadderHang`으로 전체 등반 시스템을 구현했습니다.

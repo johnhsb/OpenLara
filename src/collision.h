@@ -98,7 +98,7 @@ struct Collision {
         inf.ceiling   = info.ceiling;
         inf.climb     = info.climb;
 
-        bool steep = (slantAxis.x == 0.0f && slantAxis.y == 0.0f) ? (abs(info.slantX) > 2 || abs(info.slantZ) > 2) : (fabsf(info.slantX * slantAxis.x + info.slantZ * slantAxis.y) > 2.0f);
+        bool steep = (slantAxis.x == 0.0f && slantAxis.y == 0.0f) ? (abs(info.slantX) > 2 || abs(info.slantZ) > 2) : (fabsf(info.slantX * slantAxis.x + info.slantZ * slantAxis.y) > 1.0f); // hanging, the original stops a shimmy where the hands are 60 apart in height (200 apart along the wall): a slope of 2 is 100
 
         // a ledge under a low ceiling (slanting down to it) is held all the same
         bool lowCeiling = !ledge && ((info.ceiling == info.floor) || (info.floor - info.ceiling < height) || (info.ceiling > pos.y));
