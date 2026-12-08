@@ -5,9 +5,9 @@
 [![License](https://img.shields.io/badge/License-BSD%202--Clause-orange.svg)](https://opensource.org/licenses/BSD-2-Clause)
 
 클래식 Tomb Raider 오픈소스 엔진 [XProger/OpenLara](https://github.com/XProger/OpenLara)의 포크입니다.
-업스트림 커밋 `3b268ca`(2026-07-26) 위에 `main` 기준 **321개 커밋**(`v1.3.0`, 파일 101개 변경, 약 +34,600줄 / -4,300줄)을 더해 **Tomb Raider II를 처음부터 엔딩까지 플레이할 수 있게** 하고, 게임플레이·물리·AI·충돌·트리거 규칙을 원작 동작에 맞추었으며, 그래픽 옵션·편의 기능·멀티플랫폼 자동 빌드를 보강했습니다.
+업스트림 커밋 `3b268ca`(2026-07-26) 위에 `main` 기준 **322개 커밋**(`v1.3.0`, 파일 101개 변경, 약 +34,600줄 / -4,300줄)을 더해 **Tomb Raider II를 처음부터 엔딩까지 플레이할 수 있게** 하고, 게임플레이·물리·AI·충돌·트리거 규칙을 원작 동작에 맞추었으며, 그래픽 옵션·편의 기능·멀티플랫폼 자동 빌드를 보강했습니다.
 
-- **다운로드**: [Releases](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64·ARM64, macOS Universal, 웹)
+- **다운로드**: [최신 릴리즈](https://github.com/johnhsb/OpenLara/releases/latest) (Windows x64, Linux x64·ARM64, macOS Universal, 웹). 업스트림 OpenLara 릴리즈와 구분되도록 묶음 이름은 `OpenLara-johnhsb-<태그>-<플랫폼>`이며, 안의 실행 파일 이름은 그대로 `OpenLara`입니다.
 - **브라우저 실행**: <https://johnhsb.github.io/OpenLara/> (로컬 게임 파일을 브라우저 IndexedDB로 불러와 실행)
 - **영문 문서**: [README.md](README.md)
 - **추가 문서**: [docs/CHANGES.ko.md](docs/CHANGES.ko.md) (변경 요약) · [docs/DEVELOPMENT.ko.md](docs/DEVELOPMENT.ko.md) (빌드, 테스트 하네스, 크래시 분석, 개발 메모)
@@ -284,7 +284,7 @@
 
 ## 실행
 
-1. [Releases](https://github.com/johnhsb/OpenLara/releases)에서 실행 파일을 받아 PC판 게임 폴더(`data/`(TR2) 또는 `DATA/`(TR1), `audio/` 또는 `music/`, `fmv/`가 있는 곳)에 둡니다.
+1. [Releases](https://github.com/johnhsb/OpenLara/releases/latest)에서 플랫폼에 맞는 묶음(예: `OpenLara-johnhsb-v1.3.0-windows-x64.zip`)을 받아 풀고, 실행 파일을 PC판 게임 폴더(`data/`(TR2) 또는 `DATA/`(TR1), `audio/` 또는 `music/`, `fmv/`가 있는 곳)에 둡니다.
 2. 실행합니다. 필요 시 레벨과 시작 조건을 지정할 수 있습니다.
 
 ```

@@ -5,9 +5,9 @@
 [![License](https://img.shields.io/badge/License-BSD%202--Clause-orange.svg)](https://opensource.org/licenses/BSD-2-Clause)
 
 A fork of [XProger/OpenLara](https://github.com/XProger/OpenLara), the open-source classic Tomb Raider engine.
-Built on top of upstream commit `3b268ca` (2026-07-26) with **321 commits** on `main` (`v1.3.0`, 101 files changed, ~34,600 insertions / ~4,300 deletions), this fork makes **Tomb Raider II playable from start to ending**, brings core gameplay, physics, AI, collision, and trigger rules back in line with the original games, and adds graphical enhancements, quality-of-life features, and automated multi-platform desktop/web builds.
+Built on top of upstream commit `3b268ca` (2026-07-26) with **322 commits** on `main` (`v1.3.0`, 101 files changed, ~34,600 insertions / ~4,300 deletions), this fork makes **Tomb Raider II playable from start to ending**, brings core gameplay, physics, AI, collision, and trigger rules back in line with the original games, and adds graphical enhancements, quality-of-life features, and automated multi-platform desktop/web builds.
 
-- **Downloads**: [Releases](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64 / ARM64, macOS Universal, Web)
+- **Downloads**: [Latest release](https://github.com/johnhsb/OpenLara/releases/latest) (Windows x64, Linux x64 / ARM64, macOS Universal, Web). Archives are named `OpenLara-johnhsb-<tag>-<platform>` to keep them apart from upstream OpenLara releases; the executables inside are still `OpenLara`.
 - **Play in Browser**: <https://johnhsb.github.io/OpenLara/> (loads your local game files in-browser via IndexedDB)
 - **Korean Documentation**: [README.ko.md](README.ko.md)
 - **Additional Docs**: [docs/CHANGES.md](docs/CHANGES.md) (change summary) · [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (build, test harness, crash dumps, notes)
@@ -284,7 +284,7 @@ This section documents only the **finalized behavior currently present in the co
 
 ## Running
 
-1. Download a release binary from [Releases](https://github.com/johnhsb/OpenLara/releases) and place it in your PC game folder containing `data/` (TR2) or `DATA/` (TR1), `audio/` or `music/`, and `fmv/`.
+1. Download the archive for your platform (e.g. `OpenLara-johnhsb-v1.3.0-windows-x64.zip`) from [Releases](https://github.com/johnhsb/OpenLara/releases/latest), extract it, and place the executable in your PC game folder containing `data/` (TR2) or `DATA/` (TR1), `audio/` or `music/`, and `fmv/`.
 2. Launch the executable, optionally specifying a level and starting parameters:
 
 ```
