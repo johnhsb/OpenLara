@@ -10,7 +10,7 @@ Built on top of upstream commit `3b268ca` (2026-07-26) with **315 commits** on `
 - **Downloads**: [Releases](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64 / ARM64, macOS Universal, Web)
 - **Play in Browser**: <https://johnhsb.github.io/OpenLara/> (loads your local game files in-browser via IndexedDB)
 - **Korean Documentation**: [README.ko.md](README.ko.md)
-- **Additional Notes**: [docs/CHANGES.md](docs/CHANGES.md) (Korean summary) · [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (build, test harness, crash dumps, notes)
+- **Additional Docs**: [docs/CHANGES.md](docs/CHANGES.md) (change summary) · [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (build, test harness, crash dumps, notes)
 - **Branches**: `main` tracks Tomb Raider I & II fixes and releases; [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) is where Tomb Raider III support is actively being developed (not yet playable).
 
 > Game assets are not included. Legally owned PC data files of Tomb Raider I and/or Tomb Raider II are required.
