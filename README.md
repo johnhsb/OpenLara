@@ -1,148 +1,371 @@
 # OpenLara (johnhsb fork)
 
-Classic Tomb Raider open-source engine — [XProger/OpenLara](https://github.com/XProger/OpenLara)의 포크입니다.
-업스트림(`3b268ca`, 2026-07) 위에 **커밋 301개**를 더해, Tomb Raider II를 처음부터 끝까지 플레이할 수 있게 하고
-원작과 다른 동작을 바로잡았으며, 그래픽 옵션과 데스크톱 빌드를 보강했습니다.
-
-*A fork of XProger's OpenLara that makes Tomb Raider II playable from start to end, brings many behaviours back to
-the original game, and adds texture packs, a sky, dynamic lights and 64-bit Windows / WSL builds.
-The detailed change list below is in Korean.*
+**English** | [한국어 (Korean)](README.ko.md)
 
 [![License](https://img.shields.io/badge/License-BSD%202--Clause-orange.svg)](https://opensource.org/licenses/BSD-2-Clause)
 
-- **다운로드**: [Releases](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64·ARM64, macOS, 웹)
-- **변경 사항 전체**: [docs/CHANGES.md](docs/CHANGES.md)
-- **개발 지원 문서** (빌드, 테스트 위치, 크래시 분석, 시행착오): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
-- **브랜치**: `main`은 TR1·TR2(버그 수정과 릴리즈), [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3)는 Tomb Raider III 구현 중
+A fork of [XProger/OpenLara](https://github.com/XProger/OpenLara), the open-source classic Tomb Raider engine.
+Built on top of upstream commit `3b268ca` (2026-07-26) with **315 commits** on `main` (`v1.2.3`, 98 files changed, ~33,300 insertions / ~4,300 deletions), this fork makes **Tomb Raider II playable from start to ending**, brings core gameplay, physics, AI, collision, and trigger rules back in line with the original games, and adds graphical enhancements, quality-of-life features, and automated multi-platform desktop/web builds.
 
-게임 데이터는 포함되어 있지 않습니다. 정식으로 구입한 Tomb Raider 1 / 2 PC판의 데이터가 필요합니다.
+- **Downloads**: [Releases](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64 / ARM64, macOS Universal, Web)
+- **Play in Browser**: <https://johnhsb.github.io/OpenLara/> (loads your local game files in-browser via IndexedDB)
+- **Korean Documentation**: [README.ko.md](README.ko.md)
+- **Additional Notes**: [docs/CHANGES.md](docs/CHANGES.md) (Korean summary) · [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (build, test harness, crash dumps, notes)
+- **Branches**: `main` tracks Tomb Raider I & II fixes and releases; [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) is where Tomb Raider III support is actively being developed (not yet playable).
 
-## 업스트림 대비 달라진 점
+> Game assets are not included. Legally owned PC data files of Tomb Raider I and/or Tomb Raider II are required.
 
-| 분야 | 요약 |
+---
+
+## Table of Contents
+
+1. [Summary of Changes vs. Upstream](#summary-of-changes-vs-upstream)
+2. [Screenshots](#screenshots)
+3. [Finalized Gameplay & Engine Logic (vs. Upstream `3b268ca`)](#finalized-gameplay--engine-logic-vs-upstream-3b268ca)
+   - [1. Lara Movement, Physics & Special Moves](#1-lara-movement-physics--special-moves)
+   - [2. Collision Detection, Room Resolution & Camera](#2-collision-detection-room-resolution--camera)
+   - [3. Animation, Models, Combat & Interaction](#3-animation-models-combat--interaction)
+   - [4. Enemy AI, Movement & Collision](#4-enemy-ai-movement--collision)
+   - [5. Triggers, Level Progression & Script Rules](#5-triggers-level-progression--script-rules)
+   - [6. Objects, Traps, Mechanisms & Vehicles](#6-objects-traps-mechanisms--vehicles)
+   - [7. Graphics, Shaders & Rendering](#7-graphics-shaders--rendering)
+   - [8. Audio & Music](#8-audio--music)
+   - [9. Save Slots, UI, CLI & Quality of Life](#9-save-slots-ui-cli--quality-of-life)
+   - [10. Platforms, CI/CD & Localization](#10-platforms-cicd--localization)
+   - [11. Code Architecture & Known Differences](#11-code-architecture--known-differences)
+4. [Running](#running)
+5. [Building](#building)
+6. [Original Project & References](#original-project--references)
+
+---
+
+## Summary of Changes vs. Upstream
+
+| Area | Finalized Changes |
 |---|---|
-| **Tomb Raider II** | 적 30여 종, 탈것(스피드보트·스노모빌), 함정과 장치, 무기·조명탄·사다리·집라인, 보스(바르톨리와 드래곤), 엔딩까지 구현 |
-| **원작 재현** | 점프 높이와 모서리 잡기 판정, 트리거 규칙, 적 AI·명중률, 카메라, 충돌 처리, 방 경계를 넘는 다트·원반 등을 원작 동작에 맞춤 |
-| **그래픽** | 업스케일 텍스처 팩, 노멀 맵, 원경 안개, 구름과 해가 있는 하늘, 불·폭발·조명탄의 동적 조명, 흐르는 용암과 분출 효과, 라라 얼굴 텍스처 |
-| **편의 기능** | 상호작용 오브젝트 강조, FPS 표시(F), 스크린샷(F12), 게임별 세이브 폴더, 시작 위치 지정 실행 옵션 |
-| **Tomb Raider III** | `tr3` 브랜치에서 구현 중 (아직 플레이 지원 안 함) |
-| **플랫폼** | 64비트 Windows(MSVC) 빌드, WSL GPU 렌더링, Linux 대소문자 무시 데이터 탐색, macOS 최신 Xcode 빌드 |
-| **한국어** | TR2 컷신 한국어·영어 자막, 자막 싱크 편집기, 한글 글리프 생성기 |
+| **Tomb Raider II** | Playable from *The Great Wall* through *Home Sweet Home*: 30+ enemies, vehicles (Speedboat & Snowmobile), traps and mechanisms, TR2 weapons & flares, ladders, zipline, bosses (Bartoli / Dragon & dagger sequence), secret rewards, and ending |
+| **Lara & Physics** | Frame-rate-independent jump trajectory, ledge/slope take-off preservation, exact hand-crossing ledge grab, static-mesh climb blocking, 30°/s forward-jump turning, horizontal slope-sliding speed, original Look/Trigger/Heavy camera behavior |
+| **Enemy AI & Collision** | Per-enemy zone tables, `AI_FIXED` zone-wide violent pursuit, clamped overlap path waypoints, post-load path rebuild, sector-boundary wall clipping, TR1/TR2 3D overlap cancel, wall/closed-door occlusion (`walledFrom`), TR2 ambush hiding & carried item drops |
+| **Objects & Triggers** | Strict `HEAVY`/`ANTITRIGGER`/`COMBAT` rules, one-shot exhaustion, timed-switch idle-only re-press, deferred `CAMERA_TARGET`, portal-tracking darts/discs, re-arming springboards, post-flip falling boulders/bodies, automatic key-in-keyhole alignment |
+| **Graphics & Audio** | Detail-blended HD texture packs, Sobel normal maps, distance fog, sky clouds/horizon seam, dynamic lights, procedural molten lava & shader flames, interactive object highlight, HD Lara face textures, per-instance loop sound stop & `playAgain` deduplication |
+| **Saves, CLI & Platforms** | 16 save slots (`savegame_01..16.dat`), level select & play time, `F` FPS / `F11` position & `positions.txt` / `F12` screenshots, `--pos`/`--give`/`--activate`/`--load`, per-game save dirs, 64-bit Windows/PDB crash dumps, Linux x64/ARM64 (glibc 2.34 + GLES2 fallback), macOS Universal, Web (IndexedDB + `serve.py`) |
+| **Tomb Raider III** | Early foundation on `main` (duck/crawl/sprint, swamp, monkey AI, blood spray, water current, torch flame, piranha shoal, PC save crystal heal); ongoing work continues on the `tr3` branch |
 
-## 스크린샷
+---
+
+## Screenshots
 
 | | |
 |---|---|
-| ![텍스처 팩과 물](docs/screenshots/tr1-cistern-water.jpg) 텍스처 팩과 물 표현 (TR1) | ![하늘](docs/screenshots/tr1-vilcabamba-sky.jpg) 하늘과 원경 안개 (TR1) |
-| ![Lost Valley](docs/screenshots/tr1-lost-valley-textures.jpg) 업스케일 텍스처와 노멀 맵 (TR1) | ![폭포](docs/screenshots/tr1-valley-waterfall.jpg) 폭포와 하늘 (TR1) |
-| ![물 커스틱](docs/screenshots/tr1-caustics.jpg) 물 커스틱 (TR1) | ![마이다스의 손](docs/screenshots/tr1-midas-hand.jpg) 강조 표시된 마이다스의 손 (TR1) |
-| ![스피드보트](docs/screenshots/tr2-venice-speedboat.jpg) 스피드보트와 항적 (TR2) | ![FPS 표시](docs/screenshots/tr2-venice-room-fps.jpg) 그림자와 FPS 표시 (TR2) |
-| ![티베트 산기슭 절벽](docs/screenshots/tr2-tibet-cliffs.jpg) 티베트 산기슭의 절벽 (TR2) | ![티베트 산기슭 스노모빌](docs/screenshots/tr2-tibet-snowmobile.jpg) 티베트 산기슭의 스노모빌 (TR2) |
-| ![용암](docs/screenshots/tr2-xian-lava.jpg) 흐르는 용암, 거품과 분출 (TR2 Temple of Xian) | ![용암에 빠진 라라](docs/screenshots/tr2-xian-lava-death.jpg) 용암에 빠져 불타는 라라, 셰이더 불꽃 (TR2 Temple of Xian) |
+| ![Texture pack and water](docs/screenshots/tr1-cistern-water.jpg) Texture pack & water (TR1) | ![Sky and fog](docs/screenshots/tr1-vilcabamba-sky.jpg) Sky & distance fog (TR1) |
+| ![Lost Valley](docs/screenshots/tr1-lost-valley-textures.jpg) Upscaled textures & normal maps (TR1) | ![Waterfall](docs/screenshots/tr1-valley-waterfall.jpg) Waterfall & sky (TR1) |
+| ![Water caustics](docs/screenshots/tr1-caustics.jpg) Water caustics (TR1) | ![Midas hand](docs/screenshots/tr1-midas-hand.jpg) Highlighted Midas Hand (TR1) |
+| ![Speedboat](docs/screenshots/tr2-venice-speedboat.jpg) Speedboat & wake (TR2) | ![FPS counter](docs/screenshots/tr2-venice-room-fps.jpg) Shadows & FPS counter (TR2) |
+| ![Tibetan Foothills cliffs](docs/screenshots/tr2-tibet-cliffs.jpg) Tibetan Foothills cliffs (TR2) | ![Snowmobile](docs/screenshots/tr2-tibet-snowmobile.jpg) Snowmobile (TR2) |
+| ![Molten lava](docs/screenshots/tr2-xian-lava.jpg) Flowing lava, bubbles & blobs (TR2 Temple of Xian) | ![Burning Lara](docs/screenshots/tr2-xian-lava-death.jpg) Sub-lava view & shader flames (TR2 Temple of Xian) |
 
-## 실행
+---
 
-1. [Releases](https://github.com/johnhsb/OpenLara/releases)에서 받은 실행 파일을 게임 데이터 폴더에 둡니다.
-   폴더에는 원본의 `data/`(TR2) 또는 `DATA/`(TR1), `audio/` 또는 `music/`, `fmv/`가 있어야 합니다.
-2. 실행합니다. 레벨과 시작 조건을 지정할 수도 있습니다.
+## Finalized Gameplay & Engine Logic (vs. Upstream `3b268ca`)
+
+This section documents only the **finalized behavior currently present in the codebase** compared to upstream `3b268ca`, excluding intermediate iterations. Original-game rules follow *Tomb Raider I–III Remastered* and original script/level data (`TOMBPC.DAT`).
+
+### 1. Lara Movement, Physics & Special Moves
+
+* **Frame-Rate-Independent Jump Trajectory (`Lara::move`)**:
+  * In `STAND_AIR`, vertical displacement includes a gravity discretization term `vel.y += g * (1.0f - h) * 0.5f * h` (`h = deltaTime * 30`, `g = velocity.y < 128 ? 6.0f : 1.0f`), matching the original 30 fps pre-step gravity curve (e.g., max apex `954` for initial velocity `-110`) at any frame rate (30/60/120/144+ Hz).
+* **Take-Off Height Preservation (`Lara::isTakeOff`)**:
+  * Any animation whose frame-0 command has a vertical jump (`jump.y != 0`) is treated as a take-off sequence. While alive in `STAND_GROUND` or `STAND_SLIDE`, take-off preserves `STAND_GROUND` past ledge edges, ignores downward slope pull (`velocity.y > 0` flattened to horizontal `v * speed`), and skips floor snapping until the jump command executes.
+* **Airborne Turning & Deflection (`Lara::updateVelocity`, `Lara::move`)**:
+  * `STATE_FORWARD_JUMP` turns at `TURN_JUMP = PI / 6` (30°/s, 1°/frame at 30 fps), rotating both facing and `velocity` so the jump arc bends with Lara.
+  * Hitting a ceiling (`Collision::TOP`) or an airborne front wall (`ANIM_SMASH_JUMP`) clamps `velocity.y` to `1.0f` instead of forcing an immediate downward velocity of `30.0f`.
+* **Slope Sliding (`Lara::updateVelocity`, `Lara::move`, `Character::update`)**:
+  * In `STAND_SLIDE`, the projected slope vector is normalized by its horizontal magnitude (`velocity *= |speed| / sqrt(vx² + vz²)`), keeping horizontal sliding speed equal to the animation speed regardless of slope steepness.
+  * `STAND_SLIDE` allows up to 2 clicks (`512`) of ascent (`maxAscent`) so Lara can slide out of sloped pits onto low steps.
+  * In TR3 (`VER_TR3`), Lara does not roll back movement when `updateZone()` fails on steep boxless sectors.
+* **Ledge Grabbing, Hanging & Pulling Up (`Lara::getStateAir`, `Lara::getStateHang`, `Lara::getLedgeInfo`, `Collision`)**:
+  * **Grab Search**: Available in `STATE_REACH` (when `velocity.y >= 0`) and `STATE_UP_JUMP` with `ACTION` and empty hands. When descending (`velocity.y > 0`), the probe starts one tick above (`bounds.min.y - (velocity.y + 1)`).
+  * **Horizontal Offset & Backward Jumps**: The ledge probe runs `LARA_RADIUS` ahead using current velocity (or `jumpVelocity` preserved prior to wall-zeroing) plus collision pushback; if moving backward or stationary (`v · dir <= 0`), it probes forward (`dir * 128`) so a backward jump grabs the ledge Lara faces.
+  * **Exact Hand-Crossing Frame**: After verifying `|floor - hands| < 256` and resampling sloped ledge edges via `getLedgeInfo`, a grab succeeds only when `h1 = floor - hands` and `h2 = h1 + stepY` straddle zero (the hands cross the ledge during the current tick).
+  * **Static Mesh Clearance (`Lara::hitStatic`)**: Checks collider static meshes across up to 9 neighboring rooms around `(LARA_RADIUS + 50, height + 50)`. Strict overlap blocks both grabbing a ledge and pulling up onto it.
+  * **Low Ceilings, Sloped Edges & Stacked Rooms**: `getLedgeInfo()` resolves the room at `ledge - 160` and steps into `roomAbove` if needed. Hanging sets `Collision::ledge` (`hCell = 0`, `lowCeiling = false`) and evaluates steepness only along the wall axis (`slantAxis`), preventing low ceilings or front/back slopes from dropping Lara. Pulling up (`STATE_HANG_UP`/`STATE_HANDSTAND`) bypasses front-wall abort checks below the ledge.
+  * **Braid**: Skips floor clamping when Lara's head leans into a wall sector (`NO_FLOOR`).
+* **TR2+ Climbable Walls / Ladders (`Lara`)**:
+  * Full climb system (`getClimbStatus`, `getClimbFloor` including bridge/trapdoor object floors, `getClimbCeiling`, `testClimbPos`, `testClimbUpPos`, `testClimbStance`, `testLadderHang`).
+  * Supports air grab onto climbable walls (snapped to 256-unit grid), standing climb start (`STATE_CLIMB_START`) or ladder jump (`CLIMB_LADDER_JUMP = -116`), hanging transition to climb/up/down, step-aligned climbing (`getLadderStep`), lateral exit onto side ledges (OR-ing start/target climb flags), shimmying along climbable walls without a top ledge, and backflip off ladders (`ANIM_LADDER_BACKFLIP`).
+* **TR2 Zipline (`getZipline`, `releaseZipline`)**:
+  * Grabs `ZIPLINE_HANDLE` from `STATE_STOP` with `ACTION` and empty hands (`ANIM_ZIPLINE_GRAB`), rides in `STAND_HANG`, and detaches on release/stop with `ANIM_ZIPLINE_FALL`, carrying forward speed and `0.25 * speed` vertical momentum.
+* **Water Wading, Surface, Swimming & Currents**:
+  * Constants: `LARA_SURF_HEIGHT = 700`, `LARA_SURF_FLOOR = 316`.
+  * In TR2+, `STAND_ONWATER` transitions into `STAND_WADE` only when the floor is not steep (`!isFloorSteep()`). In `STAND_WADE`, `Collision::slopesAreWalls` blocks steep uphill slopes as walls.
+  * Exiting water (`waterOut`) resolves `roomAbove` when needed, rejects steep slopes (`|slantX| > 2 || |slantZ| > 2`), and selects `ANIM_SURF_STAND` or `ANIM_WATER_OUT` by ledge height.
+  * Lara's `stand` state (`STAND_WADE`, `STAND_ONWATER`, `STAND_UNDERWATER`, etc.) is stored in `SaveEntity::lara.stand` for accurate save/load restoration.
+  * **Water Currents (`applyFlow`)**: TR1/TR2 skip path boxes already containing Lara and steer toward the clamped interior (inset up to 256) of the next box. TR3 smoothly interpolates toward `sink.speed * 4` at `1/16` per tick (`15/16` decay outside currents) and submerges surface swimmers.
+* **TR3 Foundation Moves (`VER_TR3` on `main`)**:
+  * **Duck & Crawl**: `LARA_HEIGHT_DUCK = 400`, `testKeepDucked()` 5-point ceiling clearance check, `testCrawl()` (`ascent 127`, `descent 255`, `45°/s` turn), forward/backward crawl, holstering rifles on crouch/crawl, and duck/all-fours item pickup.
+  * **Sprint (`STATE_DASH` / `STATE_DASH_DIVE`)**: 4.0 s (`120` ticks) dash bar; starts only at full bar from `STATE_RUN`, drains while sprinting, recharges when not sprinting.
+  * **Swamp (`inSwamp`)**: Forces `STAND_WADE`, halves walk speed, damps fall speed (`0.75/tick`) and sinks at `max(2.0, swampFall)/tick` to the floor, blocks jumping/sidestepping/fast-turn/ducking, drains air at `6x` once head is `> 775` below surface, then deals `300 HP/s`.
+
+### 2. Collision Detection, Room Resolution & Camera
+
+* **Mid-Body Room Resolution (`Lara::updateRoom`)**:
+  * Resolves `roomIndex` at `pos.y - LARA_HEIGHT * 0.5f` while in `STAND_GROUND`, `STAND_AIR`, `STATE_HANG_UP`, or `STATE_HANDSTAND`, preventing premature room transitions into rooms below trapdoors or ledges.
+* **Pushback Validation (`Lara::canPushTo`) & Movement-Direction Collision**:
+  * In `STAND_GROUND`, object/enemy pushback offsets are rejected if the target point or `LARA_RADIUS` ahead hits a wall/step (`pos.y - floor > 384`) or low ceiling (`floor - ceiling < LARA_HEIGHT` or `ceiling > pos.y - LARA_HEIGHT`).
+  * `Collision::Collision` computes collision angles from velocity whenever `velocity.x != 0 || velocity.z != 0` (fixing negative-axis movement/pushback).
+  * No object/enemy pushback is applied while `stand == STAND_HANG`.
+* **Static Meshes, Wall Occlusion & Adjacent Rooms**:
+  * `StaticMesh::isCollider()` requires both `flags == 2` and a non-zero bounding box along at least one axis, allowing Lara to pass through zero-size collision boxes.
+  * `Controller::walledFrom(c)` steps every 32 units between the vertical centers of both bounding boxes, following portals and returning `true` if any point falls outside `[ceiling, floor]`. Both Lara-enemy collisions and enemy attacks ignore walled-off entities (overridden to `false` for wall-hole `Moray` eels).
+  * `Controller::isNearRoom()` checks same room or direct portal adjacency (used for pickups and trap contact).
+  * **TR2/TR3 Enemy Pushbox Rule**: Pushing Lara out of TR2/TR3 enemies uses the enemy's local bounding box directly (without inflating by `LARA_RADIUS + 50`), letting Lara stand close enough for melee interactions; flying enemies and dead bodies (except T-Rex and downed Dragon) do not push Lara.
+* **Abyss / `NoFloor` (`Controller::getFloorInfo`, `Lara::update`)**:
+  * In levels with a `NoFloor` height (`LVL_TR2_FLOATING`: `9728`), floor queries for Lara treat floors `>= 9728` as `9728 + 26 * 256` (`getAbyssFloor()`) and kill Lara instantly when `pos.y >= 9728` (enemies remain on original floors).
+* **Camera (`src/camera.h`)**:
+  * **Look Camera**: Distance set to `CAM_OFFSET_LOOK = 1536` from the body's 3/4-height view point (not the head joint), shifting the target point horizontally by `-512 * sin(pitch)` (forward when looking down, backward when looking up) when clear of floor/ceiling.
+  * **Trigger / Heavy / Fixed Cameras**: `MODE_HEAVY` uses fixed camera coordinates and `viewTarget`; `MODE_LOOK` and `MODE_COMBAT` block trigger camera overrides; `MODE_HEAVY` persists until its timer expires; temporary per-frame `ICamera::distance` overrides distance (e.g., `3072` for Gong strike).
+  * **Opera House Elevator Clipping (`Camera::clipLift`)**: Samples 8 steps between eye and target against active `ELEVATOR` entities using `liftFloor()` to keep the camera out of elevator shafts/doors.
+  * **Cutscene, Swamp, Lava & Abyss**: `doCutscene()` supports `hold = true` to remain on the final frame (TR2 house ending) and restores default FOV (`90°` 1st-person / `65°` 3rd-person) on exit. `liftOverSwamp()` keeps TR3 camera 1 block above swamp ceilings. `isUnderwater()` checks `room.flags.water && !room.lava`. Falling into `NoFloor` freezes the camera position and tracks Lara visually.
+
+### 3. Animation, Models, Combat & Interaction
+
+* **Static / Animation-less Models (`src/animation.h`, `src/controller.h`)**:
+  * `Animation::setModel()` binds `anims` only when `model->animation < level->animsCount`; otherwise it binds the static frame at `model->frame / 2` (`anims = NULL`, `framesCount = 1`, `isEnded = true`) with NULL guards across update/query/save/load paths (supporting TR2 flare flames and Barkhang prayer wheel inventory models).
+* **Mesh Layers & Overrides (`MAX_LAYERS = 5`)**:
+  * Expanded to 5 mesh layers so TR2+ back rifles (`wpnBack`, layer 2 `JOINT_MASK_CHEST`), left-hand flares (layer 4 `JOINT_MASK_ARM_L3`), and enemy mesh swaps (Xian statues, TR3 monkeys) coexist cleanly.
+* **TR2+ Weapons & Flares (`src/lara.h`)**:
+  * Added **Auto Pistols** (dmg 2), **M16** (dmg 3, low-stance moving fire / high-stance chest override), **Harpoon Gun** (dmg 4, 4-shot reload, usable underwater and on surface), and **Grenade Launcher** (dmg 30).
+  * TR2+ two-handed weapons run an explicit `RifleState` machine (`AIM/DRAW/RECOIL/UNDRAW/UNAIM/RELOAD/UAIM/UUNAIM/URECOIL/SURF_UNDRAW`) with animation-driven sounds and loop stop (`wpnStopLoopSounds`). Out-of-ammo falls back to pistols if owned, otherwise holsters.
+  * **Flares**: Full draw/ignite/hold/throw lifecycle (`flareAnim`), dynamic light & flame, preserved through hang/ladder/block/zipline states, dropped only on death, and pickable off the ground or underwater (`STATE_PICKUP_FLARE` / `ANIM_FLARE_PICKUP_UW`) while retaining remaining burn `age`.
+* **Aiming, Line of Sight & Shot Hits**:
+  * `checkOcclusion()` uses sector-level `trace()` (eliminating the upstream 512-unit early tolerance so enemies behind closed doors cannot be targeted while enemies below railings can).
+  * `getVisiblePoint()` checks chest height (`min.y + h/3`) first and falls back to head height (`min.y + h/10`) when obscured.
+  * `getShotHit()` resolves bullets/projectiles against `BreakableWindow` (shattering glass) and `Bell` (ringing & ricocheting).
+* **Interactions & Hit Feedback**:
+  * `hitTouch` ensures enemy contact triggers `TR::SND_HIT` once per contact until separation; directional flinch (`hitDir`) is kept TR1-only; TR3 skips hit-flinch for enemies with bounding height `<= 256`.
+  * TR2/TR3 keys stay invisible in Lara's hand and appear directly seated in the keyhole at `KEY_FRAME(110)` using automatic PCA/eigen mesh alignment (`KeyItemInv::initPose`).
+  * Switches accept input only at rest (`flags.state == asNone`).
+  * Added TR2 special interactions (`LARA_SPEC`): **Airlock Wheel** (`WHEEL_KNOB`), **Detonator** (`DETONATOR`), **Gong**, **Dragon Dagger Pull**, and level start/ending sequences.
+  * `useItem()` defaults to `true` so unusable quest items are never consumed by accident.
+
+### 4. Enemy AI, Movement & Collision
+
+* **Zone Selection & Violent Aggression (`src/enemy.h`, `src/character.h`)**:
+  * `getZones()` selects `zones.fly` (flying/aquatic), `zones.ground1` (`stepHeight == 256`), `zones.ground4` (`stepHeight >= 1024`, TR2+ 4-click climbers: `ClubThug`, `Yeti`, `Monkey`), or `zones.ground2`. Every enemy checks `targetZone()` through its own zone table.
+  * `AI_FIXED` enemies immediately enter `MOOD_ATTACK` whenever `zone == targetZone()` regardless of distance (used by TR2 `ShotgunGoon`, `Yeti`, `BirdGuardian`, `Mercenary 2/3`, `Shark`, `SpiderGiant`, `Tiger`, `SkidooDriver`, `XianWarrior`, `Dragon`, and TR3 `Monkey`).
+  * `AI_RANDOM` enemies use `randControl()` (`rand() & 0x7FFF`, platform-independent 0..0x7FFF range) for mood/escape rolls.
+* **Pathfinding & Post-Load Recovery (`Path`, `Enemy::think`)**:
+  * `Path::getNextPoint()` chooses the deterministic point in the overlap between box `a` and box `b` (inset by 512 when width > 1024) closest to the center of box `b`.
+  * Paths rebuild automatically on zone change, box deviation (allowing `index - 2` for flyers), and **after loading a save** (`!path && targetBox != NO_BOX`).
+  * In TR2/TR3, `targetDist` is horizontal (XZ), and attacking enemies in the target box (or last TR2 path segment) head directly toward `goalPos()` every tick. TR3 also accepts vertical stacked-box arrival (`|pos.y - b.floor| < 512`).
+  * `updateFlyHeight()` keeps flyers attacking a wading Lara at `min(headY, waterLevel)` without diving underwater, and at surface level when Lara swims on the surface.
+* **Turning, Sector-Boundary Wall Clipping & Vaulting**:
+  * Turning limits (`maxTurn`) persist across state transitions (e.g., into attacks) for `Yeti`, `Monk`, `Tiger`, `XianWarrior`, and `Dragon`, resetting only on stop/wait.
+  * `clipByBox()` clips enemies against their **current 1024×1024 sector edges** inset by `radius`, rejecting `info.boxIndex == NO_BOX` (closed doors), `blockable` boxes for big enemies, cross-zone transitions, and out-of-range steps/drops. Blocked diagonal corners resolve along facing direction; ground movement attempts single-axis wall sliding before reverting.
+  * `vaultTo()` snaps climbing/dropping enemies (`ClubThug`, `Yeti`, `Monkey`) cleanly to sector edges and cardinal angles.
+* **Enemy-Enemy & Lara Collision**:
+  * **TR1 & TR2 (`overlapsEnemy`)**: Moving enemies cancel their current frame's movement (`pos = p`) when overlapping another moving enemy in the same room within 3D `radius`. **TR3** retains push separation (`collideEnemies`).
+  * **Pre-Push Touch Mask (`touchBits` / `touching()`)**: Lara records exact contact bits before pushback so enemies still land melee attacks reliably.
+  * **Ambush Hiding (`hideAmbush`)**: TR2+ untriggered enemies start invisible (also on save load) until activated, except `XianWarrior` statues and `Bartoli` which explicitly clear `invisible`.
+  * **Faction Combat & Drops**: `Mercenary 1/2` and `Monk 1/2` fight each other via `nearestOf()` (`damage / 10` for enemy-vs-enemy gunfire; Monks turn globally hostile via `alliesHostile` if hurt > 10 HP, killed, or hit while sleeping). TR2+ pickups placed at the exact `(room, x, y, z)` of an enemy (excluding `Moray`) are hidden into `carried[]` and dropped onto the floor on death (or Dragon dagger pull).
+  * **Enemy Gunfire (`Human::doShot`)**: TR2 gunfire shatters `WINDOW_1` along the shot line and uses the original distance-and-velocity hit probability (`shotHitTR2`, up to 8 blocks).
+* **Game-Specific Enemy Implementations**:
+  * **TR1 (`src/enemy_tr1.h`)**: 19 TR1-exclusive enemies split out cleanly with `targetZone()`, `randControl()`, and `Bat` `flyHeight` fixes.
+  * **TR2 (`src/enemy_tr2.h`)**: Complete roster — `MaskedGoon` (1–3, shared animations), `ShotgunGoon`, `KnifeGoon`, `Gunman1`, `Gunman2` & Flamethrower (`FlameStream`), `Mercenary` (1–3), `SkidooDriver` (black snowmobile entity with separate rider animation, dual guns, crash/dismount spawning rideable `VEHICLE_SNOWMOBILE_BLACK`), `ClubThug` (1–2, 2–4 click climb/drop), `Yeti` (climb + kill animation), `BirdGuardian` (ends level on death), `Monk` (1–2), `Winston` (freezer lock), `Dog`, `Tiger`, `Mouse`, `Spider` (leap + non-fiery shatter), `SpiderGiant`, `Crow` / `Eagle`, `Moray` (1–2, untargetable, `walledFrom() = false`), `Diver` (harpoon + float on death), `Shark` (kill animation) & `Barracuda`, `XianSpearman` & `XianKnight` (layer-1 statue mesh-swap awakening/petrification, Knight flight when out of ground1 zone), and **Bartoli → Dragon** (`Bartoli` 3x `SphereOfDoom` transformation → `Dragon` + synchronized `DragonBack`, 300 HP, resurrection after 330 ticks unless Lara pulls the dagger within the side window, halting animation during sink, spawning `DRAGON_BONES_FRONT/BACK`, and firing a `HEAVY` trigger at `-240`).
+  * **TR3 (`src/enemy_tr3.h`)**: `Monkey` — peaceful until damaged by Lara, 2–4 click climb/drop, absorbs overlapping AI markers (`AI_GUARD`/`AMBUSH`/`PATROL_1`/`MODIFY`/`FOLLOW`), steals `MEDIKIT_SMALL` to ambush markers or `KEY_ITEM_4` until death with head/mesh swaps, persisted in `SaveEntity::monkey`.
+
+### 5. Triggers, Level Progression & Script Rules
+
+| Trigger Type | Finalized Condition & Behavior (`Lara::checkTrigger`) |
+|---|---|
+| `ACTIVATE` | Always activates (`flags.active \|= mask`). |
+| `HEAVY` | Fires **only** for `heavy == true` controllers (boulders, pushblocks, enemies, snowmobiles, bells/gongs, etc.). Non-`HEAVY` triggers are ignored by `heavy` callers. |
+| `PAD` | Fires only when Lara stands on the floor (`pos.y == info.floor`). |
+| `ANTIPAD` | Fires when `pos.y == info.floor`; clears mask (`flags.active &= ~mask`). |
+| `ANTITRIGGER` | TR2+ sector-wide deactivation (`flags.active &= ~mask`) regardless of Lara's height. |
+| `COMBAT` | Fires only when weapons are drawn and ready (`wpnReady() && !emptyHands()`). |
+| `SWITCH` | Accepts input only when idle (`asNone`). On completion (`asInactive`), toggles mask (`^=`) when `setTimer` fires. `WHEEL_KNOB` fires once when reaching `STATE_UP`. |
+| `KEY` | Branches to `useDetonator()` for `DETONATOR`; otherwise activates when key/puzzle hole reaches `asInactive`. |
+| `PICKUP` | Fires only once the target pickup entity has been collected (`flags.invisible == true`). |
+| `DUMMY` | Returns immediately (used solely as an object floor reference). |
+
+* **One-Shot (`flags.once`)**: Standard triggers set `flags.once |= trigInfo.once` upon reaching `TR::ACTIVE`. In TR1/TR2, one-shot `ANTIPAD`/`ANTITRIGGER` immediately marks `flags.once = 1` on deactivation so deactivated traps stay permanently off.
+* **Timed Switches**: Returning switches enter `asInactive` first and process their return toggle in `checkTrigger()` before returning to `asNone`, preventing an input press on the return frame from swallowing the toggle and inverting door states.
+* **Flipmaps & Flip Effects**: Flip triggers run `Level::flipMap()` (which also refreshes lava surfaces, pushblocks, and sets `bodiesFall = true`). When a trigger contains any flip command (`canFlip`), its `Action::EFFECT` executes only if a flip actually occurred (`needFlip`). TR2 effects 5–10 remap to `TR2_FLOOD`..`TR2_SET_CHANGE`; timed/looping effect sounds stop cleanly via `stopEffectSound()`.
+* **Deferred `CAMERA_TARGET`**: Recorded during the command loop and applied after all trigger commands finish whenever the resulting camera is `MODE_STATIC` or `MODE_HEAVY`, eliminating command-order sensitivity.
+* **Level Progression & Data Fixes**:
+  * **Start Items (`addStartItems`)**: Restores pistols on non-empty levels, `KEY_ITEM_1` on `LVL_TR2_HOUSE`, and `PUZZLE_4` (Seraph) on `SKIDOO`/`MONASTRY` — including when loading level-start saves. Excludes `QUEST_ITEM_1/2` from cross-level carryover.
+  * **TR2 Secrets**: Ignores floor `Action::SECRET`; collecting `SECRET_1..3` dragons sets `saveStats.secrets` bits, plays `TRACK_TR2_SECRET (47)`, and awards level-specific items on collecting all 3 (`giveSecretReward()`).
+  * **Start & Ending Sequences**: Runs `LARA_EXTRA_START` / `START_HOUSE` (with dagger swap + `PUZZLE_1`) on fresh level starts unless `--pos` is given. On `LVL_TR2_HOUSE`, `CombatEnd` waits for all non-boss enemies to die, activates the shotgun boss, waits 150 ticks after boss death, then triggers the shower ending cutscene (`LARA_EXTRA_END_HOUSE` + `EndShotgun`) and finishes the game.
+  * **Floor & Format Fixes**: `fixFloorData()` patches 6 missing lava floor sectors in `LVL_TR2_EMPRTOMB` room 91; `isPickup()` includes `QUEST_ITEM_1/2`; TR3 `boxIndex == 0x7FF` maps to `NO_BOX`.
+
+### 6. Objects, Traps, Mechanisms & Vehicles
+
+* **Vehicles (`src/objects_tr2.h`: `Vehicle`, `SpeedBoat`, `Snowmobile`)**:
+  * Shared fixed-30fps physics (up to 4 substeps/frame) using original integer angles and trig tables. `Vehicle::getHeight()` merges `getFloorInfo()` so vehicles drive across object floors (trapdoor bridges, etc.) without falling through.
+  * **Speedboat**: 5-point buoyancy pitch/roll, speeds (`90` normal / `30` walk / `140` boost / `-20` reverse), gondola push (< 80) or smash (`>= 80`), physical water ripples or wake sprites, hull depth occluder (`renderBoatWaterOccluders`) keeping water out of the hull, and `TrapMine` detonation (destroys boat/Lara, triggers `HEAVY`, chain-detonates all mines).
+  * **Snowmobile (Red & Armed Black)**: Momentum drift and slope sliding (`100` / `50` / `150` boost / `-30` reverse), runs over ground enemies, pushes off enemy snowmobiles, animated track belt & snow sprites, auto-aiming dual machine guns on the black model (`±30°`, 8 blocks, 3 dmg/tick), and lethal-drop `letGo` (> 154 fall speed) causing the abandoned vehicle to explode on impact.
+  * **Save/Load**: Mounted states (boats, snowmobiles, zipline, special anims) are not serialized into Lara's state; loading dismounts Lara cleanly while preserving vehicle world positions.
+* **Traps & Mechanisms**:
+
+| Object / Trap | Finalized Condition & Processing (`objects.h`, `objects_tr1/2/3.h`) |
+|---|---|
+| **Springboard** | Triggers when Lara is alive, grounded (`stand != STAND_AIR`), on the same sector & floor height, and board is `STATE_OFF`. Launches at `vy = -240` (`ANIM_FALL_FORTH`); horizontal speed uses current anim speed (negative if walking/hopping back), or `ANIM_LANDING_RUN` speed if holding `FORTH` during landing. Re-arms once `STATE_ON` returns to `STATE_OFF` (29 frames). Also launches snowmobiles (`vy = -200`). |
+| **Darts & Floating Discs** | `Dart` updates `roomIndex` across portals every frame via `getSector()` and destroys only on `pos.y >= info.floor` (walls/floors, ignoring ceiling so Floating Islands discs spawned above ceiling fly properly). Deals 50 damage once. |
+| **Rolling Boulders / Drums** | Activates from idle into rolling (TR2 moves by anim speed and traverses object floors), triggers `HEAVY` each tick, stops via `testStopTR2()` wall/ceiling checks. If a flipmap removes the floor beneath a stopped boulder (`isFloorGone()`), `Level::updateBodies()` reactivates it to hop and fall onto the new floor. |
+| **Blades & Spikes** | `TrapSpindle` reverses 180° at `NO_FLOOR`; `TrapBladeWall`/`TrapBladeStatue` damage via blade/sword mesh masks; `TrapSpikeWall`/`TrapSpikeCeiling` advance until floor change or 1024 above floor and reset on deactivation; all traps check `touchLara()` (adjacent room + expanded local bounds + optional sphere check). |
+| **Icicles** | Triggered `STATE_BREAK → STATE_FALL` (gravity, `200×30dt` damage); on landing, switches to shard mask `0x2B` (persisted in saves). |
+| **Propellers, Fans & Saw** | Active while `isActive() && !flags.once`; `SAW` is always solid; spinning propellers/fans deal `200×30dt` damage, and air/plane propellers disable `isCollider()` immediately upon stopping (`PROPELLER_WATER` after stop anim finishes). |
+| **Breakable Windows** | `WINDOW_1` shatters on Lara/enemy gunfire (`getShotHit`) or Lara running impact (`>= 50` normal speed); `WINDOW_2` shatters on trigger. Shatters panes without fire fx, leaving frame mesh 8. |
+| **Bell, Gong & Lava Bowl** | `Bell` rings on Lara gunfire and fires `HEAVY` while swinging. `Gong` accepts `KEY_ITEM_2`, spawns `GongBonger` (plays track 61 + shake at frame 41, fires `HEAVY` at frame 79). `LavaBowl` pours `HotLiquid` for 210 ticks, forces flipmap 4 at tick 150, and stops loop audio when the last drop lands. |
+| **Elevator (Opera House)** | 2×2 shaft dynamically computes floor/ceiling per door state (`liftFloor()`, closed doors act as walls); waits 3 s then descends `22×256` when active or returns when inactive, syncing Lara's Y position. |
+| **Earthquake, Helicopter, Alarms & Ambient** | `EarthquakeTR2` shakes/plays rumble and randomly activates same-room `TRAP_FLAME_EMITTER` or `TRAP_CEILING_1`; `Helicopter` spins until `flags.once` then takes off and hides; `SoundAlarm` (flashing light + loop), `ClockChimes`, `DoorBell`, `BurglarAlarm`, `SoundSource` (birds/water drops). |
+| **Keyhole Alignment** | For TR2/TR3, `KeyItemInv::initPose()` runs 3×3 Jacobi eigendecomposition on the key mesh vertices to orient the narrower blade end into the keyhole plate (40% inset) and locks its transform matrix. |
+| **TR3 Objects (`objects_tr3.h`)** | `TorchFlame` (harmless core + up to 16 rising flame licks using 4 puff sprites + dynamic light/sound) and `PiranhaShoal` (1 leader + 24 boids, attacks Lara in `anchorRoom` at 4 dmg/tick within 256 radius, rendered as shimmering dynamic sprite triangles). |
+
+### 7. Graphics, Shaders & Rendering
+
+* **HD Texture Packs (`Level::loadHDTiles`, `blendHDTile`)**: Loads `texture/<LEVEL>_<tile>.png` (and `.jpg` on OpenGL via `stb_image`). Preserves original colors and boundaries by bilinearly upscaling opaque original texels and adding only the high-frequency detail (`hd - boxBlur(hd)`) faded away near tile edges (`OL_TEXTURE_PACK_MIX`, default `1.0`). Auto-downscales to fit `min(8192, GL_MAX_TEXTURE_SIZE)`, processes in parallel (`parallelFor`, up to 16 threads), and exports padded originals via `OL_DUMP_TEXTURES=1` (automated by `src/platform/sdl2/texture_pack.sh`).
+* **Normal Maps (`Atlas::makeNormalMap`, `compose.glsl`)**: Generates tangent-space normal maps in parallel via 3×3 smoothing + Sobel filter; applies screen-space derivative (`dFdx`/`dFdy`) bump lighting to `TYPE_ROOM`. Controlled via *Surface Relief* setting (`0..10`, default `3`), `OL_NORMAL_MAP=0`, or `OL_BUMP`.
+* **Distance Fog & Sky (`compose.glsl`, `sky.glsl`)**: Quadratic exponential fog starting after 3 blocks (`3072`), configurable via *Fog Distance* / *Fog Color* settings or `OL_FOG` / `OL_FOG_COLOR`. TR1 preserves original black clear color for open ceilings; TR2+ matches clear color to fog color. Sky smoothly blends into horizon fog and bridges the TR2 sky band seam; cloud/sun presets added for TR2 outdoor levels.
+* **Dynamic Lights (`EffectLight`)**: Room-tracking dynamic lights (lighting quality `MEDIUM`+) attached to `Flame`, `TrapLavaEmitter`, `Explosion`, `FlameStream`, and `TorchFlame`.
+* **Molten Lava & Shader Flames (`water.glsl`, `Level::renderLava`, `renderFlames`)**:
+  * Rooms with lava floors (`room.lava`) are excluded from water shaders, caustics, and underwater tint; when water quality is `HIGH` (OpenGL/WebGL), procedural FBM flowing lava with floating crust, glowing veins, and bursting bubbles renders on top, while lava emitters spawn cooling blobs + sparks + flickering light. Submerging the camera in lava applies a dark red overlay (`renderLavaTint`).
+  * Burning Lara and flame traps render procedural FBM billboard flames and rising embers/smoke (falling back to original sprites on lower quality).
+  * Water shader adds crest/wake foam (`calcFoam`) and half-sector room-edge wave fade (`calcEdgeFade`).
+* **Visual Polish & Robustness**:
+  * **Interactive Object Highlight (`getInteractGlow`)**: Subtle sine-wave brightness lift on switches, unused key/puzzle holes, unused detonators, and Midas Hand (turns off once used).
+  * **HD Lara Face**: Optional `texture/LARA_HEAD.png` (+ `LARA_HEAD_ANGRY.png` and `LARA_HEAD.txt`) mapped exclusively to head polygons via cloned `HEAD_CLUT`.
+  * **Visible Room Deduplication**: `getVisibleRooms()` merges portal bounds when re-entering an already-visible room, eliminating room overflow flicker in large open levels (e.g., *Floating Islands*).
+  * **Animated Texture Crossfade**: Blends between consecutive animated texture frames using `animTexFrac` overlay.
+  * **TR3 Blood Spray (`BloodSpray`)**: 6–13 flat billboard particles simulating gravity and color fade over 24 ticks.
+  * **Hardware Clamping & GLES 2 Fallback**: Settings (`SETTINGS_VERSION = 10`, backward-compatible with v7–v9) clamp to GPU capabilities on load; WSL Mesa D3D12 caps water quality at `MEDIUM` to avoid GPU hangs; SDL2 falls back from GLES 3 to GLES 2 during both window and context creation for GPUs without GLES 3 (e.g., Raspberry Pi 3 VideoCore IV).
+
+### 8. Audio & Music
+
+* **Deduplication & Per-Instance Loop Control (`src/sound.h`)**:
+  * `Sound::playAgain()` updates existing playing `UNIQUE`/`REPLAY` channels before allocating a sample stream, avoiding per-frame allocations (ignoring stopped channels pending release).
+  * `Sound::stop(id, &pos)` stops only the channel bound to a specific object's position pointer — applied across flames, boulders, flip effects, alarms, propellers/saws, spindles, lava bowls, snowmobile drivers, Xian knights, and the Dragon.
+  * `Sound::noOutput` immediately drops playback requests when no audio device can be opened (preventing channel exhaustion). SDL2 dynamically allocates buffers to match `obtained.samples`.
+* **PC Music Packs & SFX**: Searches `music/TrackNN.ogg` automatically for TR2 PC tracks, adds `TRACK_TR2_SECRET (47)`, TR2 cutscene subtitle mappings, missing TR1 SFX (raising block, sand, power-up, trapdoor), and TR2 ambient/event SFX (birds, water drops, clock chimes, doorbell, alarms, flood, chandelier).
+
+### 9. Save Slots, UI, CLI & Quality of Life
+
+* **16 User Save Slots (`src/savegame.h`, `src/inventory.h`)**:
+  * Individual files `savegame_01.dat`..`savegame_16.dat` (`OLS2` header) coexist with legacy `savegame.dat` (current position + level starts). Saving to a user slot also updates current position so quickload (`9`) and `--load` always open the latest save.
+  * Passport **Load** page lists *Current Position* and numbered slots with level play time; **New Game / Level Select** page lists *From the Start* (or *Restart Level*) plus completed level starts; **Save** page (`5` key / TR1 save crystal) opens the 16-slot selector starting on the last-used slot. Lists over 16 rows scroll cleanly with fixed up-arrow glyph rendering (`UI::specOut(..., 80)`).
+* **Hotkeys**:
+  * **`F`**: Toggle FPS counter (when unbound from gameplay controls; debug flipmap moved to `Shift+F`).
+  * **`F11`**: Toggle on-screen level, room, XYZ, angle, HP, and inventory overlay, and append a reproducible CLI line (`<level> --pos=... --give=ITEM:N,...`) to `<saveDir>/positions.txt`.
+  * **`F12`**: Save JPG screenshot (`screenshot_NNNN.jpg`) into the game's save directory.
+* **Per-Game Save Directories**: Separates saves, settings, and screenshots into `tr1/`, `tr2/`, `tr3/`, `tr4/` subdirectories, auto-copying legacy `savegame.dat`/`settings` on first run.
+
+### 10. Platforms, CI/CD & Localization
+
+* **Windows x64**: `src/platform/win/build_msvc.bat` (Visual Studio x64 `/MT /O2 /LTCG /Zi /DEBUG`, optional local certificate signing); release builds log to `OpenLara.log` and write PDB-resolved stack traces + `OpenLara.dmp` minidumps on crash.
+* **Linux / WSL**: SDL2 GLES 3→2 fallback, automatic WSL `GALLIUM_DRIVER=d3d12` detection, case-insensitive path resolution (`osFixPathCase`), `src/platform/sdl2/install-deps.sh` dependency checker/installer (`apt`/`dnf`/`zypper`/`pacman`), and Ubuntu 22.04 CI builds targeting **glibc 2.34** (x64 & ARM64).
+* **macOS**: Updated Xcode project (`MACOSX_DEPLOYMENT_TARGET=12.0`), `src/platform/osx/build.sh --universal` (arm64 + x86_64), F1–F12 and numpad input support, CLI argument parsing.
+* **Web (Emscripten)**: Modern Emscripten 7.0.1 WebGL2 build (`WEB_PC_DATA`), in-browser **Open Game Folder** storing PC files locally in IndexedDB (`openlara-data`), and standalone localhost server `src/platform/web/serve.py`.
+* **GitHub Actions**: `.github/workflows/release.yml` builds and attaches all 5 release packages on `v*` tags (Windows x64 + PDB, Linux x64, Linux ARM64, macOS Universal, Web); `.github/workflows/pages.yml` deploys the web build to GitHub Pages on pushes to `main`.
+* **Korean Localization & Tools**: Korean and English subtitles for TR2 cutscenes 1–3, expanded Korean glyph set (`500 → 584` glyphs across 4 atlas pages), Python glyph generator (`src/tools/glyphs/ko_glyphs.py`), and browser-based waveform subtitle sync editor (`src/tools/subtitles/`).
+
+### 11. Code Architecture & Known Differences
+
+* **Modular Headers**: Game-specific enemy and object classes are separated into `src/enemy_tr1.h`, `src/enemy_tr2.h`, `src/enemy_tr3.h` and `src/objects_tr1.h`, `src/objects_tr2.h`, `src/objects_tr3.h`, keeping shared base logic in `src/enemy.h` and `src/objects.h`.
+* **Known Minor TR2 Differences** (no impact on main progression):
+  * No Assault Course timer clock in Lara's Home.
+  * Directional hit-flinch animations remain TR1-only.
+  * No fade-out at the end of the *Home Sweet Home* ending scene.
+  * Fixed-camera "locked against Look/weapons" flag is not enforced (TR1 & TR2).
+  * Dropped underwater flares drift slowly on the seabed, so pickup position may differ slightly.
+  * Birds/bats attacking a wading Lara aim for her head above water rather than diving underwater to her feet (behavior matches original on water surface and across different fly zones).
+
+---
+
+## Running
+
+1. Download a release binary from [Releases](https://github.com/johnhsb/OpenLara/releases) and place it in your PC game folder containing `data/` (TR2) or `DATA/` (TR1), `audio/` or `music/`, and `fmv/`.
+2. Launch the executable, optionally specifying a level and starting parameters:
 
 ```
 OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 ```
 
-| 옵션 | 뜻 |
+### Command-Line Options
+
+| Option | Description |
 |---|---|
-| 첫 인자 (Linux는 `-l`) | 시작할 레벨 파일 |
-| `--pos=room,x,y,z,angle` | 라라의 시작 위치 (Windows, macOS) |
-| `--give=item[,item...]` | 시작할 때 인벤토리에 넣을 아이템 (Windows, macOS). `ALL`은 그 레벨에 필요한 열쇠·퍼즐·퀘스트 아이템 전부, `이름:N`은 그 아이템을 N개(무기는 탄 수)로 채움 |
-| `--activate=index[,index...]` | 시작 1초 뒤 작동시킬 엔티티 |
-| `--load` (Linux는 `-s`도) | 타이틀 메뉴를 거치지 않고 마지막 세이브를 바로 불러옴 |
-| `-d dir`, `-f` (Linux) | 데이터 폴더, 전체 화면 |
+| First argument (`-l` on Linux) | Level file to launch directly |
+| `--pos=room,x,y,z,angle` | Starting position and yaw in degrees (Windows; macOS debug) |
+| `--give=item[,item...]` | Add inventory items on start (Windows; macOS debug). Supports `ALL` (all key/puzzle/quest items needed by the level), `NAME:N` (fill up to `N` / ammo count), item names (`KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, `SHOTGUN`, `M16`, `GRENADE`, `MEDIKIT_BIG`, `FLARES`, etc.), or numeric type IDs |
+| `--activate=index[,index...]` | Entity indices to activate 1 second after level start |
+| `--load` (`-s` on Linux) | Skip logos/intro and load the most recent save directly |
+| `-d dir`, `-f` (Linux) | Data directory, fullscreen mode |
 
-`--give`는 세이브를 불러와도 적용됩니다. 레벨을 지정하지 않고 실행한 뒤 메뉴에서 세이브를 불러오면, 그 레벨에 아이템이 들어옵니다.
-세이브에 열쇠나 퍼즐 아이템이 없어 진행이 막혔을 때 쓸 수 있습니다. 예를 들어 바르캉 수도원의 세라프는 `PUZZLE_4`입니다.
+`--give` also applies after loading a save from the menu (useful if a save is missing a quest item, e.g., `OpenLara.exe --give=PUZZLE_4` for the Seraph in *Barkhang Monastery*, or `--give=ALL,M16`).
 
-```
-OpenLara.exe --give=PUZZLE_4
-```
-
-`--give=ALL`은 그 레벨의 열쇠·퍼즐·퀘스트 아이템을 진행에 필요한 만큼 한꺼번에 줍니다. 이미 가진 것은 빼고 모자란 만큼만 들어오고, 다른 이름과 함께 쓸 수 있습니다(예: `--give=ALL,M16`).
-
-게임 중에 **F11**을 누르면 레벨, 라라의 방·좌표·각도·체력, 인벤토리가 화면에 나타나고(다시 누르면 사라짐), 그 자리에서 같은 아이템으로 시작하는
-실행 줄이 세이브 폴더의 `positions.txt`에 한 줄씩 쌓입니다. 그대로 복사해 실행하면 됩니다.
+Press **F11** in-game to display Lara's room, coordinates, angle, health, and inventory, and append a reproducible launch command to `<saveDir>/positions.txt`:
 
 ```
 DATA/EMPRTOMB.TR2 --pos=74,73610,32256,57115,90 --give=SHOTGUN:302,UZIS:1500,MEDIKIT_SMALL:15,KEY_ITEM_2:1,FLARES:33
 ```
 
-얼음 궁전의 새 괴물과 다시 싸우려면, 레벨을 처음부터 열고 탈리온 옆에서 시작합니다. 탈리온을 주우면 괴물이 깨어나고, 쓰러뜨리면 레벨이 끝납니다.
-무기(`SHOTGUN`, `M16`, `GRENADE` 등)와 메디킷(`MEDIKIT_BIG`)도 `--give`로 줄 수 있습니다.
+### Save Locations
 
-```
-OpenLara.exe data/icecave.tr2 --pos=127,58880,9984,30208,270 --give=M16,M16,M16,GRENADE,GRENADE,MEDIKIT_BIG,MEDIKIT_BIG
-```
+Saves, settings, `positions.txt`, and `F12` screenshots are stored per game:
 
-**저장 슬롯**: 게임 중 **5**를 누르면(TR1은 세이브 크리스탈도) 슬롯 16개의 목록이 열립니다. 위아래로 골라 액션 키로 저장하고, Esc로 닫습니다.
-목록은 마지막에 쓴 슬롯에서 시작하므로 5와 액션 키를 이어 누르면 빠르게 저장됩니다. 패스포트의 불러오기 페이지에는 "현재 위치"(가장 최근 저장)와
-번호가 붙은 슬롯이 그 레벨의 플레이 시간과 함께 나오고(같은 레벨의 저장은 시간으로 구분), 레벨 선택 페이지(타이틀의 새 게임 자리, 게임 중에는 레벨 다시 시작)에는 "처음부터"(게임 중에는 레벨 다시 시작) 아래로 지나온 각 레벨의 시작이 나옵니다. 긴 목록은 스크롤됩니다. **9**는 가장 최근 저장을 바로 불러옵니다.
-
-세이브와 설정, F12 스크린샷은 게임별 폴더에 저장됩니다 (Windows: `%APPDATA%\OpenLara\tr1`, `tr2`; Linux: `~/.openlara/tr1`, `tr2`;
-macOS: `~/Library/Application Support/OpenLara/tr1`, `tr2`).
+* **Windows**: `%APPDATA%\OpenLara\tr1`, `tr2`
+* **Linux**: `~/.openlara/tr1`, `tr2`
+* **macOS**: `~/Library/Application Support/OpenLara/tr1`, `tr2`
 
 ### Linux
 
-Linux 묶음(x64, ARM64)은 glibc 2.34 이상인 배포판에서 실행됩니다(Ubuntu 22.04, Debian 12, Raspberry Pi OS 12, Fedora 35 이후).
-필요한 라이브러리는 SDL2, EGL·GLES(그래픽 드라이버), ALSA, udev입니다. 묶음의 `install-deps.sh`가 빠진 라이브러리를 찾아
-배포판의 패키지 관리자(apt, dnf, zypper, pacman)로 설치합니다. 설치 명령을 먼저 보여 주고 물어본 뒤 실행합니다.
+Prebuilt Linux bundles (x64 & ARM64) require glibc 2.34+ (Ubuntu 22.04, Debian 12, Raspberry Pi OS 12, Fedora 35 or newer) and SDL2, EGL/GLES, ALSA, and udev. Use the bundled `install-deps.sh` to check or install missing libraries:
 
-```
-./install-deps.sh           # 확인하고, 빠진 것이 있으면 설치 명령을 보여 주고 물어본 뒤 설치
-./install-deps.sh --check   # 확인만 (0: 모두 있음, 1: 빠진 라이브러리 있음, 2: 이 시스템에서 실행할 수 없음)
-./install-deps.sh --yes     # 묻지 않고 설치
+```bash
+./install-deps.sh           # check and prompt before installing missing packages
+./install-deps.sh --check   # check only (0: OK, 1: missing libs, 2: unsupported system)
+./install-deps.sh --yes     # install without prompting
 ```
 
-glibc가 더 오래된 배포판이나 musl 배포판(Alpine)에서는 패키지로 해결되지 않으므로, `src/platform/sdl2/build.sh`로 직접 빌드합니다.
+On older glibc or musl (Alpine) systems, build from source using `src/platform/sdl2/build.sh`.
 
-### 웹 버전
+### Web Version
 
-**바로 실행**: <https://johnhsb.github.io/OpenLara/> 를 열고 **Open Game Folder**로 PC판 Tomb Raider나 Tomb Raider II 폴더(`DATA`
-폴더가 있는 곳, 두 게임이 든 상위 폴더도 됨)를 고르면 시작합니다. 게임 데이터는 사이트에 없습니다. 고른 폴더의 레벨과 음악은
-브라우저 저장소(IndexedDB)에만 들어가고 어디로도 보내지 않으며, 다음 방문 때는 다시 고르지 않아도 됩니다.
-**Forget Game Data**로 지웁니다.
+* **Play Online**: Open <https://johnhsb.github.io/OpenLara/> and click **Open Game Folder** to select your local TR1/TR2 folder. Files stay strictly in browser IndexedDB (never uploaded) and persist across visits (**Forget Game Data** clears them).
+* **Local Server**: Extract `OpenLara-<tag>-web.zip` and run (Python 3 required):
 
-**이 컴퓨터에서 서버로 실행**: 릴리즈의 웹 묶음(`OpenLara-…-web.zip`)을 풀고, 게임 폴더를 지정해 서버를 띄웁니다. Python 3이 필요합니다.
-게임 폴더 없이 `python3 serve.py`로 띄운 뒤 페이지의 Open Game Folder를 써도 됩니다.
-
-```
-python3 serve.py --tr1 <Tomb Raider 1 폴더> --tr2 <Tomb Raider 2 폴더>
+```bash
+python3 serve.py --tr1 <Tomb Raider 1 folder> --tr2 <Tomb Raider 2 folder>
 ```
 
-출력된 주소(`http://127.0.0.1:8000/`)를 브라우저로 엽니다. 게임 파일은 복사하지 않고 지정한 폴더에서 바로 읽으며,
-서버는 이 컴퓨터에서만 접속할 수 있습니다. 한 게임만 지정해도 됩니다. 웹 버전에는 텍스처 팩이 적용되지 않습니다.
+Then open `http://127.0.0.1:8000/`. Texture packs are not applied in the web build.
 
-### 텍스처 팩
+### Texture Packs
 
-데이터 폴더의 `texture/`에 `<LEVEL>_<tile>.png|jpg`를 두면 레벨의 타일을 대신합니다.
-`src/platform/sdl2/texture_pack.sh`가 원본 타일을 내보내 Real-ESRGAN으로 업스케일합니다.
-`texture/LARA_HEAD.png`는 라라의 얼굴 텍스처를 바꿉니다.
+Place `<LEVEL>_<tile>.png` or `.jpg` files in `texture/` inside your data folder (`texture/LARA_HEAD.png` replaces Lara's face). `src/platform/sdl2/texture_pack.sh` automates dumping original tiles and upscaling them with Real-ESRGAN.
 
-## 빌드
+---
 
-| 플랫폼 | 방법 |
+## Building
+
+| Platform | Command / Script |
 |---|---|
-| Windows x64 | `src\platform\win\build_msvc.bat` (Visual Studio) |
-| Linux / WSL | `src/platform/sdl2/build.sh` (SDL2, GLES3) |
-| macOS | `src/platform/osx/build.sh` (`-d`는 디버그, `-u`는 인텔 겸용) |
-| 웹 (WebAssembly) | `src/platform/web/build.sh` (Emscripten) |
+| **Windows x64** | `src\platform\win\build_msvc.bat` (Visual Studio MSVC) |
+| **Linux / WSL** | `src/platform/sdl2/build.sh` (SDL2, GLES 3 with GLES 2 runtime fallback) |
+| **macOS** | `src/platform/osx/build.sh` (`-d` debug, `-u` / `--universal` Apple Silicon + Intel) |
+| **Web (WASM)** | `src/platform/web/build.sh` (Emscripten) |
 
-릴리즈의 모든 묶음(Windows x64, Linux x64·ARM64, 웹, macOS)은 GitHub Actions(`.github/workflows/release.yml`)가 버전 태그를 올릴 때 빌드해 릴리즈에 추가합니다.
+All release archives (Windows x64 + PDB, Linux x64/ARM64, macOS Universal, Web) are built and published automatically by `.github/workflows/release.yml` when a version tag (`v*`) is pushed.
 
-## 원본 프로젝트
+---
 
-OpenLara는 [XProger](https://github.com/XProger)가 만든 엔진입니다.
-[WebGL 데모](http://xproger.info/projects/OpenLara/) ·
-[업스트림 저장소](https://github.com/XProger/OpenLara) ·
+## Original Project & References
+
+OpenLara was created by [XProger](https://github.com/XProger):
+[WebGL Demo](http://xproger.info/projects/OpenLara/) ·
+[Upstream Repository](https://github.com/XProger/OpenLara) ·
 [Discord](https://discord.gg/EF8JaQB) ·
 [Tomb Raider Forums](http://www.tombraiderforums.com/showthread.php?t=216618)
 
-원작 동작은 Tomb Raider I-III Remastered 를 기준으로 만들었으며 일부 게임 로직은 [TRX](https://github.com/LostArtefacts/TRX)를 참고로 확인하였고, 코드는 옮기지 않았습니다.
+Original gameplay behavior follows *Tomb Raider I–III Remastered*; select mechanics were cross-checked against [TRX](https://github.com/LostArtefacts/TRX) for behavioral reference only (no code was ported).
