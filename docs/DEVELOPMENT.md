@@ -59,10 +59,10 @@ cd "$WINTMP" && /mnt/c/Windows/System32/cmd.exe /c '%TEMP%\olbuild\src\platform\
 
 - Releases are cut from `main`. Update commit counts in `README.md`, `README.ko.md`, `docs/CHANGES.md`, and `docs/CHANGES.ko.md`, then create the release with `gh release create <tag> --target main` and release notes. All release archives are built by GitHub Actions; local builds are for development and testing.
 - Pushing to `main` triggers `.github/workflows/pages.yml`, building the data-free web version and publishing to GitHub Pages (<https://johnhsb.github.io/OpenLara/>). Manual trigger: `gh workflow run pages.yml --ref main`.
-- Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and attaches:
+- Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and attaches (archives named `OpenLara-johnhsb-<tag>-…` so they are not mistaken for upstream OpenLara releases):
   - **Windows x64** (`windows-2025`, `build_msvc.bat`, unsigned; PDB packaged separately as `…-windows-x64-pdb.zip`)
   - **Linux x64 & ARM64** (`ubuntu-22.04` / `ubuntu-22.04-arm`, bundling `OpenLara`, `src/platform/sdl2/install-deps.sh`, `LICENSE`, verified via `install-deps.sh --check`)
-  - **Web** (`ubuntu-24.04`, Emscripten 7.0.1, `OpenLara-<tag>-web.zip` containing `index.html`, `OpenLara.js`, `OpenLara.wasm`, `serve.py`, `src/platform/web/README.txt`, `LICENSE`)
+  - **Web** (`ubuntu-24.04`, Emscripten 7.0.1, `OpenLara-johnhsb-<tag>-web.zip` containing `index.html`, `OpenLara.js`, `OpenLara.wasm`, `serve.py`, `src/platform/web/README.txt`, `LICENSE`)
   - **macOS Universal** (`macos-15`, `build.sh --universal`, ad-hoc signed)
   - Re-upload to an existing release: `gh workflow run release.yml -f tag=<tag>` (omit `tag` to test-build without uploading).
 - **Why Linux x64 is built on Ubuntu 22.04 CI rather than local WSL**: The build host's glibc becomes the runtime requirement. Builds up to v1.0.5 made on WSL Ubuntu 24.04 required glibc 2.38 and failed on Ubuntu 22.04 / Debian 12. Building on `ubuntu-22.04` keeps the requirement at glibc 2.34.

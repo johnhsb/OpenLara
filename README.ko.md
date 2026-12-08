@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/License-BSD%202--Clause-orange.svg)](https://opensource.org/licenses/BSD-2-Clause)
 
 클래식 Tomb Raider 오픈소스 엔진 [XProger/OpenLara](https://github.com/XProger/OpenLara)의 포크입니다.
-업스트림 커밋 `3b268ca`(2026-07-26) 위에 `main` 기준 **315개 커밋**(`v1.2.3`, 파일 98개 변경, 약 +33,300줄 / -4,300줄)을 더해 **Tomb Raider II를 처음부터 엔딩까지 플레이할 수 있게** 하고, 게임플레이·물리·AI·충돌·트리거 규칙을 원작 동작에 맞추었으며, 그래픽 옵션·편의 기능·멀티플랫폼 자동 빌드를 보강했습니다.
+업스트림 커밋 `3b268ca`(2026-07-26) 위에 `main` 기준 **321개 커밋**(`v1.3.0`, 파일 101개 변경, 약 +34,600줄 / -4,300줄)을 더해 **Tomb Raider II를 처음부터 엔딩까지 플레이할 수 있게** 하고, 게임플레이·물리·AI·충돌·트리거 규칙을 원작 동작에 맞추었으며, 그래픽 옵션·편의 기능·멀티플랫폼 자동 빌드를 보강했습니다.
 
 - **다운로드**: [Releases](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64·ARM64, macOS Universal, 웹)
 - **브라우저 실행**: <https://johnhsb.github.io/OpenLara/> (로컬 게임 파일을 브라우저 IndexedDB로 불러와 실행)
@@ -333,7 +333,7 @@ DATA/EMPRTOMB.TR2 --pos=74,73610,32256,57115,90 --give=SHOTGUN:302,UZIS:1500,MED
 ### 웹 버전
 
 * **바로 실행**: <https://johnhsb.github.io/OpenLara/> 에서 **Open Game Folder**로 PC판 TR1/TR2 폴더를 고르면 브라우저 IndexedDB에만 저장되어 서버 업로드 없이 실행됩니다(**Forget Game Data**로 삭제).
-* **로컬 서버 실행**: `OpenLara-<태그>-web.zip`을 풀고 Python 3로 실행합니다.
+* **로컬 서버 실행**: `OpenLara-johnhsb-<태그>-web.zip`을 풀고 Python 3로 실행합니다.
 
 ```bash
 python3 serve.py --tr1 <Tomb Raider 1 폴더> --tr2 <Tomb Raider 2 폴더>

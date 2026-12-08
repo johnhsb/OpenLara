@@ -60,10 +60,10 @@ cd "$WINTMP" && /mnt/c/Windows/System32/cmd.exe /c '%TEMP%\olbuild\src\platform\
 
 - 릴리즈는 `main`에서 냅니다. `README.md`, `README.ko.md`, `docs/CHANGES.md`, `docs/CHANGES.ko.md`의 커밋 수를 갱신하고, 릴리즈 노트와 함께 `gh release create <태그> --target main`으로 릴리즈를 만들면 태그가 올라갑니다. 묶음은 모두 워크플로가 만듭니다. 로컬 빌드는 개발과 확인용입니다.
 - `main`에 push하면 `.github/workflows/pages.yml`이 웹 버전을 데이터 없이 빌드해 GitHub Pages(<https://johnhsb.github.io/OpenLara/>)에 올립니다. 수동 실행은 `gh workflow run pages.yml --ref main`.
-- `v*` 태그가 올라가면 `.github/workflows/release.yml`이 아래 5종을 빌드해 같은 릴리즈에 추가합니다.
+- `v*` 태그가 올라가면 `.github/workflows/release.yml`이 아래 5종을 빌드해 같은 릴리즈에 추가합니다. 묶음 이름은 업스트림 OpenLara 릴리즈와 구분되도록 `OpenLara-johnhsb-<태그>-…`입니다.
   - **Windows x64** (`windows-2025` 러너, `build_msvc.bat`, 서명 없음, PDB는 `…-windows-x64-pdb.zip`으로 따로)
   - **Linux x64·ARM64** (`ubuntu-22.04` / `ubuntu-22.04-arm`, `OpenLara`, `src/platform/sdl2/install-deps.sh`, `LICENSE` 포함, 작업 중 `install-deps.sh --check` 실행)
-  - **웹** (`ubuntu-24.04`, Emscripten 7.0.1, `OpenLara-<태그>-web.zip` 안에 `index.html`, `OpenLara.js`, `OpenLara.wasm`, `serve.py`, `src/platform/web/README.txt`, `LICENSE`)
+  - **웹** (`ubuntu-24.04`, Emscripten 7.0.1, `OpenLara-johnhsb-<태그>-web.zip` 안에 `index.html`, `OpenLara.js`, `OpenLara.wasm`, `serve.py`, `src/platform/web/README.txt`, `LICENSE`)
   - **macOS Universal** (`macos-15`, `build.sh --universal`, ad-hoc 서명)
   - 이미 있는 릴리즈에 다시 올릴 때는 `gh workflow run release.yml -f tag=<태그>`, 태그 없이 돌리면 빌드만 합니다.
 - **Linux x64를 로컬(WSL)에서 빌드하지 않는 이유**: 빌드한 시스템의 glibc 버전이 실행 조건이 됩니다. v1.0.5까지의 x64 묶음은 WSL(Ubuntu 24.04)에서 빌드해 glibc 2.38을 요구했고 Ubuntu 22.04·Debian 12에서 실행되지 않았습니다. 22.04 러너에서 빌드하면 glibc 2.34까지만 요구합니다.

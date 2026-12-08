@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/License-BSD%202--Clause-orange.svg)](https://opensource.org/licenses/BSD-2-Clause)
 
 A fork of [XProger/OpenLara](https://github.com/XProger/OpenLara), the open-source classic Tomb Raider engine.
-Built on top of upstream commit `3b268ca` (2026-07-26) with **315 commits** on `main` (`v1.2.3`, 98 files changed, ~33,300 insertions / ~4,300 deletions), this fork makes **Tomb Raider II playable from start to ending**, brings core gameplay, physics, AI, collision, and trigger rules back in line with the original games, and adds graphical enhancements, quality-of-life features, and automated multi-platform desktop/web builds.
+Built on top of upstream commit `3b268ca` (2026-07-26) with **321 commits** on `main` (`v1.3.0`, 101 files changed, ~34,600 insertions / ~4,300 deletions), this fork makes **Tomb Raider II playable from start to ending**, brings core gameplay, physics, AI, collision, and trigger rules back in line with the original games, and adds graphical enhancements, quality-of-life features, and automated multi-platform desktop/web builds.
 
 - **Downloads**: [Releases](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64 / ARM64, macOS Universal, Web)
 - **Play in Browser**: <https://johnhsb.github.io/OpenLara/> (loads your local game files in-browser via IndexedDB)
@@ -333,7 +333,7 @@ On older glibc or musl (Alpine) systems, build from source using `src/platform/s
 ### Web Version
 
 * **Play Online**: Open <https://johnhsb.github.io/OpenLara/> and click **Open Game Folder** to select your local TR1/TR2 folder. Files stay strictly in browser IndexedDB (never uploaded) and persist across visits (**Forget Game Data** clears them).
-* **Local Server**: Extract `OpenLara-<tag>-web.zip` and run (Python 3 required):
+* **Local Server**: Extract `OpenLara-johnhsb-<tag>-web.zip` and run (Python 3 required):
 
 ```bash
 python3 serve.py --tr1 <Tomb Raider 1 folder> --tr2 <Tomb Raider 2 folder>
