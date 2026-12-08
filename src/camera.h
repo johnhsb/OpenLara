@@ -25,8 +25,7 @@
     #define CAM_OFFSET_COMBAT (CAM_OFFSET_FOLLOW + 512.0f)
 #endif
 
-#define CAM_OFFSET_LOOK   (1024.0f + 512.0f) // as the original (M_LOOK_DISTANCE)
-#define CAM_LOOK_SHIFT    (512.0f)           // the point looked from goes ahead of her as she looks down
+#define CAM_OFFSET_LOOK   (512.0f)
 
 #define CAM_FOLLOW_ANGLE     0.0f
 #define CAM_LOOK_ANGLE_XMAX  ( 55.0f * DEG2RAD)
@@ -153,7 +152,11 @@ struct Camera : ICamera {
         }
 
         if (owner->getEntity().type == TR::Entity::LARA) {
-            {   // the look camera too turns about this point over her middle (M_Look of the original), not her head
+            if (mode == MODE_LOOK) {
+                Basis b = owner->getJoint(owner->jointHead);
+                b.translate(vec3(0, -128, 0));
+                pos = b.pos;
+            } else {
                 if (mode != MODE_STATIC)
                     pos.y = box.max.y + (box.min.y - box.max.y) * (3.0f / 4.0f);
                 else
@@ -586,19 +589,6 @@ struct Camera : ICamera {
                         target.pos.y = p.y;
 
                     liftOverSwamp(target);
-
-                    // looking about, the original moves the point the camera turns about ahead of her as she looks
-                    // down (behind as she looks up), where she stands still holds it
-                    if (mode == MODE_LOOK) {
-                        vec3 shift = vec3(sinf(owner->angle.y), 0.0f, cosf(owner->angle.y)) * (-CAM_LOOK_SHIFT * sinf(targetAngle.x));
-                        vec3 p = target.pos + shift;
-                        int16 room = target.room;
-                        TR::Room::Sector *sector = level->getSector(room, p);
-                        if (sector && p.y <= level->getFloor(sector, p) && p.y >= level->getCeiling(sector, p)) {
-                            target.pos  = p;
-                            target.room = room;
-                        }
-                    }
 
                     float offset;
                     if (mode == MODE_LOOK)

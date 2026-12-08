@@ -98,7 +98,6 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - Moving enemies overlapping another moving enemy within 3D `radius` in the same room cancel that frame's move in TR1/TR2 (`overlapsEnemy`), preventing hundreds-of-units push jumps
 - Pulling the dagger from the Dragon halts its animation while sinking (preventing it from standing back up if pulled during resurrection and triggering a duplicate dagger scene/skeleton)
 - Trigger and `HEAVY` cameras retain their viewpoint properly; default FOV restores after cutscenes
-- Look camera sits `1536` behind Lara's mid-body view point (instead of `512` behind her head) and shifts up to `512` forward when looking down
 
 ---
 
