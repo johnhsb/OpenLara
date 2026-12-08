@@ -25,8 +25,9 @@
     #define CAM_OFFSET_COMBAT (CAM_OFFSET_FOLLOW + 512.0f)
 #endif
 
-#define CAM_OFFSET_LOOK   (1024.0f + 512.0f) // as the original (M_LOOK_DISTANCE)
-#define CAM_LOOK_SHIFT    (512.0f)           // the point looked from goes ahead of her as she looks down
+#define CAM_OFFSET_LOOK   (512.0f)
+#define CAM_LOOK_HEAD_IN  (256.0f) // looking about, with less room than this behind her the camera goes to her eyes
+#define CAM_LOOK_HEAD_OUT (384.0f) // and comes back out with more than this
 
 #define CAM_FOLLOW_ANGLE     0.0f
 #define CAM_LOOK_ANGLE_XMAX  ( 55.0f * DEG2RAD)
@@ -59,6 +60,9 @@ struct Camera : ICamera {
     bool        smooth;
     bool        abyss;      // Lara falls into the abyss below the floor of the level, the camera stays where it is
     bool        holdCutscene; // the cinematic stays on its last frame till the level ends
+    bool        lookFromHead; // looking about with no room behind her (a wall, a low ceiling, a crawlspace), the view is from her eyes
+    bool        eyeAtHead;    // the view of this frame is from her eyes, lookEye holds where the look camera is
+    TR::Location lookEye;
 
     bool        spectator;
     vec3        specPos, specPosSmooth;
@@ -82,6 +86,8 @@ struct Camera : ICamera {
         Sound::listener[cameraIndex].matrix.translate(vec3(float(0x7FFFFFFF)));
 
         lookAngle = vec3(0.0f);
+        lookFromHead = false;
+        eyeAtHead    = false;
 
         changeView(false);
         if (level->isCutsceneLevel()) {
@@ -153,7 +159,11 @@ struct Camera : ICamera {
         }
 
         if (owner->getEntity().type == TR::Entity::LARA) {
-            {   // the look camera too turns about this point over her middle (M_Look of the original), not her head
+            if (mode == MODE_LOOK) {
+                Basis b = owner->getJoint(owner->jointHead);
+                b.translate(vec3(0, -128, 0));
+                pos = b.pos;
+            } else {
                 if (mode != MODE_STATIC)
                     pos.y = box.max.y + (box.min.y - box.max.y) * (3.0f / 4.0f);
                 else
@@ -415,6 +425,12 @@ struct Camera : ICamera {
     }
 
     virtual void update() {
+        bool wasAtHead = eyeAtHead;
+        if (eyeAtHead) { // the look camera goes on from where it is, not from her eyes
+            eye       = lookEye;
+            eyeAtHead = false;
+        }
+
         if (shake > 0.0f) {
             shake = max(0.0f, shake - Core::deltaTime);
             Input::setJoyVibration(cameraIndex,  clamp(shake, 0.0f, 1.0f), 0);
@@ -587,19 +603,6 @@ struct Camera : ICamera {
 
                     liftOverSwamp(target);
 
-                    // looking about, the original moves the point the camera turns about ahead of her as she looks
-                    // down (behind as she looks up), where she stands still holds it
-                    if (mode == MODE_LOOK) {
-                        vec3 shift = vec3(sinf(owner->angle.y), 0.0f, cosf(owner->angle.y)) * (-CAM_LOOK_SHIFT * sinf(targetAngle.x));
-                        vec3 p = target.pos + shift;
-                        int16 room = target.room;
-                        TR::Room::Sector *sector = level->getSector(room, p);
-                        if (sector && p.y <= level->getFloor(sector, p) && p.y >= level->getCeiling(sector, p)) {
-                            target.pos  = p;
-                            target.room = room;
-                        }
-                    }
-
                     float offset;
                     if (mode == MODE_LOOK)
                         offset = CAM_OFFSET_LOOK;
@@ -618,7 +621,25 @@ struct Camera : ICamera {
 
                 move(to);
 
-                mViewInv = mat4(eye.pos, target.pos, vec3(0, -1, 0));
+                if (mode == MODE_LOOK && !isFixed && owner->getEntity().type == TR::Entity::LARA) {
+                    float d = (eye.pos - target.pos).length();
+                    if (d < CAM_LOOK_HEAD_IN)
+                        lookFromHead = true;
+                    else if (d > CAM_LOOK_HEAD_OUT)
+                        lookFromHead = false;
+                } else
+                    lookFromHead = false;
+
+                if (lookFromHead) {
+                    lookEye = eye;
+                    bool s = smooth;
+                    if (!wasAtHead)
+                        smooth = false; // turn straight to where she looks
+                    updateFirstPerson();
+                    smooth    = s;
+                    eyeAtHead = true;
+                } else
+                    mViewInv = mat4(eye.pos, target.pos, vec3(0, -1, 0));
             } else
                 updateFirstPerson();
         }

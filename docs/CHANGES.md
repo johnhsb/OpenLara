@@ -98,7 +98,6 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - Moving enemies overlapping another moving enemy within 3D `radius` in the same room cancel that frame's move in TR1/TR2 (`overlapsEnemy`), preventing hundreds-of-units push jumps
 - Pulling the dagger from the Dragon halts its animation while sinking (preventing it from standing back up if pulled during resurrection and triggering a duplicate dagger scene/skeleton)
 - Trigger and `HEAVY` cameras retain their viewpoint properly; default FOV restores after cutscenes
-- Look camera sits `1536` behind Lara's mid-body view point (instead of `512` behind her head) and shifts up to `512` forward when looking down
 
 ---
 
@@ -135,6 +134,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 ![Midas hand](screenshots/tr1-midas-hand.jpg)
 
 - **Interactive Object Highlight**: Switches, keyholes, puzzle holes, detonators, and the Midas Hand glow subtly to stand out from walls without ever darkening below room lighting; highlight turns off once used
+- **Look First-Person Switch**: Looking about where a wall, low ceiling, or narrow passage pushes the camera within `256` of her head, the view moves to Lara's eyes (head hidden, same FOV), returning to the camera `512` behind her head once there is more than `384` of room
 - **`F`**: Toggle FPS display · **`F12`**: Save JPG screenshot to the game's save folder
 - Separate save/config/screenshot folders per game (`tr1/`, `tr2/`, with automatic one-time migration from legacy files)
 - CLI options for level, starting position (`--pos`), inventory items (`--give`, including `--give=ALL` for all level key/puzzle/quest items), entity activation (`--activate`), and direct load (`--load`)
