@@ -6921,7 +6921,9 @@ struct Lara : Character {
                 case 3 : collision.side = Collision::LEFT;  LOG("LEFT\n");  break;
             }
 */
-            if (velocity.dot(getDir()) <= EPS) 
+        // a shimmy goes across her facing, yet a ledge too steep along the wall (or a wall at its end) stops it
+            bool shimmy = standHang && (state == STATE_HANG_LEFT || state == STATE_HANG_RIGHT);
+            if (velocity.dot(getDir()) <= EPS && !shimmy)
                 collision.side = Collision::NONE;
 
         // hit the wall
@@ -6951,9 +6953,10 @@ struct Lara : Character {
                             animation.setAnim(isLeftFoot ? ANIM_SMASH_RUN_LEFT : ANIM_SMASH_RUN_RIGHT);
                         }
                     } else if (standHang) {
-                    // Collision may keep the sideways step when the blocking sector is the one Lara hangs on (e.g. ledge too steep along the wall)
-                        pos.x = opos.x;
-                        pos.z = opos.z;
+                    // she stays where she hangs, height too (as the original, old_pos): Collision moves her up or down the
+                    // slope of the ledge and may keep the sideways step when the blocking sector is the one she hangs on
+                        pos = opos;
+                        velocity = vec3(0.0f);
                         animation.setAnim(ANIM_HANG, -21);
                     } else if (stand == STAND_HANG) {
                     // climbing up onto the ledge goes on as in the original, the room may be still the one below it
