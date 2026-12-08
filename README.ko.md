@@ -10,7 +10,7 @@
 - **다운로드**: [Releases](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64·ARM64, macOS Universal, 웹)
 - **브라우저 실행**: <https://johnhsb.github.io/OpenLara/> (로컬 게임 파일을 브라우저 IndexedDB로 불러와 실행)
 - **영문 문서**: [README.md](README.md)
-- **추가 문서**: [docs/CHANGES.md](docs/CHANGES.md) (변경 요약) · [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (빌드, 테스트 하네스, 크래시 분석, 개발 메모)
+- **추가 문서**: [docs/CHANGES.ko.md](docs/CHANGES.ko.md) (변경 요약) · [docs/DEVELOPMENT.ko.md](docs/DEVELOPMENT.ko.md) (빌드, 테스트 하네스, 크래시 분석, 개발 메모)
 - **브랜치**: `main`은 Tomb Raider I·II 버그 수정 및 릴리즈용이며, [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) 브랜치에서 Tomb Raider III를 구현 중입니다(아직 플레이 미지원).
 
 > 게임 데이터는 포함되어 있지 않습니다. 정식으로 구입한 Tomb Raider I / II PC판 데이터가 필요합니다.

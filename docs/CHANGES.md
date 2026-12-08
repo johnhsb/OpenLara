@@ -1,188 +1,181 @@
-# 업스트림 대비 변경 사항
+# Changes Against Upstream
 
-기준: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → 이 포크의 `main`.
-2026-10-11부터 2026-12-01까지 커밋 301개, 파일 98개에서 약 32,900줄 추가 / 4,300줄 삭제 (TR3 초기 작업 포함).
+**English** | [한국어 (Korean)](CHANGES.ko.md)
 
-원작 동작이 기준입니다. 원작과 대조할 때는 원본 스크립트(`TOMBPC.DAT`)와 [TRX](https://github.com/LostArtefacts/TRX)의
-동작을 참고했고, 코드는 옮기지 않았습니다. 구현 과정의 시행착오와 디버깅 방법은 [DEVELOPMENT.md](DEVELOPMENT.md)에 있습니다.
+Baseline: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v1.2.3`).
+315 commits between 2026-10-11 and 2026-12-07 across 98 files, ~33,300 insertions / ~4,300 deletions (including early Tomb Raider III foundation work).
+
+Original gameplay behavior is the reference. When cross-checking original rules, the original script (`TOMBPC.DAT`) and [TRX](https://github.com/LostArtefacts/TRX) behavior were consulted without porting code. Build procedures, test harnesses, crash analysis, and lessons learned are documented in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+---
 
 ## 1. Tomb Raider II
 
-업스트림의 TR2는 레벨을 불러와 돌아다니는 수준이었고, 적은 대부분 제자리에 서 있었습니다.
-이 포크는 첫 레벨부터 저택 엔딩까지 진행에 필요한 것을 구현했습니다.
+Upstream OpenLara could load Tomb Raider II levels and walk around, while most enemies stood still and level progression was incomplete.
+This fork implements what is needed to play from *The Great Wall* through the *Home Sweet Home* ending.
 
-![베니스](screenshots/tr2-venice-goon.jpg)
+![Venice](screenshots/tr2-venice-goon.jpg)
 
-### 라라
-- TR2 무기(자동 권총, M16, 유탄 발사기, 작살총)와 조명탄, 떨어진 조명탄 줍기
-- 사다리(등반 가능한 벽): 오르내리기, 옆으로 이동, 매달려 건너기, 옆 바닥으로 내려서기
-- 집라인, 에어록 휠을 돌리는 전용 동작, 기폭 장치 누르기
-- 얕은 물과 이웃한 방의 아이템 줍기, 퀘스트 아이템 줍기
+### Lara
+- TR2 weapons (Auto Pistols, M16, Grenade Launcher, Harpoon Gun), flares, and picking up dropped flares on land and underwater
+- Ladders (climbable walls): climbing up/down, shimmying, hanging traverse, stepping off onto side floors, ladder jump and backflip
+- Zipline, dedicated Airlock Wheel turning animation, Detonator plunger animation
+- Picking up items in shallow water and across room portals, picking up quest items
 
-### 탈것
-- 스피드보트: 물리, 엔진 소리, 선착장에서 올라타기, 물보라와 항적, 곤돌라 충돌, 베니스 운하의 기뢰 폭발
-- 스노모빌: 탈 수 있는 것과 무장 용병이 모는 것 (보트와 탈것 물리를 공유)
+### Vehicles
+- **Speedboat**: physics, engine audio, mounting from docks/water, water spray and wake (physical ripples or sprites), gondola push/smash, Venice canal sea mine detonation
+- **Snowmobile**: rideable red/black snowmobiles and armed mercenary snowmobile driver (sharing fixed-step `Vehicle` physics with the boat)
 
-![스피드보트](screenshots/tr2-venice-speedboat.jpg)
+![Speedboat](screenshots/tr2-venice-speedboat.jpg)
 
-*베니스 운하의 스피드보트. 항적과 거품은 물 시뮬레이션에 들어갑니다.*
+*Speedboat in the Venice canals. Wake and foam feed into the water simulation.*
 
-### 적
-- 베니스·오페라: 복면 깡패, 곤봉 깡패, 산탄총 깡패, 개, 쥐
-- 해상 플랫폼·난파선: 총잡이, 화염방사병, 잠수부와 작살, 상어, 바라쿠다, 곰치
-- 티베트: 용병 3종, 예티, 탈리온의 수호자, 수도승, 독수리
-- 중국: 석상 전사(창·검), 큰 거미와 작은 거미, 단검 투척병, 호랑이, 바르톨리와 드래곤
-- 원작의 추격·도주 판단, 명중률, 공격 범위, 매복 숨김, 적끼리 싸울 대상 선택
-- 원작에서 공격적인 적(탈리온의 수호자, 예티, 큰 거미, 산탄총 깡패, 드래곤, 스노모빌 용병, 소총 용병, 호랑이, 상어, 석상 전사)은 같은 구역에 있는 라라에게 거리와 상관없이 덤빔
-- 죽은 적이 들고 있던 아이템을 떨어뜨림
+### Enemies
+- **Venice & Opera House**: Masked Goons (1–3), Club Thugs (1–2), Shotgun Goon, Dogs, Rats
+- **Offshore Rig & Wreck**: Gunmen (1–2), Flamethrower Goon, Scuba Divers with harpoons, Sharks, Barracudas, Moray Eels (1–2)
+- **Tibet**: Mercenaries (1–3), Yetis, Bird Guardian (Talion guardian), Monks (1–2), Eagles
+- **China**: Xian Statue Warriors (Spearmen & Sword Knights), Giant & Small Spiders, Knife Throwers, Tigers, Marco Bartoli and the Dragon
+- Original pursuit/escape mood decisions, gunfire accuracy, attack ranges, ambush hiding before trigger, and faction combat (Mercenaries vs. Monks)
+- Violent enemies (Bird Guardian, Yeti, Giant Spider, Shotgun Goon, Dragon, Snowmobile Mercenary, Rifle Mercenaries, Tiger, Shark, Xian Warriors) pursue Lara anywhere in the same zone regardless of distance
+- Dead enemies drop items they were carrying (placed at the same room and coordinates)
 
-### 함정과 장치
-- 회전 칼날, 벽 칼날, 가시 벽, 가시 천장, 고드름, 전기톱과 갈고리, 구르는 공·드럼통
-- 깨지는 창문, 스프링보드, 종과 징, 큰 그릇, 경보와 경광등, 프로펠러와 환풍기
-- 스프링보드는 발이 닿으면 라라가 향한 쪽으로 그때의 속도로 날림: 뒤로 미끄러져도 앞으로 (뒤로 걷기·뛰기만 뒤로). 점프나 튀어 오른 뒤 착지할 때 앞으로 키를 누르고 있으면 앞으로 날아가고, 아무 키도 없으면 제자리에서 다시 튀어 오름(리마스터와 같음, 착지마다 낙하 피해). 판이 원위치로 돌아오면(29프레임, 약 1초) 다시 작동. 스노모빌도 튀어 오름
-- 오페라 하우스: 무너지는 무대 바닥, 흔들리는 모래주머니, 엘리베이터
-- 드래곤 레어의 지진, 다이빙 구역의 헬리콥터와 죽어가는 수도승
+### Traps & Mechanisms
+- Rolling spindle blades, wall blades, statue blades, spike walls, spike ceilings, icicles, saws & hooks, rolling boulders & drums
+- Breakable windows, springboards, bells & gongs, lava bowl, alarms & flashing beacons, propellers & fans
+- **Springboards**: launch Lara in the direction she faces at her current speed once grounded (forward even when sliding backward; backward only when walking/hopping back). Holding Forward upon landing launches her forward at running-landing speed, while no directional key bounces her in place (matching Remastered, with fall damage per landing). Re-arms once the pad returns to rest (29 frames, ~1 s). Also launches snowmobiles
+- **Opera House**: crumbling stage boards, swinging sandbags/crates, elevator shaft and doors
+- **Dragon's Lair** earthquakes, **Diving Area** helicopter and dying monk
 
-### 진행
-- 원본 스크립트가 레벨 시작에 주는 아이템(티베트·수도원의 세라프, 저택 열쇠, 무기를 뺏긴 뒤의 권총)이 다음 레벨로 넘어갈 때 사라지지 않음
-- 비밀 3개를 모으면 레벨 보상 지급, 비밀 발견 음악, 레벨 통계와 원본 스크립트의 레벨 이름
-- 레벨 시작 연출(감방에서 일어나는 해상 플랫폼, 저택 등), 저택 엔딩
-- PC판 음악 팩 폴더(`music/TrackNN.ogg`) 재생, 새·물방울·시계 종소리 등 환경음
-- TR2 안티 트리거, HEAVY 트리거, 전투 트리거(총을 꺼냈을 때) 처리
-- 열쇠 구멍에 쓴 열쇠가 모델 모양에 맞춰 구멍에 꽂힘
+### Progression
+- Script-granted starting items (the Seraph in Tibet/Monastery, Home Key, pistols after weapon-stripped levels) are preserved across level transitions and level-start saves
+- Collecting all 3 secrets awards level-specific secret rewards, plays the secret chime (`TRACK_TR2_SECRET`), and shows TR2 level statistics and original script level names
+- Level start cutscenes (Offshore Rig cell wakeup, Home Sweet Home), and *Home Sweet Home* ending sequence (`KillToComplete`)
+- PC music pack (`music/TrackNN.ogg`) playback and ambient sounds (birds, water drops, clock chimes, doorbells, alarms)
+- TR2 anti-triggers, `HEAVY` triggers, and `COMBAT` triggers (only when weapons are drawn)
+- Keys inserted into keyholes automatically align to the keyhole plate based on their mesh geometry
 
-## 2. 원작 재현 (TR1·TR2 공통)
+---
 
-![바르톨리의 은신처 지붕](screenshots/tr2-venice-roofs.jpg)
+## 2. Original Behavior (TR1 & TR2 Common)
 
-*바르톨리의 은신처 지붕. 폭파 전에는 점프로 모서리에 손이 닿지 않아야 원작과 같습니다.*
+![Bartoli's Hideout roofs](screenshots/tr2-venice-roofs.jpg)
 
-### 점프와 매달리기
-- **점프 높이**: 원작은 한 프레임(1/30초)의 중력을 먼저 더하고 이동합니다. 높은 프레임레이트에서 점프가
-  약 4% 더 높이 올라가 원작에서 닿지 않는 모서리에 닿던 것을, 어떤 프레임레이트에서도 원작과 같은 궤적이 되게 했습니다.
-- **모서리 잡기**: 손이 모서리를 지나는 프레임에만 잡힙니다. 모서리보다 아래에서 끌어올려지던 판정을 없앴습니다.
-- **도약**: 도약 동작이 발판 끝을 지나도, 내리막 경사 위에서 시작해도 점프 명령이 실행될 때까지 높이를 유지합니다.
-  경사를 따라 125 넘게 내려간 뒤 떠올라 닿아야 할 모서리를 놓치던 것을 고쳤습니다 (바르톨리의 은신처).
-- 천장에 닿은 점프는 천천히 떨어지기 시작하고, 공중에서도 몸 가운데 높이로 방을 판정합니다.
-- 겹친 방과 가파른 경사의 모서리, 낮은 천장 아래와 방 경계의 모서리에서 매달리고 오르기
-- 미끄러지는 중에는 2클릭(512)까지 올라섬: 경사 끝의 구덩이에 갇히지 않음 (난파선 갑판)
-- 미끄러질 때 원작처럼 수평으로 애니메이션 속도(50)만큼 나아감: 경사면을 따라 50이라 가파른 경사에서 수평 28~40으로 느려,
-  뒤따라 굴러오는 볼(60)이 원작보다 2~3배 빨리 따라잡던 것 (시안의 사원)
-- 앞 점프 중 좌우 회전은 원작처럼 1°/프레임(초당 30°)이고, 이동 경로도 몸 방향을 따라 휨
-- 점프 중 모서리는 원작처럼 이동과 물체 밀림 뒤의 위치에서 반지름(100) 앞을 봄. 벽에 막혀도 점프 속도로 판정: 닫힌 문이 아래를 막은 선반은 잡히지 않음 (황제의 무덤 창살 문)
-- 뒤로 점프하고 잡으면 바라보는 쪽 모서리를 찾아, 방금 서 있던 바닥의 모서리에 매달림
-- 근처 방의 단단한 정적 메시가 몸과 겹치면 모서리를 잡거나 올라서지 못함(원작의 hit_static): 조각상이 선 받침대에 올라 그 위의 플립 트리거를 밟지 않음 (황제의 무덤 17번 방)
+*Bartoli's Hideout roofs. Before detonation, jumping should not reach the ledge, matching the original.*
 
-### 충돌과 이동
-- 벽·계단·낮은 천장으로 밀려 들어간 이동을 되돌림, 크기 없는 충돌 상자의 정적 메시 통과
-- 적을 통과해 걷지 못함, 죽은 T-Rex가 길을 막음, 닫힌 문 너머의 적이 닿지 못함
-- 매달리기·옆으로 이동·사다리·올라서기 중에는 물체와 적이 라라를 밀어내지 않음: 선반 아래 닫힌 문이 라라를 벽에서 떼어내 올라서지 못하던 것 (황제의 무덤)
-- 수면 가까운 바닥에서 멈추기, 물 밖 모서리로 올라서기, 물살이 겹친 박스를 지나 라라를 운반
-- 함정은 라라가 실제로 범위 안에 있을 때만 피해를 줌
-- 두 몸체 사이의 벽 판정을 걸음마다 그 아래 바닥으로: 경사의 낮은 적이 바닥 밑으로 판정되지 않음
-- 탈것이 트리거에 걸린 오브젝트의 바닥(닫힌 트랩도어 다리 등)을 밟음 (티베트 산기슭)
-- 멈춘 구르는 공이 아래 바닥이 꺼지면 떨어짐 (TRX의 개선, 깨진 얼음 위의 눈덩이)
-- **다트와 원반**: 날아가는 동안 포털을 따라 지금 있는 방을 갱신하고, 원작(TRX의 Dart Control)처럼 바닥이나 벽에 닿을 때만
-  부서집니다. 처음 생긴 방을 벗어나거나 그 방의 천장 위로 가면 지워버리던 탓에, TR1의 다트가 방 경계를 넘으며 날아가다 중간에
-  사라지고, TR2 Floating Islands의 원반 발사기는 원반이 방 천장 위에서 생겨 스파크만 튀고 날아가지 않던 것을 고쳤습니다.
+### Jumping & Ledge Grabbing
+- **Jump height**: The original adds one tick (1/30 s) of gravity before moving. Compensated high-frame-rate displacement so jumps follow the exact original trajectory at any refresh rate instead of climbing ~4% higher
+- **Ledge grab**: Grabs only on the tick the hands cross the ledge; removed snapping upward from below the ledge
+- **Take-off**: Take-off animations maintain height past ledge edges and when started on a downward slope until the jump command executes (preventing the 125+ drop before liftoff in *Bartoli's Hideout*)
+- Jumps hitting a ceiling start falling slowly (`velocity.y = 1`), and airborne room resolution uses mid-body height
+- Hanging and pulling up across stacked rooms, steep ledges, low ceilings, and room-border ledges
+- Sliding allows up to 2 clicks (`512`) of ascent so Lara does not get trapped in sloped pits (*The Deck*)
+- Sliding moves horizontally at the full animation speed (`50`) rather than along the slope surface, so steep slopes do not slow Lara down to 28–40 and let chasing boulders (*Temple of Xian*) catch up 2–3× too fast
+- Forward-jump left/right steering turns at 1°/frame (30°/s), curving the jump trajectory with Lara's facing
+- Mid-jump ledge probes look `LARA_RADIUS` (`100`) ahead after movement and collision pushback, preserving pre-wall jump speed so ledges blocked underneath by closed doors cannot be grabbed (*Emperor's Tomb* barred gate)
+- Backward jump + Action searches the ledge Lara faces, grabbing the edge she just jumped off
+- Solid static meshes in nearby rooms overlapping Lara's body (`hitStatic`) block both ledge grabs and pull-ups (preventing climbing onto pedestals holding statues to hit flip triggers in *Emperor's Tomb* room 17)
 
-### 트리거와 적
-- 무거운 물체만 HEAVY 트리거를 작동, 일회성 안티 트리거는 아이템을 영구히 끔
-- 제자리로 돌아온 시간제 스위치는 트리거를 먼저 작동한 뒤에야 다시 눌림 (누름이 복귀 토글을 삼켜 문이 거꾸로 열리던 것)
-- 플립 효과는 플립과 함께만 실행, 플립 효과의 반복음 정지와 빠져 있던 효과 추가
-- 생물에 밀릴 때 라라의 맞는 소리는 한 번만 (TR2)
-- 원작의 조준 시야선, 가슴이 가려진 적의 머리 조준, 좁은 통로 모서리에서 서성이는 적 수정
-- 세이브를 불러온 뒤 적이 경로를 다시 찾음: 세이브는 적이 향하던 박스만 갖고 경로는 갖지 않아, 그 박스가 그대로면 저장 당시의
-  지점으로만 달리며 라라에게 오지 못하던 것 (Atlantean Stronghold의 돌연변이 등)
-- 적을 벽에서 떼어 놓을 때 원작(TRX의 Creature_Animate)처럼 서 있는 칸의 경계에서 반지름만큼만 밀어냄: 박스 끝으로 옮기던 탓에
-  긴 박스에서 중심이 박스를 조금 벗어나면 한 프레임에 박스 양끝을 오가며 위치가 리셋되던 것
-- 움직이는 적이 같은 방에서 움직이는 다른 적과 반지름 안(높이 포함)으로 겹치면 그 프레임의 이동을 취소하고 제자리에 섬
-  (TR1·TR2 원작, TRX의 M_GetBaddieOverlap): 겹친 만큼 서로 밀어내던 탓에 한 프레임에 수백 단위씩 튀던 것
-- 단검을 뽑은 뒤 드래곤은 원작(TRX의 Dragon Control)처럼 그 자세 그대로 가라앉기만 함: 일어나는 중에 뽑으면 애니메이션이
-  계속돼 선 자세가 되고 다시 쓰러져, 단검을 한 번 더 뽑을 수 있어 장면이 두 번 나오고 뼈가 두 벌 생기던 것 (드래곤의 소굴)
-- 트리거 카메라가 원작처럼 시점을 유지, 시네마틱 뒤 시야각 복원
-- 보기(Look) 카메라는 원작(TRX의 M_Look)처럼 몸 위의 점에서 1536 뒤에 있고, 아래를 보면 그 점이 앞으로 512까지 나감:
-  머리에서 512 뒤에 있어 라라에 바짝 붙어 있던 것
+### Collision & Movement
+- Pushback into walls, steps, or low ceilings is rejected (`canPushTo`); static meshes with zero-size collision boxes are passable
+- Lara cannot walk through enemies; dead T-Rex blocks movement; enemies behind closed doors cannot push or hit Lara (`walledFrom`)
+- Objects and enemies do not push Lara while hanging, shimmying, climbing ladders, or pulling up (fixing closed doors underneath ledges pushing Lara off in *Emperor's Tomb*)
+- Wading stops at near-surface ledges and treats steep uphill slopes as walls; climbing out of water rejects steep slopes; water currents carry Lara cleanly across overlapping path boxes
+- Traps deal damage only when Lara is actually inside their room/bounds (`touchLara`)
+- Wall checks between two bodies test the floor at each step along the line so lower enemies on slopes are not falsely occluded
+- Vehicles drive across triggered object floors such as closed trapdoor bridges (*Tibetan Foothills*)
+- Stopped rolling boulders drop when the floor beneath them disappears (e.g., snowballs over cracked ice)
+- **Darts & Floating Discs**: Update `roomIndex` across portals while flying and break only on floors or walls (fixing TR1 darts vanishing at room borders and *Floating Islands* discs spawning above room ceilings and exploding into sparks without flying)
 
-## 3. 그래픽
+### Triggers, Enemies, Audio & Camera
+- Only `heavy` objects fire `HEAVY` triggers; one-shot anti-triggers permanently disable their target
+- Returning timed switches process their return toggle before accepting a new press (preventing inverted door states)
+- Flip effects run only when a flip actually occurs; looping flip-effect sounds stop cleanly and missing TR1/TR2 effects were added
+- TR2 objects with looping sounds (Ice Palace lava bowl, snowmobile driver engine, Dragon fire, flame streams, burning Lara, propellers/fans/saws, rolling blades, alarms, flying Xian Knights) stop their own channels (`Sound::stop(id, &pos)`) when done; `Sound::playAgain()` reuses active channels without per-frame stream allocations
+- Lara plays the hit sound once per enemy contact in TR2
+- Original aiming line of sight (`trace`), head-aim fallback when an enemy's chest is occluded, and deterministic path waypoints preventing corner pacing
+- Enemies rebuild their path after loading a save (saves store `targetBox` but not `path`, fixing enemies running toward stale waypoints in *Atlantean Stronghold*)
+- Wall clipping pushes enemies away from their **current sector edges** by `radius` instead of box ends, fixing enemies teleporting between opposite ends of long boxes
+- Moving enemies overlapping another moving enemy within 3D `radius` in the same room cancel that frame's move in TR1/TR2 (`overlapsEnemy`), preventing hundreds-of-units push jumps
+- Pulling the dagger from the Dragon halts its animation while sinking (preventing it from standing back up if pulled during resurrection and triggering a duplicate dagger scene/skeleton)
+- Trigger and `HEAVY` cameras retain their viewpoint properly; default FOV restores after cutscenes
+- Look camera sits `1536` behind Lara's mid-body view point (instead of `512` behind her head) and shifts up to `512` forward when looking down
 
-![업스케일 텍스처](screenshots/tr1-lost-valley-textures.jpg)
+---
 
-- **텍스처 팩**: `texture/<LEVEL>_<tile>.png|jpg`가 레벨 타일을 대신합니다. 원본을 부드럽게 확대한 것에
-  팩의 세부만 더해 경계와 색이 원본과 맞고, 투명 부분은 원본 모양을 유지합니다. 모든 코어로 불러옵니다.
-- **노멀 맵**: 텍스처의 명암에서 만들어 방 표면에 입체감을 줍니다.
-- **원경 안개**: 3블록 밖에서 시작해 부드럽게 짙어지고, 하늘이 지평선에서 안개로 이어집니다. 범위와 색은 옵션에서 정합니다.
-- **하늘**: TR2 야외 레벨에 구름과 해. 옵션에서 켜고 끕니다.
-- **동적 조명**: 불, 폭발, 조명탄이 주변과 이웃 방을 밝힙니다.
-- **라라 얼굴**: `texture/LARA_HEAD.png`로 평상시와 화난 표정의 얼굴 텍스처를 바꿉니다.
-- 애니메이션 텍스처의 프레임 블렌딩, 컷아웃 텍스처의 외곽선 보정, 물 시뮬레이션에 보트 항적과 거품
-- **용암 웅덩이**: 바닥이 용암(즉사 바닥)인 물 칸은 물 셰이더로 그리지 않습니다 (Temple of Xian 등). 물 품질 높음(OpenGL·WebGL)에서는
-  용암 셰이더가 천천히 흐르며 빛나는 용암과 떠다니는 껍질 조각, 부풀었다 터지는 거품을 그리고, 그 밖에는 원본의 용암 껍질 면을
-  그대로 그립니다. 용암 분출기의 방울은 짧은 꼬리를 끌며 노랑에서 빨강으로 식고, 가끔 불티가 튀며, 주변을 은은하게 깜빡이는 주황빛으로 비춥니다
-  (분출 양과 궤적은 원작 그대로이고, 후광·꼬리·불티·불빛은 원작 분위기를 해치지 않게 약하게).
-  용암 안으로 들어간 카메라에는 물속의 청록 안개, 색조, 숨 거품 대신 짙은 붉은빛이 덮입니다.
-  황제의 무덤 91번 방의 용암에서 floor data가 빠진 여섯 칸은 TRX처럼 용암 바닥을 넣어, 용암으로 그리고 빠지면 불탑니다.
-- **불꽃**: 불타는 라라와 불꽃 함정의 불은 물 품질 높음(OpenGL·WebGL)에서 셰이더 불꽃으로 그립니다. 노이즈로 일렁이는 불꽃 혀가
-  흰 노랑의 속에서 주황, 빨강으로 번지고, 그 밖에는 원본 스프라이트를 그립니다. 불타는 몸에서는 불티가 날리고 연기가 피어오릅니다.
+## 3. Graphics
 
-![하늘과 안개](screenshots/tr1-vilcabamba-sky.jpg)
+![Upscaled textures](screenshots/tr1-lost-valley-textures.jpg)
 
-![물](screenshots/tr1-cistern-water.jpg)
+- **Texture Packs**: `texture/<LEVEL>_<tile>.png|jpg` replaces level tiles by adding high-frequency detail onto smoothly bilinear-upscaled opaque original texels, keeping original colors, tile seams, and cutout edges intact; loaded across all CPU cores
+- **Normal Maps**: Generated from texture luminance via Sobel filtering to add surface relief to rooms
+- **Distance Fog**: Starts 3 blocks out with smooth quadratic falloff and blends seamlessly into the horizon sky; distance and color configurable in options
+- **Sky**: Clouds and sun for TR2 outdoor levels, toggleable in options
+- **Dynamic Lighting**: Fire, explosions, lava emitters, torches, and flares illuminate surrounding and neighboring rooms
+- **HD Lara Face**: `texture/LARA_HEAD.png` (and optional `LARA_HEAD_ANGRY.png`) replaces Lara's normal and angry facial textures
+- Crossfaded animated textures, cutout edge refinement, and speedboat wake/foam in the water simulation
+- **Molten Lava Pits**: Water sectors above lava floors are excluded from the water shader (*Temple of Xian*, etc.). On High water quality (OpenGL/WebGL), a procedural lava shader renders flowing magma, floating crust plates, and bursting bubbles (original crust geometry renders otherwise). Lava emitter blobs trail from yellow to dark red with occasional sparks and subtle flickering orange light. Submerging the camera in lava applies a dark red tint instead of underwater cyan fog and air bubbles. The 6 sectors missing lava floor data in *Emperor's Tomb* room 91 are patched automatically
+- **Shader Flames**: Burning Lara and flame traps render procedural noise flames on High water quality (OpenGL/WebGL) with rising embers and smoke (falling back to original sprites otherwise)
 
-![용암](screenshots/tr2-xian-lava.jpg)
+![Sky and fog](screenshots/tr1-vilcabamba-sky.jpg)
 
-*Temple of Xian의 용암 웅덩이. 흐르는 용암과 껍질 조각, 터지는 거품, 분출기의 방울과 불빛.*
+![Water](screenshots/tr1-cistern-water.jpg)
 
-![용암에 빠진 라라](screenshots/tr2-xian-lava-death.jpg)
+![Molten lava](screenshots/tr2-xian-lava.jpg)
 
-*용암 웅덩이 안. 물속 표현 대신 붉은빛이 덮이고, 불타는 라라를 셰이더 불꽃이 감쌉니다.*
+*Molten lava pit in Temple of Xian: flowing lava, crust plates, bursting bubbles, and emitter blobs/light.*
 
-## 4. 편의 기능
+![Burning Lara in lava](screenshots/tr2-xian-lava-death.jpg)
 
-![마이다스의 손](screenshots/tr1-midas-hand.jpg)
+*Inside a lava pit: dark red view replaces underwater tint while shader flames engulf Lara.*
 
-- **상호작용 오브젝트 강조**: 스위치, 열쇠 구멍, 퍼즐 구멍, 기폭 장치, 마이다스의 손이 은은하게 밝아져 벽과 구분됩니다.
-  방의 조명보다 어두워지지는 않으며, 사용한 열쇠 구멍은 강조가 꺼집니다.
-- **F**: FPS 표시, **F12**: 스크린샷 저장 (게임별 세이브 폴더)
-- TR1과 TR2의 세이브·설정을 게임별 폴더에 분리 저장 (기존 파일은 처음 한 번 복사)
-- 실행 옵션으로 레벨, 시작 위치, 인벤토리 아이템, 작동시킬 엔티티 지정, `--load`로 마지막 세이브를 메뉴 없이 바로 불러오기, `--give=ALL`로 레벨에 필요한 열쇠·퍼즐·퀘스트 아이템 한꺼번에 받기
-- **저장 슬롯 16개**: 5 키(TR1은 세이브 크리스탈도)로 슬롯 목록을 열어 골라 저장, 패스포트의 불러오기 페이지에서 현재 위치·슬롯을, 레벨 선택 페이지(새 게임 자리, 게임 중에는 레벨 다시 시작)에서 처음부터 또는 지나온 레벨의 시작을 고르기. 슬롯과 현재 위치에는 그 레벨의 플레이 시간을 붙여 같은 레벨의 저장을 구분. 긴 목록은 스크롤. 슬롯은 `savegame_NN.dat`에 따로 저장되어 예전 세이브와 함께 쓰임
-- **F11**: 레벨·좌표·아이템을 화면에 표시(토글)하고, 그 자리에서 같은 아이템으로 시작하는 실행 줄을 `positions.txt`에 기록 (`--give=이름:N`)
+---
 
-![FPS 표시](screenshots/tr2-venice-room-fps.jpg)
+## 4. Quality of Life
 
-## 5. 플랫폼과 빌드
+![Midas hand](screenshots/tr1-midas-hand.jpg)
 
-- **Windows**: Visual Studio 64비트 빌드 스크립트, 로컬 인증서 서명, 로그 파일과 크래시 추적
-- **Linux / WSL**: GLES3 SDL2 빌드, WSL에서 GPU(D3D12) 렌더링, 파일 이름 대소문자와 무관한 데이터 탐색,
-  오디오 장치를 열 수 없을 때 소리가 쌓이지 않음, 릴리즈 묶음의 의존성 확인·설치 스크립트(`install-deps.sh`),
-  x64·ARM64 모두 glibc 2.34 이상(Ubuntu 22.04, Debian 12 이후)에서 실행
-- **macOS**: Xcode 27 빌드 수정, 명령줄에서 레벨과 시작 위치 지정, 기능 키(F1~F12)와 숫자 키패드 입력
-- **웹**: 현재 Emscripten으로 PC판 데이터를 읽는 빌드, GitHub Pages 배포. 페이지에서 게임 폴더를 열면 파일을 브라우저에 보관해
-  서버 없이 실행, PC판 타이틀 그림 사용
-- 설정에서 읽은 품질 값을 하드웨어가 지원하는 범위로 제한
+- **Interactive Object Highlight**: Switches, keyholes, puzzle holes, detonators, and the Midas Hand glow subtly to stand out from walls without ever darkening below room lighting; highlight turns off once used
+- **`F`**: Toggle FPS display · **`F12`**: Save JPG screenshot to the game's save folder
+- Separate save/config/screenshot folders per game (`tr1/`, `tr2/`, with automatic one-time migration from legacy files)
+- CLI options for level, starting position (`--pos`), inventory items (`--give`, including `--give=ALL` for all level key/puzzle/quest items), entity activation (`--activate`), and direct load (`--load`)
+- **16 Save Slots**: Press `5` (or use a TR1 save crystal) to open the 16-slot save list. The Passport Load page shows *Current Position* plus numbered slots with level play time; the Level Select page (*New Game* slot on title, *Restart Level* in-game) lists *From the Start* / *Restart Level* plus completed level starts. Long lists scroll smoothly with fixed up-arrow glyphs. Slots save separately to `savegame_01.dat`..`savegame_16.dat`, preserving compatibility with legacy `savegame.dat`
+- **`F11`**: Toggle on-screen level, coordinates, health, and inventory overlay, and append a reproducible launch command (`--pos=... --give=ITEM:N,...`) to `positions.txt`
 
-## 6. 한국어
+![FPS display](screenshots/tr2-venice-room-fps.jpg)
 
-- TR2 컷신 1~3의 한국어·영어 자막과 음성 싱크
-- 자막 싱크 편집기(`src/tools/subtitles`), macOS·Linux에서 도는 한글 글리프 생성기(`src/tools/glyphs`)
+---
 
-## 7. 코드 구조
+## 5. Platforms & Builds
 
-- TR1과 TR2의 적·오브젝트를 전용 헤더로 분리: `enemy_tr1.h`, `enemy_tr2.h`, `objects_tr1.h`, `objects_tr2.h`.
-  공용 코드는 `enemy.h`, `objects.h`에 남깁니다.
-- 탈것 물리는 `Vehicle`로 묶어 보트와 스노모빌이 공유합니다.
+- **Windows**: Visual Studio 64-bit MSVC build script, optional local certificate signing, `OpenLara.log` output, and PDB-symbolized crash stack traces + `OpenLara.dmp` minidumps
+- **Linux / WSL**: SDL2 GLES 3 build with automatic **GLES 2 fallback** for both window and context creation on GPUs without GLES 3 (such as Raspberry Pi 3 VideoCore IV under KMS/DRM), WSL GPU (`d3d12`) rendering with safe water quality cap, case-insensitive data lookup, safe audio drop when no audio device is available, bundled dependency checker/installer (`install-deps.sh`, also verifying runtime GBM/DRM/Mesa DRI libraries and `/dev/dri` access), and Ubuntu 22.04 CI builds targeting glibc 2.34+ (x64 & ARM64)
+- **macOS**: Xcode project fixes (`MACOSX_DEPLOYMENT_TARGET=12.0`), Universal (arm64 + x86_64) build script, CLI level/position arguments, and F1–F12 + numpad input support
+- **Web**: Emscripten 7.0.1 WebGL2 build reading PC game data, deployed to GitHub Pages; **Open Game Folder** stores files locally in IndexedDB with no server required, plus `serve.py` for local serving and PC title artwork support
+- Quality settings read from config files are clamped to what the current hardware supports
 
-## 알려진 차이
+---
 
-- Tomb Raider III는 `tr3` 브랜치에서 구현 중입니다. `main`에 들어간 초기 작업(라라의 동작, 늪, 원숭이, 물살, 횃불, 피라냐)은
-  TR3 레벨에서만 동작하며, TR3는 아직 지원하지 않습니다. TR4 이후는 업스트림 그대로입니다.
-- TR2에서 원작과 다르게 남겨 둔 것 (본편 진행에는 영향이 없습니다):
-  - 저택 어설트 코스의 기록 시계가 없습니다.
-  - 맞은 방향에 따라 움찔하는 라라의 동작은 TR1에만 있습니다.
-  - 저택 엔딩 장면 끝의 화면 페이드가 없습니다.
-  - 고정 카메라의 "룩·무기로 벗어날 수 없음" 플래그를 처리하지 않습니다 (TR1·TR2 공통).
-  - 물속에 떨어진 조명탄은 바닥에서도 천천히 떠밀려, 줍는 위치가 원작과 다를 수 있습니다.
-  - 물속에 서 있는 라라를 공격하는 새(독수리, 까마귀)와 박쥐는 물 밖으로 나온 머리를 노리고 수면 아래로 내려가지 않습니다.
-    원작은 물속에 선 라라의 발을 노려 물 밑까지 내려갑니다. 수면에 뜬 라라에게는 원작처럼 수면 높이로 내려옵니다.
-    물의 상자가 새와 다른 비행 구역이면 (대개 깊은 물) 원작처럼 그 위로 날아오지 않고 공격하지 않습니다.
+## 6. Korean Localization
+
+- Korean and English subtitles with audio sync for TR2 cutscenes 1–3
+- Browser-based waveform subtitle sync editor (`src/tools/subtitles/`) and cross-platform Python Korean glyph generator (`src/tools/glyphs/ko_glyphs.py`, expanded to 584 glyphs across 4 atlas pages)
+
+---
+
+## 7. Code Architecture
+
+- Separated TR1, TR2, and TR3 enemies and objects into dedicated headers (`enemy_tr1.h`, `enemy_tr2.h`, `enemy_tr3.h`, `objects_tr1.h`, `objects_tr2.h`, `objects_tr3.h`), keeping shared logic in `enemy.h` and `objects.h`
+- Unified vehicle physics under a shared `Vehicle` base class used by both the Speedboat and Snowmobile
+
+---
+
+## Known Differences
+
+- Tomb Raider III is under active development on the `tr3` branch. Early work merged into `main` (Lara moves, swamp, monkey, water current, torch flame, piranha shoal) only runs on TR3 levels, and TR3 is not yet supported for full play. TR4+ remain as in upstream.
+- Minor intentional/remaining differences in TR2 (no impact on completing the game):
+  - No Assault Course timer clock in Lara's Home.
+  - Directional hit-flinch animations remain TR1-only.
+  - No screen fade-out at the end of the *Home Sweet Home* ending scene.
+  - Fixed camera "locked against Look/weapons" flag is not enforced (TR1 & TR2).
+  - Underwater dropped flares drift slowly on the bottom, so pickup positions can differ slightly from the original.
+  - Birds (eagles, crows) and bats attacking Lara while wading aim for her head above water rather than diving underwater to her feet. Behavior matches the original when Lara is on the surface or in a water box belonging to a different fly zone (usually deep water).

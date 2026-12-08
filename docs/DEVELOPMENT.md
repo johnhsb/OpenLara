@@ -1,202 +1,206 @@
-# 개발 지원 문서
+# Development Guide
 
-OpenLara 포크(TR1·TR2, TR3 진행 중)를 고치고 확인할 때 필요한 정보입니다: 빌드와 배포, 실행 옵션, 테스트 위치, 테스트 하네스,
-크래시 분석, 그동안의 시행착오. 무엇이 바뀌었는지는 [CHANGES.md](CHANGES.md)에 있습니다.
+**English** | [한국어 (Korean)](DEVELOPMENT.ko.md)
 
-| 장 | 내용 |
+Reference notes for developing, testing, and verifying this OpenLara fork (TR1 & TR2 on `main`, TR3 in progress on `tr3`): builds and releases, launch options, test coordinates, test harness, crash analysis, and lessons learned. For the user-facing change summary, see [CHANGES.md](CHANGES.md).
+
+| Section | Contents |
 |---|---|
-| 1 | 작업 원칙 |
-| 2 | 빌드와 배포 |
-| 3 | 실행 옵션과 환경 변수 |
-| 4 | 테스트 위치 |
-| 5 | 테스트 하네스 |
-| 6 | 크래시 분석 |
-| 7 | 웹 빌드 확인 |
-| 8 | 시행착오 사례와 유의사항 |
-| 9 | 디버깅·테스트 절차 |
-| 10 | 객체 하나를 끝낼 때의 확인 목록 |
-| 11 | 플레이로 확인하지 못한 항목 |
-| 부록 | 블록 단위 스테이징 스크립트 |
+| 1 | Working Principles |
+| 2 | Building & Releases |
+| 3 | CLI Options & Environment Variables |
+| 4 | Verified Test Locations |
+| 5 | Automated Test Harness |
+| 6 | Crash Analysis |
+| 7 | Web Build Verification |
+| 8 | Lessons Learned & Pitfalls |
+| 9 | Debugging & Testing Procedures |
+| 10 | Per-Object Completion Checklist |
+| 11 | Items Not Yet Verified in Play |
+| Appendix | Hunk-Level Staging Script |
 
-## 1. 작업 원칙
+---
 
-- **브랜치**: `main`은 TR1·TR2 버그 수정용이고 릴리즈는 여기서 냅니다. TR3 전용 신규 기능은 `tr3` 브랜치에서 구현합니다.
-  TR3 작업 중 찾은 공용 버그는 `main`에 먼저 커밋한 뒤 `tr3`로 병합합니다. 병합은 `main` → `tr3` 한 방향입니다.
-- **원작 동작이 기준**입니다. TRX(GPLv3)는 동작을 확인하는 참고로만 보고 코드를 옮기지 않습니다. 커밋 메시지에 "As the original does"와 원작 함수명(Object_Collision, ItemPushLara, GetHeight 등)을 남겨 근거를 기록합니다.
-- **TR1과 TR2 규칙이 다르면 버전으로 분기**합니다 (`level->version & TR::VER_TR1`). TR1 원작과 다른 동작을 TR1에 퍼뜨리지 않습니다 (예: 매복 숨김은 TR2+만).
-- **공통 코드는 공통 헤더, 게임 전용은 전용 헤더**: `enemy.h`/`objects.h`는 공용, `enemy_tr1.h`/`objects_tr1.h`, `enemy_tr2.h`/`objects_tr2.h`는 각 게임 전용.
-- **커밋은 논리 단위로 나눕니다.** 한 커밋은 한 가지 동작 변화와 그 원인을 설명합니다. 메시지는 영어입니다.
-- **원인을 확인한 뒤 고칩니다.** 로그나 수치로 원인을 확정하고, 같은 조건에서 켠/끈 결과를 비교합니다(9장).
+## 1. Working Principles
 
-## 2. 빌드와 배포
+- **Branches**: `main` is for TR1 & TR2 bug fixes and releases. TR3-only new features are developed on the `tr3` branch. Shared bugs discovered during TR3 work are committed to `main` first and then merged into `tr3`. Merging is strictly one-way (`main` → `tr3`).
+- **Original behavior is the reference**: [TRX](https://github.com/LostArtefacts/TRX) (GPLv3) is consulted only to verify original behavior — code is never copied. Commit messages note "as in the original" and cite original function names (`Object_Collision`, `ItemPushLara`, `GetHeight`, etc.) as rationale.
+- **Version gating**: When TR1 and TR2 rules differ, gate by version (`level->version & TR::VER_TR1`). Never leak TR2-specific behavior into TR1 (e.g., ambush hiding is TR2+ only).
+- **Header separation**: Shared code belongs in `enemy.h`/`objects.h`; game-specific code belongs in `enemy_tr1.h`/`objects_tr1.h`, `enemy_tr2.h`/`objects_tr2.h`, and `enemy_tr3.h`/`objects_tr3.h`.
+- **Logical commits**: One commit describes one behavioral change and its cause. Commit messages are written in English.
+- **Confirm root cause first**: Establish the cause via logs or numeric probes before editing, and compare on/off runs under identical conditions (Section 9).
 
-소스는 WSL에 두고, 플레이와 확인은 Windows 실행 파일로 합니다.
+---
 
-| 대상 | 방법 | 결과물 |
+## 2. Building & Releases
+
+Source typically lives in WSL, while interactive playtesting uses the native Windows executable.
+
+| Target | Command / Method | Outputs |
 |---|---|---|
-| Windows x64 | 소스 트리를 Windows 쪽 임시 폴더(예: `%TEMP%\olbuild`)에 복사한 뒤 `src\platform\win\build_msvc.bat` (Visual Studio Community 18, 없으면 vswhere가 찾은 최신 버전) | `OpenLara.exe`, `OpenLara.pdb` |
-| Linux / WSL | `src/platform/sdl2/build.sh` (SDL2, GLES3) | `src/platform/sdl2/OpenLara` |
-| 웹 | `src/platform/web/build.sh [TR1 폴더] [TR2 폴더]` (Emscripten) | `src/platform/web/out/` |
-| macOS | `src/platform/osx/build.sh` (`-d`는 디버그, `-u`는 인텔 겸용) | `OpenLara.app` |
+| Windows x64 | Copy `src` to a Windows temp directory (e.g. `%TEMP%\olbuild`), then run `src\platform\win\build_msvc.bat` (Visual Studio Community 18, or latest via `vswhere`) | `OpenLara.exe`, `OpenLara.pdb` |
+| Linux / WSL | `src/platform/sdl2/build.sh` (SDL2, GLES 3 with GLES 2 fallback) | `src/platform/sdl2/OpenLara` |
+| Web | `src/platform/web/build.sh [TR1 dir] [TR2 dir]` (Emscripten) | `src/platform/web/out/` |
+| macOS | `src/platform/osx/build.sh` (`-d` debug, `-u` / `--universal` Apple Silicon + Intel) | `OpenLara.app` |
 
-Windows 빌드를 WSL에서 돌리는 순서:
+Running the Windows build from WSL:
 
 ```bash
-rm -rf "$WINTMP/olbuild/src" && tar cf - src | tar xf - -C "$WINTMP/olbuild"     # WINTMP=/mnt/c/Users/<사용자>/AppData/Local/Temp
+rm -rf "$WINTMP/olbuild/src" && tar cf - src | tar xf - -C "$WINTMP/olbuild"     # WINTMP=/mnt/c/Users/<user>/AppData/Local/Temp
 cd "$WINTMP" && /mnt/c/Windows/System32/cmd.exe /c '%TEMP%\olbuild\src\platform\win\build_msvc.bat'
 ```
 
-- `cmd.exe`는 전체 경로로 부릅니다(WSL의 PATH에 없을 수 있음).
-- 배치 파일은 `/Zi /DEBUG`로 빌드해 PDB를 만들고, 로컬 인증서가 있으면 서명합니다.
-- **배포**: `OpenLara.exe`와 `OpenLara.pdb`, Linux 바이너리를 게임 폴더에 복사하고 md5로 확인합니다. `main` 빌드는 TR1·TR2 폴더에,
-  `tr3` 빌드는 TR3 폴더에 넣습니다. PDB가 실행 파일과 같은 빌드여야 크래시 로그에 함수 이름과 줄 번호가 나옵니다.
-- 게임이 실행 중이면 복사가 Permission denied로 실패합니다. 게임을 닫고 다시 복사합니다.
+- Invoke `cmd.exe` by full path (it may not be in WSL `PATH`).
+- The batch script builds with `/Zi /DEBUG` to produce PDB symbols and signs the executable if the local `"OpenLara Local Build"` certificate is installed.
+- **Local deployment**: Copy `OpenLara.exe`, `OpenLara.pdb`, and the Linux binary into the game folders and verify with `md5sum`. Put `main` builds in the TR1/TR2 folders and `tr3` builds in the TR3 folder. The PDB must match the exact executable build so crash logs resolve function names and line numbers.
+- If the game is currently running, copying fails with `Permission denied`; close the game first.
 
-**릴리즈**
+### Releases
 
-- 릴리즈는 `main`에서 냅니다. 커밋 수를 README와 CHANGES.md에 적고, 릴리즈 노트와 함께 `gh release create <태그> --target main`으로 릴리즈를 만들면 태그가 올라갑니다.
-  묶음은 모두 워크플로가 만듭니다. 로컬 빌드는 개발과 확인용입니다.
-- `main`에 push하면 `.github/workflows/pages.yml`이 웹 버전을 데이터 없이 빌드해 GitHub Pages(<https://johnhsb.github.io/OpenLara/>)에 올립니다. 손으로는 `gh workflow run pages.yml --ref main`.
-- 태그가 올라가면 `.github/workflows/release.yml`이 Windows x64(`windows-2025` 러너, `build_msvc.bat`, 서명 없음, PDB는 `…-windows-x64-pdb.zip`으로 따로), Linux x64·ARM64(Ubuntu 22.04 러너), 웹(Emscripten, `pages.yml`과 같은 버전), macOS(Apple Silicon·인텔 겸용, `build.sh --universal`)를 빌드해 같은 릴리즈에 추가합니다. Linux 묶음에는 `OpenLara`, `install-deps.sh`(`src/platform/sdl2/install-deps.sh`), `LICENSE`가 들어가고, 작업 중에 `install-deps.sh --check`를 돌립니다. 웹 묶음 `OpenLara-<태그>-web.zip`의 `OpenLara-web/`에는 `index.html`, `OpenLara.js`, `OpenLara.wasm`, `serve.py`, `README.txt`(`src/platform/web/README.txt`), `LICENSE`가 들어갑니다. 이미 있는 릴리즈에 다시 올릴 때는 `gh workflow run release.yml -f tag=<태그>`, 태그 없이 돌리면 빌드만 합니다.
-- **Linux x64를 로컬(WSL)에서 빌드하지 않는 이유**: 빌드한 시스템의 glibc 버전이 실행 조건이 됩니다. v1.0.5까지의 x64 묶음은 WSL(Ubuntu 24.04)에서 빌드해
-  glibc 2.38을 요구했고 Ubuntu 22.04·Debian 12에서 실행되지 않았습니다. 22.04 러너에서 빌드하면 glibc 2.34까지만 요구합니다.
-- `install-deps.sh`는 실행 파일 옆에 있으면 `ldd`로 빠진 라이브러리와 glibc 버전 부족을 찾고, 없으면 `ldconfig -p`로 찾습니다. apt는 패키지 이름
-  (Ubuntu 24.04·Debian 13은 `libasound2t64`), dnf·zypper는 라이브러리 이름(`libSDL2-2.0.so.0()(64bit)`), pacman은 패키지 이름으로 설치합니다.
-  컨테이너(ubuntu 22.04·24.04, debian 13, fedora 41, arch, opensuse tumbleweed)에서 확인했습니다. 최소 이미지에는 `awk`가 없을 수 있어 쓰지 않습니다.
-- SDL이 실행 중에 `dlopen`으로 여는 그래픽 부품(`libgbm`, `libdrm`, Mesa EGL `libEGL_mesa`, GPU 드라이버 `*_dri.so`·`libgallium*`)은 `ldd`에 보이지 않아
-  `install-deps.sh`가 따로 찾습니다. 데스크톱이 없으면(라즈베리파이 콘솔, DietPi) SDL은 KMS/DRM으로 그리므로 `/dev/dri/card*`(파이는 `dtoverlay=vc4-kms-v3d`)와
-  그 접근 권한(video·render·input 그룹)도 알려 줍니다. 패키지로 고칠 수 없어 `--check`의 결과에는 넣지 않습니다.
-- 정적 링크로는 그래픽 문제가 풀리지 않습니다: GPU 드라이버는 시스템의 것을 써야 하고 SDL은 어차피 그것을 실행 중에 엽니다.
-- 러너 이름은 GitHub가 주기적으로 없앱니다(`macos-14`가 없어져 작업이 시작도 못 하고 취소된 적이 있음). 작업이 단계 없이 취소되면 러너 이름부터 확인합니다.
+- Releases are cut from `main`. Update commit counts in `README.md`, `README.ko.md`, `docs/CHANGES.md`, and `docs/CHANGES.ko.md`, then create the release with `gh release create <tag> --target main` and release notes. All release archives are built by GitHub Actions; local builds are for development and testing.
+- Pushing to `main` triggers `.github/workflows/pages.yml`, building the data-free web version and publishing to GitHub Pages (<https://johnhsb.github.io/OpenLara/>). Manual trigger: `gh workflow run pages.yml --ref main`.
+- Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and attaches:
+  - **Windows x64** (`windows-2025`, `build_msvc.bat`, unsigned; PDB packaged separately as `…-windows-x64-pdb.zip`)
+  - **Linux x64 & ARM64** (`ubuntu-22.04` / `ubuntu-22.04-arm`, bundling `OpenLara`, `src/platform/sdl2/install-deps.sh`, `LICENSE`, verified via `install-deps.sh --check`)
+  - **Web** (`ubuntu-24.04`, Emscripten 7.0.1, `OpenLara-<tag>-web.zip` containing `index.html`, `OpenLara.js`, `OpenLara.wasm`, `serve.py`, `src/platform/web/README.txt`, `LICENSE`)
+  - **macOS Universal** (`macos-15`, `build.sh --universal`, ad-hoc signed)
+  - Re-upload to an existing release: `gh workflow run release.yml -f tag=<tag>` (omit `tag` to test-build without uploading).
+- **Why Linux x64 is built on Ubuntu 22.04 CI rather than local WSL**: The build host's glibc becomes the runtime requirement. Builds up to v1.0.5 made on WSL Ubuntu 24.04 required glibc 2.38 and failed on Ubuntu 22.04 / Debian 12. Building on `ubuntu-22.04` keeps the requirement at glibc 2.34.
+- `install-deps.sh` checks missing shared libraries and glibc compatibility via `ldd` (when next to `OpenLara`) or `ldconfig -p`. It installs via `apt` (selecting `libasound2t64` on Ubuntu 24.04 / Debian 13), `dnf`/`zypper` (library capability names such as `libSDL2-2.0.so.0()(64bit)`), or `pacman`. Verified in containers (`ubuntu:22.04`, `24.04`, `debian:13`, `fedora:41`, `archlinux`, `opensuse/tumbleweed`). Avoids `awk` because minimal images may not include it.
+- Graphics components loaded via `dlopen` by SDL (`libgbm`, `libdrm`, Mesa EGL `libEGL_mesa`, `*_dri.so` / `libgallium*`) do not show up in `ldd`, so `install-deps.sh` checks them explicitly. On headless/console setups (Raspberry Pi Console, DietPi), SDL uses KMS/DRM, so the script also advises on `/dev/dri/card*` (`dtoverlay=vc4-kms-v3d` on Pi) and `video`/`render`/`input` group permissions (not included in `--check` exit code since packages alone cannot fix device permissions).
+- Static linking cannot solve GPU driver dependencies: SDL always opens the host's GPU driver at runtime.
+- GitHub periodically retires runner images (e.g., `macos-14` was retired, causing jobs to cancel before starting any step). If a workflow cancels with zero steps, check runner labels first.
 
-## 3. 실행 옵션과 환경 변수
+---
+
+## 3. CLI Options & Environment Variables
 
 ```
 OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 ```
 
-| 옵션 | 뜻 |
+| Option | Meaning |
 |---|---|
-| 첫 인자 (Linux는 `-l`) | 시작할 레벨 파일 |
-| `--pos=room,x,y,z,angle` | 라라의 시작 위치, 각도는 도 (Windows, macOS) |
-| `--give=item[,item...]` | 시작할 때 인벤토리에 넣을 아이템 (Windows, macOS). `KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, 무기 `SHOTGUN` `MAGNUMS` `UZIS` `AUTOPISTOLS` `HARPOON` `M16` `GRENADE`(탄창 하나와 함께), `MEDIKIT_SMALL` `MEDIKIT_BIG` `FLARES` 또는 타입 번호(TR2는 1000을 더한 값, 예: 1140). 탄약 `SHOTGUN_AMMO` `MAGNUMS_AMMO` `UZIS_AMMO` `AUTOPISTOLS_AMMO` `HARPOON_AMMO` `M16_AMMO` `GRENADE_AMMO`, `LEADBAR`도 있음. 같은 이름을 반복하면 그 수만큼 들어감(모두 31개까지). `이름:N`은 인벤토리 단위(무기는 탄 수, 탄약은 탄창 수, 조명탄은 개수)로 N이 될 때까지 채움: 이미 N 이상이면 그대로(F11이 이 형식으로 씀). 모르는 이름은 로그에 `! --give: unknown item`. `ALL`은 그 레벨의 열쇠 1..4·퍼즐 1..4·퀘스트 1..2(TR1은 납 막대도)를 각각 "레벨에 놓인 수"와 "받는 곳의 수(열쇠·퍼즐 구멍, 징·기폭 장치는 열쇠 2, 마이다스의 손은 납 막대)" 중 큰 만큼, 가진 수를 빼고 줌(`Lara::giveLevelItems`). 받는 곳으로 세므로 다른 레벨에서 가져오거나 스크립트가 주는 아이템(수도원의 세라프, 저택 열쇠)도 들어감. 이미 쓴 구멍도 세므로 세이브 중간에 쓰면 남는 아이템이 생길 수 있음 |
-| `--activate=index[,index...]` | 레벨 시작 1초 뒤 작동시킬 엔티티 번호 |
-| `--load` (Linux는 `-s`도) | 로고와 인트로 영상을 건너뛰고, 타이틀 메뉴가 열리면 메뉴에서 고른 것처럼 마지막 세이브를 바로 불러옴: 현재 위치(가장 최근 저장)가 있으면 그것, 없으면 가장 나중 레벨, 그것도 없으면 마지막에 쓴 슬롯. 세이브가 없으면 메뉴에 머무름. 레벨 파일을 함께 주면 쓰이지 않음 |
-| `-d dir`, `-f` (Linux) | 데이터 폴더, 전체 화면 |
-| `--high-dpi` (Windows) | 고해상도 DPI 인식 |
+| First argument (`-l` on Linux) | Level file to start directly |
+| `--pos=room,x,y,z,angle` | Starting room, coordinates, and yaw in degrees (Windows, macOS debug) |
+| `--give=item[,item...]` | Items added to inventory on start (Windows, macOS debug). Supports `KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, weapons `SHOTGUN` `MAGNUMS` `UZIS` `AUTOPISTOLS` `HARPOON` `M16` `GRENADE` (with one magazine), `MEDIKIT_SMALL` `MEDIKIT_BIG` `FLARES`, ammo `*_AMMO`, `LEADBAR`, or numeric type IDs (TR2 adds `1000`, e.g. `1140`). Repeating a name adds multiple (up to 31 entries). `NAME:N` tops up to `N` in inventory units (rounds for weapons, clips for ammo, count for flares; left unchanged if already `>= N`, format written by `F11`). Unknown names log `! --give: unknown item`. `ALL` grants every key 1–4, puzzle 1–4, quest 1–2 (plus lead bar in TR1) up to `max(placed in level, receptacles in level)` minus current inventory (`Lara::giveLevelItems`); counting receptacles also covers cross-level or script-granted items (Seraph, Home Key) |
+| `--activate=index[,index...]` | Entity indices activated 1 second after level start |
+| `--load` (`-s` on Linux) | Skips logos/intro and loads the latest save once the title menu opens: Current Position if present, else furthest level start, else last-used user slot; stays in menu if no save exists. Ignored if a level file is also passed |
+| `-d dir`, `-f` (Linux) | Data directory, fullscreen |
+| `--high-dpi` (Windows) | Enable high-DPI awareness |
 
-| 환경 변수 | 뜻 |
+| Environment Variable | Meaning |
 |---|---|
-| `OL_NORMAL_MAP=0` | 노멀 맵 끔 |
-| `OL_BUMP=<강도>` | 설정 대신 쓸 노멀 맵 강도 |
-| `OL_FOG=<시작>,<범위>` | 원경 안개(블록 단위), `OL_FOG=0`은 끔 |
-| `OL_FOG_COLOR=<r>,<g>,<b>` | 안개 색 (0..1) |
-| `OL_TEXTURE_PACK_MIX=0..1` | 텍스처 팩에서 업스케일 디테일이 원본 위에 보이는 정도 |
-| `OL_DUMP_TEXTURES=1` | 레벨의 원본 타일을 파일로 저장 |
-| `GALLIUM_DRIVER=llvmpipe` | (WSL, Mesa) 소프트웨어 렌더링. 자동 테스트는 이것으로 돌립니다(5장) |
+| `OL_NORMAL_MAP=0` | Disable normal maps |
+| `OL_BUMP=<strength>` | Override normal map strength from settings |
+| `OL_FOG=<start>,<range>` | Distance fog in blocks (`OL_FOG=0` disables) |
+| `OL_FOG_COLOR=<r>,<g>,<b>` | Fog RGB color (`0..1`) |
+| `OL_TEXTURE_PACK_MIX=0..1` | Blend weight of upscaled detail over original tile |
+| `OL_DUMP_TEXTURES=1` | Dump level's original tiles to `texture/original/` and exit |
+| `GALLIUM_DRIVER=llvmpipe` | (WSL / Mesa) Software renderer — **always use for automated tests (Section 5)** |
 
-- **`--give`와 세이브**: 아이템은 라라가 처음 업데이트될 때 들어갑니다(`Lara::update`, [lara.h](../src/lara.h)). 타이틀 레벨에는 라라가 없으므로, 레벨 없이 실행해 메뉴에서 세이브(체크포인트 포함)를 불러오면 불러온 레벨에 들어갑니다. 세이브를 불러오는 과정이 인벤토리를 다시 채운 뒤라서 지워지지 않습니다. 사용자의 세이브에 퀘스트 아이템이 빠져 진행이 막혔을 때는 세이브 파일을 고치지 말고 이 방법을 먼저 안내합니다(예: 바르캉 수도원의 세라프 `OpenLara.exe --give=PUZZLE_4`).
-- Linux(SDL2) 빌드에는 `--pos`, `--give`, `--activate`가 없습니다(`--load`/`-s`는 있음). 자동 테스트는 환경 변수로 시작 위치를 줍니다(5장).
-- **사용자의 세이브 위치에서 재현**: 세이브를 스크래치 폴더에 복사하고 `HOME`을 그 폴더로 바꿔 `--load`로 실행합니다. 메뉴 조작이나 LOADCP 훅 없이 세이브 위치에서 바로 시작합니다.
-- 세이브와 설정, 스크린샷: Windows `%APPDATA%\OpenLara\tr1`, `tr2`; Linux `~/.openlara/tr1`, `tr2`; macOS `~/Library/Application Support/OpenLara/tr1`, `tr2`.
-- 키: `F` FPS 표시, `F12` 스크린샷(세이브 폴더에 `screenshot_NNNN.jpg`, 저장한 경로는 로그에 남음).
-- **`F11` 위치·아이템 표시**(토글, 모든 빌드): 레벨 파일, 방·좌표·각도·체력, 인벤토리(권총 제외)를 화면 왼쪽 위에 매 프레임 표시합니다(`Level::stateInfo`, `UI::renderHelp`).
-  켤 때마다 그 자리에서 시작하는 실행 줄(`<레벨> --pos=… --give=이름:N,…`)을 로그(`info: …`)와 세이브 폴더의 `positions.txt`에 덧붙입니다. 영상·컷신 중에는 아무것도 쓰지 않습니다.
-  그 줄로 레벨을 처음부터 열고 다시 F11을 누르면 같은 줄이 나옵니다(황제의 무덤에서 확인). 문·적·플립맵 같은 레벨 상태와 매달림·수영 같은 자세는 담지 않으므로, 그것까지 필요하면 세이브와 `--load`를 씁니다.
-  글꼴에 밑줄이 없어 화면에서는 `KEY ITEM 2`처럼 공백으로 보입니다.
-- SDL2(Linux) 빌드에는 `_OS_LINUX`가 정의되지 않아 `H` 도움말이 나오지 않습니다(이전부터). F11 표시는 그 조건 밖에 두었습니다.
-- 화면의 FPS 줄은 로그에도 남습니다: `FPS: 120 DIP: 20 TRI: 4384 RT: 2` (드로 콜, 삼각형, 렌더 타깃 전환 수).
+- **`--give` with saves**: Items are injected on Lara's first update (`Lara::update`, [lara.h](../src/lara.h)). Because the title level has no Lara, launching without a level file and loading a save from the menu injects `--give` items into the loaded level *after* the save restores inventory. Use this instead of editing save files when a player's save is missing a quest item (e.g., `OpenLara.exe --give=PUZZLE_4` for the Seraph in *Barkhang Monastery*).
+- The Linux (SDL2) build does not implement `--pos`, `--give`, or `--activate` (`--load`/`-s` is supported). Automated tests inject start positions via temporary environment-variable hooks (Section 5).
+- **Reproducing a user save**: Copy the save into a scratch folder, override `HOME` to that folder, and launch with `--load` (no menu input or `LOADCP` hook needed).
+- Save, config, and screenshot paths: Windows `%APPDATA%\OpenLara\tr1`, `tr2`; Linux `~/.openlara/tr1`, `tr2`; macOS `~/Library/Application Support/OpenLara/tr1`, `tr2`.
+- Hotkeys: `F` FPS toggle, `F12` screenshot (`screenshot_NNNN.jpg` in save folder; path logged).
+- **`F11` position & inventory overlay** (toggle, all builds): Displays level file, room, XYZ, angle, HP, and inventory (excluding pistols) at top-left every frame (`Level::stateInfo`, `UI::renderHelp`). Each time it is toggled on, appends a reproducible CLI line (`<level> --pos=… --give=NAME:N,…`) to the log (`info: …`) and `<saveDir>/positions.txt` (ignored during FMVs/cutscenes). Doors, enemies, flipmaps, and hang/swim stances are not captured — use a save with `--load` when those matter. Underscores render as spaces because the bitmap font lacks `_`.
+- SDL2 (Linux) does not define `_OS_LINUX`, so the `H` help overlay does not show; `F11` is kept outside that guard.
+- The FPS readout is also logged: `FPS: 120 DIP: 20 TRI: 4384 RT: 2` (draw calls, triangles, render-target switches).
 
-## 4. 테스트 위치
+---
 
-`--pos`와 함께 쓰는, 바닥을 확인해 둔 위치입니다. 새 위치는 9장의 "테스트 위치 함정"을 보고 고릅니다.
+## 4. Verified Test Locations
 
-| 대상 | 명령행 |
+Floor-verified coordinates for `--pos`. Choose new locations following "Test Location Pitfalls" in Section 9.
+
+| Target | Command Line |
 |---|---|
-| 빨간 스노모빌 옆 (액션 키로 탑승) | `skidoo.tr2 --pos=12,71168,1024,41000,0` |
-| 무장 스노모빌 용병 (우지와 탄약) | `skidoo.tr2 --pos=112,23040,3072,17920,135 --activate=88 --give=87,91,91,91` |
-| 석상 창병 둘 (앞의 초록 구역은 산성 웅덩이) | `floating.tr2 --pos=86,31744,-1280,75264,0 --activate=70,71` |
-| 석상 검병의 비행 (기둥 위) | `floating.tr2 --pos=1,78336,-5888,52736,270 --activate=2` |
-| 석상 검병 (다른 위치) | `floating.tr2 --pos=1,73216,-2816,50688,90 --activate=2` |
-| 부유섬 허공 낙하 | `floating.tr2 --pos=1,76288,-3000,57856,180` |
-| 바르톨리와 드래곤 | `xian.tr2 --pos=18,47616,-7168,39424,90 --activate=43,45 --give=1140,1147,1147,1147` |
-| 얼음 궁전 새 괴물 (탈리온 옆, 탈리온을 주우면 창이 깨지고 깨어남, 죽으면 레벨 끝) | `icecave.tr2 --pos=127,58880,9984,30208,270 --give=M16,M16,M16,GRENADE,GRENADE,MEDIKIT_BIG,MEDIKIT_BIG` |
-| 얼음 궁전 큰 그릇 | `icecave.tr2 --pos=28,34304,5888,48640,270 --activate=34` |
-| 난파선 갑판의 경사 구덩이 (미끄러져 턱 위로 빠져나옴) | `deck.tr2 --pos=84,30619,1905,29595,90` |
-| 부유섬 원반 발사기 60 (방 73의 1회성 트리거 칸, 발사기 60·82를 켬) | `floating.tr2 --pos=73,38400,-2560,64000,0` (세이브에서는 `--load --activate=60`) |
-| 베니스 (README 예시) | `venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2` |
+| Next to red snowmobile (Action to mount) | `skidoo.tr2 --pos=12,71168,1024,41000,0` |
+| Armed snowmobile mercenary (with Uzis & ammo) | `skidoo.tr2 --pos=112,23040,3072,17920,135 --activate=88 --give=87,91,91,91` |
+| Two Xian Spearmen (green area ahead is acid) | `floating.tr2 --pos=86,31744,-1280,75264,0 --activate=70,71` |
+| Xian Sword Knight flight (on pillar) | `floating.tr2 --pos=1,78336,-5888,52736,270 --activate=2` |
+| Xian Sword Knight (alternate spot) | `floating.tr2 --pos=1,73216,-2816,50688,90 --activate=2` |
+| Floating Islands abyss drop | `floating.tr2 --pos=1,76288,-3000,57856,180` |
+| Bartoli & Dragon | `xian.tr2 --pos=18,47616,-7168,39424,90 --activate=43,45 --give=1140,1147,1147,1147` |
+| Ice Palace Bird Monster (next to Talion; picking it up breaks glass & wakes boss; death ends level) | `icecave.tr2 --pos=127,58880,9984,30208,270 --give=M16,M16,M16,GRENADE,GRENADE,MEDIKIT_BIG,MEDIKIT_BIG` |
+| Ice Palace lava bowl | `icecave.tr2 --pos=28,34304,5888,48640,270 --activate=34` |
+| The Deck sloped pit (slide out over step) | `deck.tr2 --pos=84,30619,1905,29595,90` |
+| Floating Islands disc emitter 60 (room 73 one-shot trigger enabling emitters 60 & 82) | `floating.tr2 --pos=73,38400,-2560,64000,0` (with save: `--load --activate=60`) |
+| Venice (README example) | `venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2` |
 
-- 해상 플랫폼(`rig.tr2`)의 점프 후 잡기 확인 위치: 방 22의 (28772, -5376, 73393)에서 서쪽을 보고 선 자리. 방 23의 턱(y -6912)까지 한 칸짜리 해치를 건너뛰며, 점프 정점에서 손이 턱보다 5만큼만 높아 점프 수치가 조금만 달라도 실패합니다.
-- 저택 엔딩은 숨어 있는 적도 남은 적으로 세므로 레벨을 끝까지 진행해야 합니다. 하네스에서는 적을 모두 죽이는 임시 훅으로 확인했습니다.
-- 시안 사원과 저택은 레벨 전에 영상(JEEP, END)을 재생합니다. 테스트 폴더에서 `fmv`를 빼면 바로 시작합니다.
+- **Offshore Rig (`rig.tr2`) jump-and-grab benchmark**: Room 22 at `(28772, -5376, 73393)` facing west, jumping a 1-sector hatch to the room 23 ledge (`y = -6912`). At apex, Lara's hands clear the ledge by only `5` units, so any small jump discrepancy fails immediately.
+- **Home Sweet Home ending**: Hidden ambush enemies still count toward remaining enemies, so the level must be played through (or verified in harness with a temporary kill-all hook).
+- *Temple of Xian* and *Home Sweet Home* play pre-level FMVs (`JEEP`, `END`). Omit `fmv` in the test directory to start immediately.
 
-## 5. 테스트 하네스
+---
 
-사람이 조작하지 않고 같은 상황을 되풀이해 수치를 재는 방법입니다. 스크래치 폴더는 세션마다 지워지므로 필요할 때 다시 만듭니다.
+## 5. Automated Test Harness
 
-**구성**
+Repeatable headless measurement without manual input. Scratch directories are disposable and recreated per session.
 
-- `src`를 스크래치 폴더에 복사하고, 임시 훅은 그 복사본에만 넣어 Linux 바이너리로 빌드합니다. 저장소의 코드에는 훅을 남기지 않습니다.
-- 게임 데이터는 링크로 연결하고 `fmv`는 뺍니다.
-- `HOME`을 스크래치 폴더로 바꿔 실제 세이브와 설정을 건드리지 않습니다.
-- **WSL에서는 `GALLIUM_DRIVER=llvmpipe`를 명시**합니다. 지정하지 않으면 d3d12(GPU) 경로가 선택될 수 있고, 그 경로의 자동 테스트가 Windows 화면 전체를 멈춘 적이 있습니다. GPU에서의 동작은 Windows 실행 파일로 직접 확인합니다.
+### Setup
+
+- Copy `src` into a scratch directory and add temporary hooks **only to the copy**, then build the Linux SDL2 binary. Never leave hooks in the repository working tree.
+- Symlink game data directories (`audio`, `data`, `music`) while omitting `fmv`.
+- Override `HOME` to the scratch directory so real saves/settings are untouched.
+- **Always set `GALLIUM_DRIVER=llvmpipe` on WSL**: Otherwise Mesa may select `d3d12`, which has previously frozen the entire Windows desktop during automated runs. Verify GPU rendering directly with the Windows executable.
 
 ```bash
-S=<스크래치 폴더>
+S=<scratch dir>
 mkdir -p $S/run $S/home && cd $S/run
-for d in audio data music; do ln -sf <TR2 게임 폴더>/$d $d; done     # fmv는 일부러 뺌
+for d in audio data music; do ln -sf <TR2 game dir>/$d $d; done     # omit fmv intentionally
 HOME=$S/home GALLIUM_DRIVER=llvmpipe timeout 30 stdbuf -oL $S/t/platform/sdl2/OpenLara -l data/rig.tr2 > $S/run.log 2>&1
 ```
 
-**자주 쓰는 임시 훅** (모두 환경 변수로 켜고, 끝나면 지움)
+### Common Temporary Hooks (env-var toggled, discarded after test)
 
-| 훅 | 넣는 곳 | 하는 일 |
+| Hook | Placement | Purpose |
 |---|---|---|
-| 고정 시간 간격 | 플랫폼 `main`의 프레임 시간 계산 | 프레임 시간을 1/30, 1/60, 1/120, 1/144초로 고정해 프레임률별 결과를 비교 |
-| 시작 위치 | `Lara` 초기화 | Linux 빌드에는 `--pos`가 없어 환경 변수로 방·좌표·각도를 줌 |
-| 입력 주입 | `Lara`의 `networkInput` | 시간대별 입력 (`"1.5-2:128,4-8:8"`, 값은 `Character::Key` 비트) |
-| 상태 출력 | `Lara::update()` 머리 | 위치·속도·상태·애니메이션 프레임을 매 틱 출력 |
-| 최신 세이브 로드 | `level.h`의 `if (loadSlot > -1 && nextLevel == TR::LVL_MAX) {` 앞 | `loadSlot = saveSlots.length - 1` |
-| 엔티티·애니메이션 덤프 | `level.h`의 `initEntities()`에서 `initCarriedItems();` 뒤 | 출력 후 `exit(0)`. TR2 타입은 1000 오프셋을 반영해 이름을 붙임 |
-| 바닥 덤프 | 레벨 로드 뒤 | 방의 칸별 바닥 높이, 아래 방으로 통하는 칸은 `v방번호` |
-| 영상 건너뛰기 | 영상 재생 시작 | 레벨 전 영상에서 멈추지 않게 함 |
-| 화면 저장 | `Game::render()` 뒤 | `glReadPixels`로 지정 시각의 프레임 저장 |
+| Fixed timestep | Platform `main` delta-time calculation | Pin frame dt to 1/30, 1/60, 1/120, 1/144 s to compare across refresh rates |
+| Start position | `Lara` constructor | Inject room/XYZ/angle on Linux builds lacking `--pos` |
+| Input injection | `Lara::networkInput` | Timed key bitmasks (`"1.5-2:128,4-8:8"`, `Character::Key` bits) |
+| State probe | Top of `Lara::update()` | Log position, velocity, state, and animation frame every tick |
+| Load latest save | Before `if (loadSlot > -1 && nextLevel == TR::LVL_MAX) {` in `level.h` | Force `loadSlot = saveSlots.length - 1` |
+| Entity/anim dump | After `initCarriedItems();` in `Level::initEntities()` | Dump and `exit(0)` (map TR2 type IDs with `+1000` offset) |
+| Floor dump | After level load | Print sector floor heights per room, marking portal-below sectors as `v<room>` |
+| Skip FMV | Video playback start | Avoid stalling on pre-level videos |
+| Frame capture | After `Game::render()` | Dump PPM via `glReadPixels` at scheduled timestamps |
 
-- 강제 입력은 `Input::state`를 직접 읽는 코드(스위치, 퍼즐 판정)에는 닿지 않습니다. 인벤토리도 조작할 수 없습니다.
-- 프레임률에 따라 달라지는 문제(점프 높이, 잡기)는 30/60/120/144 Hz 네 가지로 모두 확인합니다.
-- Linux 빌드는 OpenGL ES 3(셰이더는 WebGL2와 같은 `#version 300 es`)로 돕니다. WebGL1(`#version 100`)에서 셰이더가 도는지는
-  `build.sh`의 GLES2 줄(`-D_GAPI_GLES2`)로 따로 빌드해 화면을 찍어 확인합니다 (용암 셰이더를 이렇게 확인함).
-- GLES 3이 없는 GPU(라즈베리파이 3 이하의 VideoCore IV, vc4)에서는 GLES 2로 돕니다. KMS/DRM의 SDL은 창을 만들 때 요청한 GLES 버전의 EGL 설정을
-  찾으므로 창 생성부터 실패합니다("Can't window GBM/EGL surfaces on window creation."). 그래서 창 생성과 컨텍스트 생성 둘 다 GLES 2로 다시 시도하고,
-  렌더러는 `SDL_GL_CONTEXT_MAJOR_VERSION`을 읽어 3D 텍스처(하늘 구름)를 끕니다. 초기화가 실패하면 SDL 오류를 찍고 종료합니다(전에는 조용히 계속 감).
+- Injected input via `networkInput` does not reach code reading `Input::state` directly (switches, puzzle interactions) and cannot navigate the inventory.
+- Frame-rate-sensitive fixes (jump height, ledge grab) must be verified at all four rates: 30 / 60 / 120 / 144 Hz.
+- The Linux build targets OpenGL ES 3 (`#version 300 es`, matching WebGL2). To verify WebGL1 (`#version 100`) shaders such as the lava shader, compile separately with `-D_GAPI_GLES2` and capture screenshots.
+- On GPUs without GLES 3 (Raspberry Pi 3 and earlier VideoCore IV `vc4`), SDL under KMS/DRM checks for an EGL config matching the requested GLES version during window creation (`"Can't window GBM/EGL surfaces on window creation."`). Both window and context creation now fall back to GLES 2 (`2fdbbbd`), the renderer checks `SDL_GL_CONTEXT_MAJOR_VERSION` to disable 3D textures (sky clouds), and initialization failures print the SDL error and exit cleanly.
 
-**레벨·세이브 파일을 직접 읽기**
+### Reading Level & Save Files Directly
 
-위치를 고르거나 원인을 좁힐 때는 게임을 돌리지 않고 레벨 파일을 읽는 편이 빠릅니다.
+Inspecting binary level files directly is often faster than launching the engine when choosing coordinates or narrowing down causes:
 
-- TR2 레벨: 버전(4) → 팔레트(768 + 1024) → 텍스처 타일 수 n과 타일(n × 65536, n × 131072) → 4바이트 → 방 수.
-- 방: `x, z, yBottom, yTop`(각 int32), 데이터 워드 수와 데이터, 포털(32바이트), `zSectors, xSectors`와 섹터(8바이트), 조명(24바이트), 정적 메시(20바이트), 대체 방, 플래그. 섹터 인덱스는 `x * zSectors + z`.
-- 방 뒤: 바닥 데이터, 메시, 애니메이션(32), 상태 변화(6), 디스패치(8), 명령(2), 메시 트리(4), 프레임(2), 모델(18), 정적 메시(32), 오브젝트 텍스처(20), 스프라이트(16, 8), 카메라(16), 사운드 소스(16), 박스(8), 오버랩(2), 존(박스 × 20), 애니메이션 텍스처, 엔티티(24바이트: 타입, 방, x, y, z, 각도, 밝기 2개, 플래그).
-- 엔티티 타입은 코드에서 `TR2_TYPES_START`(1000)를 더한 값입니다.
-- 스크립트 이름을 `types.py`처럼 표준 모듈과 같은 이름으로 지으면 `import re`부터 실패합니다.
+- **TR2 level layout**: version (4B) → palettes (768 + 1024) → `n` texture tiles (`n × 65536`, `n × 131072`) → 4B → room count.
+- **Room**: `x, z, yBottom, yTop` (int32 each), data word count + data, portals (32B), `zSectors, xSectors` + sectors (8B, indexed `x * zSectors + z`), lights (24B), static meshes (20B), alternate room, flags.
+- **After rooms**: floor data, meshes, animations (32B), state changes (6B), dispatches (8B), commands (2B), mesh trees (4B), frames (2B), models (18B), static meshes (32B), object textures (20B), sprites (16B, 8B), cameras (16B), sound sources (16B), boxes (8B), overlaps (2B), zones (`boxes × 20B`), animated textures, entities (24B: type, room, x, y, z, angle, 2 intensities, flags).
+- Entity type IDs in engine code add `TR2_TYPES_START` (`1000`).
+- Never name helper scripts `types.py` or other stdlib module names (breaks `import re`, etc.).
 
-## 6. 크래시 분석
+---
 
-Windows 빌드는 크래시가 나면 실행 파일 옆에 두 파일을 남깁니다.
+## 6. Crash Analysis
 
-| 파일 | 내용 |
+When the Windows x64 release build crashes, it writes two files next to `OpenLara.exe`:
+
+| File | Contents |
 |---|---|
-| `OpenLara.log` | 실행 로그 끝에 `*** CRASH: exception 0x… at …`, 읽거나 쓰려던 주소, 호출 스택(함수 이름과 소스 줄 번호) |
-| `OpenLara.dmp` | 미니덤프(`MiniDumpNormal`): 모듈 목록, 스레드, 각 스레드의 스택. 힙은 없음 |
+| `OpenLara.log` | Run log ending with `*** CRASH: exception 0x… at …`, faulting address, and PDB-symbolized call stack (function names + source line numbers) |
+| `OpenLara.dmp` | `MiniDumpNormal` minidump: module list, thread list, per-thread stacks (no heap) |
 
-**순서**
+### Procedure
 
-1. **게임을 다시 실행하기 전에** 두 파일을 다른 곳에 복사합니다. 다시 실행하면 로그가 덮어써집니다.
-2. 로그의 호출 스택 맨 위를 봅니다. OpenLara 함수가 있으면 그 줄에서 시작합니다.
-3. 스택에 OpenLara 함수가 없고 `Drv…`, `D3D11…` 같은 이름만 있으면 드라이버 스레드에서 난 것입니다. 덤프의 모듈 목록으로 각 주소가 어느 DLL인지 확인합니다.
-4. 주소를 직접 풀 때는 `llvm-symbolizer --obj=OpenLara.exe --relative-address 0x<오프셋>`(오프셋 = 주소 − 실행 파일의 로드 주소, 같은 빌드의 PDB가 옆에 있어야 함).
+1. **Copy both files before re-launching the game** — restarting overwrites `OpenLara.log`.
+2. Inspect the top of the call stack in `OpenLara.log`. If an OpenLara function appears, start there.
+3. If only driver symbols (`Drv…`, `D3D11…`, etc.) appear, the crash occurred on a driver thread; cross-reference addresses against the module list in the dump.
+4. Resolve raw addresses manually with `llvm-symbolizer --obj=OpenLara.exe --relative-address 0x<offset>` (`offset = address - imageBase`, with matching PDB alongside).
 
-**덤프에서 모듈과 예외 스레드 읽기**
+### Reading Modules and Exception Thread from a Minidump
 
 ```python
 import struct
@@ -205,275 +209,265 @@ sig, ver, n, rva = struct.unpack_from('<IIII', d, 0)
 name = lambda r: d[r + 4 : r + 4 + struct.unpack_from('<I', d, r)[0]].decode('utf-16le')
 for i in range(n):
     t, sz, r = struct.unpack_from('<III', d, rva + i * 12)
-    if t == 4:                                   # 모듈 목록: 108바이트씩
+    if t == 4:                                   # Module list: 108 bytes each
         for j in range(struct.unpack_from('<I', d, r)[0]):
             base, size, chk, ts, nr = struct.unpack_from('<QIIII', d, r + 4 + j * 108)
             print('%016x %08x %s' % (base, size, name(nr)))
-    if t == 6:                                   # 예외: 스레드, 코드, 주소
+    if t == 6:                                   # Exception: thread, code, address
         tid, pad, code, flags, rec, addr = struct.unpack_from('<IIIIQQ', d, r)
         print('exception thread %d code %x at %x' % (tid, code, addr))
-    if t == 3:                                   # 스레드 목록: 48바이트씩 (id, …, 스택 시작·크기·위치, 컨텍스트)
+    if t == 3:                                   # Thread list: 48 bytes each (id, ..., stack start/size/pos, context)
         pass
 ```
 
-- 덤프에는 힙이 없어 **라라의 위치 같은 게임 상태는 복원할 수 없습니다.** 스택에 남은 값으로 추정해 봤으나 근거가 되지 못했습니다. 위치가 필요하면 상태 출력 훅이나 크래시 직전의 스크린샷을 씁니다.
-- 메인 스레드는 스택에 `WndProc`, `Game::frameBegin` 같은 실행 파일 주소가 가장 많은 스레드입니다.
+- Because minidumps omit the heap, **in-game state such as Lara's coordinates cannot be recovered from a dump.** Use state-probe hooks or pre-crash screenshots instead.
+- The main thread is the thread with the most `OpenLara.exe` frames (`WndProc`, `Game::frameBegin`, etc.).
 
-**사례**
+### Recorded Cases
 
-| 증상 | 원인 | 구분하는 법 |
+| Symptom | Cause | How to Distinguish |
 |---|---|---|
-| 스노모빌을 몰다가 GPU 드라이버 안에서 크래시 | `Core::setBasis`가 포인터만 보관하는데 함수 스택의 임시 배열을 넘김. 게임 코드의 버그 | 크래시 스레드가 메인 스레드이고 스택에 OpenLara의 그리기 함수가 있음 |
-| 티베트 산기슭 플레이 중 크래시 (2026-11-15) | NVIDIA OpenGL 드라이버의 화면 출력 스레드 → `dxgi` → `d3d11` → 내장 AMD 드라이버(`amdxx64.dll`)에서 주소 `FFFFFFFFFFFFFFFF` 읽기. 하이브리드 그래픽 노트북의 출력 경로 | 크래시 스레드가 드라이버가 만든 스레드이고 스택에 OpenLara 함수가 없음. 직전 로그는 정상 FPS |
+| Crash inside GPU driver while riding snowmobile | `Core::setBasis` stores only a pointer, but track/rider rendering passed a stack-local temporary array | Crashing thread is the main thread with OpenLara render functions on the stack |
+| Crash during *Tibetan Foothills* play (2026-11-15) | NVIDIA OpenGL presentation thread → `dxgi` → `d3d11` → integrated AMD driver (`amdxx64.dll`) reading `FFFFFFFFFFFFFFFF` on hybrid-graphics laptop | Crashing thread is driver-created with no OpenLara frames; log immediately prior shows normal FPS |
 
-두 번째 경우는 NVIDIA 제어판에서 `OpenLara.exe`의 "Vulkan/OpenGL 표시 방법"을 "네이티브 선호"로 바꿔 그 경로를 피하게 했습니다. 재발 여부는 아직 모릅니다.
+For the hybrid-graphics case, setting "Vulkan/OpenGL present method" for `OpenLara.exe` to "Prefer native" in NVIDIA Control Panel avoids the DXGI/D3D11 handoff.
 
-## 7. 웹 빌드 확인
+---
+
+## 7. Web Build Verification
 
 ```bash
 source ~/emsdk/emsdk_env.sh
-src/platform/web/build.sh <TR1 게임 폴더> <TR2 게임 폴더>
+src/platform/web/build.sh <TR1 game dir> <TR2 game dir>
 cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-- 주소: `http://127.0.0.1:8765/`, 레벨 지정은 `?level=level/2/WALL.TR2`처럼 줍니다. 빌드 스크립트가 데이터 파일을 대문자 이름으로 `out/level/N`, `out/audio/N`에 링크합니다.
-- 웹은 파일을 비동기로 내려받아 메모리 파일 시스템에 넣습니다. **동기 `Stream`으로 여는 파일은 미리 내려받지 않으면 없는 것으로 처리됩니다.** 첫 레벨은 내려받은 뒤에 `Game::init`을 부르도록 했고, 텍스처 팩과 라라 얼굴 텍스처는 이 이유로 웹에서 적용되지 않습니다(현재 구조 유지).
-- **게임 폴더 열기**: 페이지의 Open Game Folder는 고른 폴더의 파일을 `build.sh`의 링크와 같은 이름(`level/N/대문자이름`, `audio/N/MAIN.SFX`,
-  `audio/N/*.ogg`, `music/TrackNN.ogg` → `audio/N/track_NN.ogg`)으로 IndexedDB `openlara-data`에 넣고 페이지를 다시 엽니다.
-  게임이 없는 파일을 열 때(`osDownload`) 이 저장소를 먼저 보고(`olReadLocal` → `local_file_read`), 없으면 전처럼 내려받은 파일 캐시(`db`)와 서버를 봅니다.
-  TR1이 없고 TR2만 있으면 TR2 타이틀로 시작합니다. 게임 판별은 `DATA` 폴더의 `.TR2`/`.PHD` 파일로 합니다.
-- 화면 확인은 헤드리스 Chromium(`--headless=new --use-angle=swiftshader`)을 CDP로 몰아 스크린샷을 찍었습니다. `--screenshot` 옵션은 로딩이 끝나기 전에 찍힙니다.
-- 확인한 것: TR1 타이틀, TR1 첫 레벨, TR2 만리장성 화면. 확인하지 못한 것: 키 입력, 소리와 음악, 세이브, 레벨 전환.
+- URL: `http://127.0.0.1:8765/` (select level via `?level=level/2/WALL.TR2`). `build.sh` symlinks uppercase data files into `out/level/N` and `out/audio/N`.
+- The web build downloads files asynchronously into its virtual filesystem. **Synchronous `Stream` opens fail if the file has not been preloaded.** The initial level is downloaded before calling `Game::init`; texture packs and HD Lara head textures are skipped in web builds for this reason.
+- **Open Game Folder**: Copies selected files into IndexedDB `openlara-data` using `build.sh`'s canonical names (`level/N/UPPERCASE`, `audio/N/MAIN.SFX`, `audio/N/*.ogg`, `music/TrackNN.ogg` → `audio/N/track_NN.ogg`) and reloads. When opening a missing file (`osDownload`), the engine checks IndexedDB (`olReadLocal` → `local_file_read`) first before Emscripten cache and HTTP. If only TR2 data is present, it starts on the TR2 title screen (detected via `.TR2` / `.PHD` files in `DATA`).
+- Headless screenshots were captured via Chromium (`--headless=new --use-angle=swiftshader`) driven over CDP (`--screenshot` captures before loading finishes).
+- Verified: TR1 title, TR1 first level, TR2 Great Wall rendering. Not yet verified headlessly: keyboard input, audio/music, saves, level transitions.
 
-| 겪은 오류 | 원인과 처리 |
+| Error Encountered | Cause & Fix |
 |---|---|
-| `mkdir` 미선언 | `level.h`에 `<sys/stat.h>` 추가 |
-| `querySelector '0'` 오류 | 현재 Emscripten은 이벤트 대상에 선택자 문자열을 받음: `"#canvas"`, `EMSCRIPTEN_EVENT_TARGET_WINDOW` |
-| 게임패드 assertion | 읽기 전에 `emscripten_sample_gamepad_data()` |
-| 엉뚱한 이름의 파일 요청, 범위 밖 읽기 | 메모리 파일 시스템에 없는 첫 레벨을 동기로 열려 함 → 내려받은 뒤 시작 |
-| 파일 쓰기 실패 | 시작할 때 `level`, `audio`, `texture`, `video` 폴더를 만듦 |
+| `mkdir` undeclared | Added `<sys/stat.h>` to `level.h` |
+| `querySelector '0'` error | Modern Emscripten expects selector strings: `"#canvas"`, `EMSCRIPTEN_EVENT_TARGET_WINDOW` |
+| Gamepad assertion | Call `emscripten_sample_gamepad_data()` before reading |
+| Bogus filename requests / out-of-bounds read | Tried opening initial level synchronously before download → download first, then init |
+| File write failure | Create `level`, `audio`, `texture`, `video` virtual directories at startup |
 
-## 8. 시행착오 사례와 유의사항
+---
 
-### 8.1 수치·범위·좌표
+## 8. Lessons Learned & Pitfalls
 
-| 사례 | 원인 | 유의사항 | 커밋 |
+### 8.1 Numbers, Ranges & Coordinates
+
+| Case | Cause | Guideline | Commit |
 |---|---|---|---|
-| 적의 확률 행동이 거의 일어나지 않음, 부상당한 적이 영영 도망 | macOS의 `rand()` 범위는 0x7FFFFFFF인데 원작 확률은 0x8000 기준 | 원작 확률은 반드시 `randControl()` (0..0x7FFF) 사용 | b7b2435, 3508abb |
-| 대각선 물살 속 세이브 로드 시 멈춤 | `normalizeAngle`이 2π를 그대로 남겨 사분면이 4가 됨 → 충돌이 범위 밖을 읽어 라라가 거대 좌표로 튐 | 각도에서 인덱스를 뽑을 때는 항상 `% 4` 등 범위 고정 | c8f25b0 |
-| 조명 있는 방에서 플레어 켜면 크래시 | 플레어 불꽃 모델은 애니메이션이 없음 (인덱스 0xFFFF) | 모델의 애니메이션·메시 인덱스 0xFFFF/음수 처리 확인 | 1c81e0e |
-| 총구 섬광 위치 어긋남 | 오프셋을 총 메시 공간 기준으로 줬는데 섬광은 자체 회전 공간에 배치 | 오프셋이 어느 공간(메시, 관절, 월드) 기준인지 원작과 맞춤 | faf7225 |
-| 검은 스노모빌이 적으로 취급됨 (라라가 통과하고 못 탐) | `isEnemy()`의 TR2 범위(상어~수도승 2)에 차량 타입 1051이 끼어 있음 | 타입 번호 범위 판정은 범위 안의 다른 타입을 덤프해 확인 | 852d115 |
-| 지진 객체 이름 충돌 | TR1용 `Earthquake`가 이미 있음 | 새 TR2 객체는 기존 클래스 이름을 먼저 검색하고, 겹치면 `…TR2`로 구분 (`EarthquakeTR2`) | c164510 |
-| 점프가 천장에 닿으면 바로 떨어져 짧게 감(오페라 하우스 낮은 통로) | 천장·벽에 닿으면 낙하 속도를 30으로 둠. 원작은 1 | 원작대로 1(`Lara_Col_DeflectEdgeJump`) | 2533296 |
-| 백 점프로 선반에 오르지 못하고 아래 입구 벽에 부딪힘 | 공중의 라라 방을 발 높이로 정해, 선반 아래 낮은 입구 칸을 벽으로 봄. 원작은 모든 상태에서 몸 가운데 높이로 방을 정함 | 땅과 공중 모두 몸 가운데 높이의 방으로 충돌 판정 | 003cd6f |
-| 음악 번호 | `playTrack`은 게임의 트랙 번호를 받아 `remapTrack`으로 파일 번호(`TrackNN.ogg`)로 바꾸는데, TRX 카탈로그(`catalog_music.csv`)의 번호는 파일 번호. 그대로 넘겨 징 연출에서 다른 곡이 나옴 | TRX 번호는 TR2 매핑 표에서 거꾸로 찾아 게임 번호로 넘김(목욕 23 → 26, 징 57 → 61). 파일 길이로 대조해 확인 | 8e2b0d0 |
-| 비밀 발견 음악이 다른 곡 | `TRACK_TR2_SECRET`에 파일 번호(43)를 넣음. 징 음악과 같은 실수 | 원본 스크립트 헤더의 SecretSoundID(47)를 그대로 씀 | 54d75d5 |
-| 만리장성 바위가 구르지 않음 | d4350e4가 바닥에 놓인 공을 구르기 상태로 바꾸는 코드를 TR1에만 남김. 대기 상태(속도 0)로 놓인 첫 번째 TR2 공은 작동해도 멈춰 있음 | 원작처럼 바닥에서 작동되면 대기 → 구르기. 동작을 바꾸는 커밋은 같은 객체를 쓰는 다른 레벨에서도 확인 | b4dea8c |
-| 원작 수치 이식 | 원작은 프레임당(30fps) 값 | `* 30.0f * Core::deltaTime`으로 환산, 각속도는 `DEG2RAD * n * 30` | 전반 |
-| y축 | TR 좌표는 y가 아래로 증가, 바닥·천장 값도 같은 방향 | "위로"는 y 감소. 바닥보다 위 = `pos.y < floor` | 전반 |
+| Enemy probability behaviors rarely trigger; wounded enemies flee forever | macOS `rand()` returns up to `0x7FFFFFFF`, whereas original chances assume `0x8000` | Always use `randControl()` (`0..0x7FFF`) for original probabilities | `b7b2435`, `3508abb` |
+| Freeze loading save in diagonal current | `normalizeAngle` could leave `2π`, yielding quadrant `4` → out-of-bounds collision read | Always mask/clamp quadrant indices (`% 4`) | `c8f25b0` |
+| Crash lighting flare in lit room | Flare flame model has no animation (`0xFFFF`) | Always guard `0xFFFF` / negative anim and mesh indices | `1c81e0e` |
+| Muzzle flash offset wrong | Offset given in gun mesh space instead of flash rotation space | Verify whether offsets are mesh-, joint-, or world-space | `faf7225` |
+| Black snowmobile treated as enemy (unrideable, Lara passes through) | Vehicle type `1051` fell inside TR2 `isEnemy()` numeric range | Dump all types in a numeric range before using range checks | `852d115` |
+| Earthquake class name collision | TR1 `Earthquake` already existed | Search existing class names first; suffix `…TR2` (`EarthquakeTR2`) | `c164510` |
+| Jump hitting ceiling drops abruptly (Opera House low passage) | Ceiling/wall hit set fall speed to `30`; original sets `1` | Use `1` (`Lara_Col_DeflectEdgeJump`) | `2533296` |
+| Back jump fails to climb ledge, hits wall below | Airborne room resolved at feet, seeing low entrance below ledge | Resolve room at mid-body (`-LARA_HEIGHT/2`) on ground and in air | `003cd6f` |
+| Wrong music track plays for Gong reveal | `playTrack` expects game track ID and remaps to `TrackNN.ogg`; TRX `catalog_music.csv` lists file IDs | Invert TR2 track table to pass game ID (bath 23 → 26, gong 57 → 61); verify by track duration | `8e2b0d0` |
+| Wrong secret chime track | Passed file ID `43` to `TRACK_TR2_SECRET` | Use original script header `SecretSoundID` (`47`) | `54d75d5` |
+| Great Wall boulder does not roll | `d4350e4` left idle→roll transition TR1-only; first TR2 boulder starts idle (speed 0) | Transition idle → rolling on activation; verify shared objects across levels | `b4dea8c` |
+| Porting original constants | Original runs at fixed 30 fps | Scale by `* 30.0f * Core::deltaTime`; angular speed `DEG2RAD * n * 30` | general |
+| Y axis | TR coordinates increase downward (`pos.y < floor` means above floor) | Keep downward-positive convention consistent | general |
 
-### 8.2 문·섹터·충돌
+### 8.2 Doors, Sectors & Collisions
 
-| 사례 | 원인 | 유의사항 | 커밋 |
+| Case | Cause | Guideline | Commit |
 |---|---|---|---|
-| 닫힌 문 너머로 적 몸통이 삐져나옴 | 문은 섹터의 박스를 NO_BOX로 바꾸지만 박스 자체가 blockable이 아니면 열린 채로 남음. 박스 사각형만 보던 clip이 통과시킴 | 문 차단은 **박스가 아니라 섹터**(`boxIndex == NO_BOX`, `floor == NO_FLOOR`)로 판정 | c9e8c75 |
-| 닫힌 문 너머 적이 조준됨 | 시야 판정이 512 짧게 멈춰도 "보임"으로 처리 | 시야는 정확히 (trace 1스텝 32 이내) | a3acfc4 |
-| 문 너머 적이 라라를 밀고 때림 | 구체 충돌은 벽을 모름 | 몸통 원점끼리 선이 벽에 막히면 접촉 없음 (`walledFrom`) | c5a82f6 |
-| 함정이 엉뚱한 거리에서 라라를 죽임 (만리장성 사다리 위 회전칼날) | 메시 구체가 실제보다 큼 | 함정은 라라 원점이 **함정 범위+반경 안일 때만** 구체 판정 (원작 Object_Collision) | cb98246, 27f1982 |
-| 밀어내기로 라라가 무대 아래에서 무대 위로 이동 | 한 번의 밀어내기가 섹터 경계를 넘음 | 벽·계단·낮은 천장으로 밀리면 되돌림 (원작 ItemPushLara) | da25ca3 |
-| 계단 쪽으로 밀릴 때 끼임 | 이동 충돌을 라라가 보는 방향으로 검사 | 충돌은 **실제 이동 방향**으로 검사 | b28bfb2 |
-| 트랩도어 위에 서면 그 칸 안에만 갇힘 | 발 위치로 방을 잡아 아래 방에 들어감 | 서 있을 때 방은 몸 가운데 기준 | cf4df9b |
-| 다리·트랩도어를 지나 사다리로 추락 | 사다리 검사가 방 지오메트리만 봄 | 바닥 판정에는 다리·트랩도어 같은 객체 바닥 포함 (원작 GetHeight) | 0b5c7c8 |
-| 사다리 옆으로 내려서지 못함 | 등반 플래그를 도착 칸에서 읽음 | 원작처럼 **출발 칸** 플래그 | 30cd184 |
-| 물 밖 턱으로 못 올라감 | 앞 지점이 물 방 밖일 수 있음 | 앞 지점의 방을 따로 구해 바닥 판정 | 00ad6f0 |
-| 다른 물 방이 보일 때 FBO 경고 매 프레임 | 공기 아래가 없는 잠긴 방의 수면 아이템이 음수 크기 텍스처 생성 | 수면이 없는 방(-32512)을 항상 고려 | 6aeb5f2 |
-| 곰치가 물어도 피해가 거의 없음 | 원점이 벽 속 구멍에 있어 `walledFrom`이 늘 막힘으로 판정, 라라가 몸통에 먼저 밀려나 머리가 닿는 순간이 없음 | 구멍 속 적은 `walledFrom`을 꺼 두고(가상 함수), 라라 충돌이 남긴 접촉 비트(`touchBits`)도 함께 판정 | 6f91662 |
-| 징을 치면 라라가 징 뒤로 밀려남 | 특수 애니메이션을 시작한 그 프레임에 라라 충돌이 돌아, 징 원점(징 범위 상자 안)에 선 라라를 밀어냄 | 특수 애니메이션 중에는 라라 충돌·이동을 건너뜀(원작과 같음) | 9ea9aed |
-| 몸체만 다른 모델로 바꿔야 함 (운전자=검은 스노모빌, 검은 스노모빌=빨간 것의 애니메이션) | 엔티티 `modelIndex`를 바꾸면 설정 변경 때 `resetModels`가 되돌림 | 가상 함수 `getModel()`을 재정의하고, 보이는 메시만 다르면 레이어 0(`initMeshOverrides`)으로 그림 | 7eea17e, 413c120 |
-| 드래곤이 나타나자마자 미끄러지듯 빠르게 움직임 | 같은 자리의 뒤쪽 몸(적)과 적끼리 밀어내기가 매 프레임 반경만큼 서로 밀어냄 | 다른 몸이 따라 움직이는 부속 몸은 활성 목록에 넣지 않음(`activate()`가 false) | 81ed883 |
-| 운명의 구체에 밀린 라라가 벽 칸 안에 들어감 | 원작처럼 구체 가장자리로 위치를 바로 옮김 | 옮길 자리가 벽이거나 높으면 옮기지 않고 속도만 줌 | 81ed883 |
-| 단검을 뽑을 수 없음 | 앞쪽 몸이 먼저 라라를 900 거리로 밀어내고, 그 거리에서는 뒤쪽 몸의 구체와 닿지 않음 | 쓰러진 드래곤은 두 몸 어느 쪽이든 경계 상자(라라 반경 확장) 안이면 단검 조건(위치·각도)을 검사 | 81ed883 |
-| 다트가 날아가다 중간에 사라짐 (TR1), 부유섬 원반이 스파크만 남기고 날지 않음 | 다트는 처음 생긴 방을 계속 자기 방으로 보고 그 방 밖이나 천장 위면 지웠음. 원반 발사기는 원반을 발사기보다 512 위, 방 77의 천장 위(방 46)에 만듦 | 날아가는 객체는 움직일 때마다 `level->getSector(roomIndex, pos)`로 포털을 따라 방을 갱신하고, 원작(TRX Dart Control)처럼 바닥·벽에 닿을 때만 부서짐 | dd81120 |
-| 적이 박스 양끝으로 순간 이동 (Atlantean Stronghold 방 23) | `clipByBox`가 막힌 쪽이 있으면 적을 **박스** 끝(+반지름)으로 옮김. 박스가 9칸 길이면 중심이 박스를 조금 벗어날 때 양쪽 검사가 모두 실패해 수천 단위로 튐 | 원작처럼 지금 칸의 경계 기준으로, 경계에서 반지름 안일 때만 반지름까지 밀어냄. 모서리는 향한 방향으로 정함 | dd81120 |
-| 적끼리 겹치면 한 프레임에 300~400씩 튐 | `collideEnemies`가 레벨의 모든 활성 적과 수평 거리로 겹침을 보고 겹친 만큼 밀어냄 (비용은 호출당 약 0.4µs로 성능 문제는 아님) | TR1·TR2는 원작처럼 움직이는 적이 같은 방의 움직이는 적과 3D 거리로 자기 반지름 안이면 그 프레임 이동만 취소(`overlapsEnemy`). TR3는 원작이 몸을 돌리므로 기존 밀어내기 유지. 칸 모서리의 대각선 칸이 막혔을 때 반지름만큼 밀리는 것은 원작과 같음 | d43cc67 |
-| 징 채를 골라도 아무 일 없음 | 인벤토리를 열 때 위치 판정 함수(`checkInteraction`)가 라라를 미리 징 원점으로 옮겨, 선택 후에는 판정 범위 밖 | `checkInteraction`은 맞으면 라라를 옮기는 부작용이 있음 → 실제로 행동을 시작할 때만 옮기고 나머지 경로는 위치를 되돌림 | 9ea9aed |
+| Enemy pokes through closed door | Door sets sector `boxIndex = NO_BOX` without marking box `blockable` | Check **sector** (`boxIndex == NO_BOX`, `floor == NO_FLOOR`), not just box rect | `c9e8c75` |
+| Targeting enemies behind closed doors | Sight trace stopped `512` units short and counted as visible | Trace accurately (`<= 32` step) | `a3acfc4` |
+| Enemies behind doors push and hit Lara | Sphere collision ignores walls | Ignore contact when line between centers is blocked (`walledFrom`) | `c5a82f6` |
+| Trap kills Lara from wrong distance (Great Wall spinning blade over ladder) | Mesh spheres larger than actual bounds | Run sphere check only when Lara is within trap bounds + radius (`Object_Collision`) | `cb98246`, `27f1982` |
+| Pushback teleports Lara from under stage onto stage | Single push crossed sector boundary | Reject pushback into wall, high step, or low ceiling (`ItemPushLara`) | `da25ca3` |
+| Snagging when pushed toward stairs | Collision tested along facing direction | Test collision along **actual movement direction** | `b28bfb2` |
+| Standing on trapdoor traps Lara in one sector | Foot-level room lookup put Lara in room below | Resolve standing room at mid-body | `cf4df9b` |
+| Falling off bridges/trapdoors onto ladders | Ladder check read room geometry only | Include object floors (bridges, trapdoors) via `GetHeight` | `0b5c7c8` |
+| Cannot step off ladder sideways | Read climb flag from destination sector | Read climb flag from **departure sector** as in original | `30cd184` |
+| Cannot climb out of water onto ledge | Front probe may lie outside water room | Resolve room for front probe separately | `00ad6f0` |
+| Per-frame FBO warning when viewing another water room | Fully submerged room with no air above generated negative-size water texture | Handle rooms without water surface (`-32512`) | `6aeb5f2` |
+| Moray eel bites deal almost no damage | Origin sits inside wall hole so `walledFrom` always returned blocked and pushback kept Lara off head | Override `walledFrom()` to `false` for wall-hole enemies and check pre-push `touchBits` | `6f91662` |
+| Hitting Gong pushes Lara behind it | Collision ran on the same frame special anim started | Skip Lara collision/movement during special animations | `9ea9aed` |
+| Swapping visible model while keeping animations (rider = black snowmobile, black = red anims) | Changing `entity.modelIndex` gets reverted by `resetModels` | Override virtual `getModel()` and use layer-0 mesh overrides (`initMeshOverrides`) | `7eea17e`, `413c120` |
+| Dragon slides rapidly on spawn | Attached back body (enemy) pushed front body apart every frame | Do not add follower body parts to active enemy collision (`activate()` returns `false`) | `81ed883` |
+| Sphere of Doom pushes Lara inside wall sector | Teleported Lara straight to sphere edge | If target position is a wall/step, apply velocity only without teleporting | `81ed883` |
+| Cannot pull Dragon dagger | Front body pushed Lara to distance `900`, out of back body sphere | Check expanded bounding boxes of either body for dagger pull window | `81ed883` |
+| TR1 darts vanish mid-flight; Floating Islands discs emit sparks without flying | Darts kept initial room and deleted on leaving room or going above ceiling (discs spawn 512 above emitter, above room 77 ceiling) | Update projectile room via `level->getSector(roomIndex, pos)` every frame; destroy only on floor/wall (`Dart Control`) | `dd81120` |
+| Enemies teleport between box ends (*Atlantean Stronghold* room 23) | `clipByBox` snapped blocked enemies to **box** edge `+ radius`; on 9-sector boxes, stepping slightly out bounced thousands of units | Clip to **current sector** boundary inset by `radius`; resolve corner blocks by facing direction | `dd81120` |
+| Overlapping enemies jump 300–400 units in a frame | `collideEnemies` pushed overlapping enemies apart horizontally by overlap distance | In TR1/TR2, cancel that frame's move when overlapping another moving enemy in same room within 3D `radius` (`overlapsEnemy`); keep push for TR3 | `d43cc67` |
+| Selecting Gong Hammer in inventory does nothing | `checkInteraction` moved Lara to Gong origin when opening inventory, putting her out of range after selection | Restore position on probe paths; only move Lara when actually starting the action | `9ea9aed` |
 
-### 8.3 상태·애니메이션·트리거
+### 8.3 States, Animations & Triggers
 
-| 사례 | 원인 | 유의사항 | 커밋 |
+| Case | Cause | Guideline | Commit |
 |---|---|---|---|
-| 가면 깡패가 죽은 뒤 절반은 서 있음 | 두 번째 사망 애니메이션이 별도 상태(13)라 계속 재시작 | 사망·특수 애니메이션의 상태 번호를 모두 확인 | b56cf26 |
-| 두 번째 TR2 공이 굴러가지 않음 | 정지 포즈가 이미 굴림 상태 | 상태가 아니라 애니메이션 속도로 이동 | d4350e4 |
-| 쥐가 대기 상태를 잃음 | 예약 상태를 도달 전에 덮어씀 | `nextState`는 도달할 때까지 유지 | 5db6f85 |
-| 오페라 무대 판자 높이 | TR1은 원점 위 512, TR2는 첫 프레임에서 꼭대기 | 재사용 클래스는 TR2 차이를 따로 반영 (`floorOrigin`) | 4918b74 |
-| 회로판을 꽂아도 톱이 계속 돎 | 원작은 one-shot 트리거가 객체를 소진 | `flags.once`(소진) 확인, 소진된 객체는 다시 켜지지 않음 | 18c3c89 |
-| 멈춘 프로펠러에 막힘 | 원작은 정지 후 충돌 없음 | 정지 상태에서 `isCollider()` 끄기 | 2f942f4 |
-| 스위치 뒤 총잡이가 미리 보임 | TR2+는 트리거 전 적이 숨어 있음 | TR2+만 숨김, 기존 세이브도 로드 시 숨김 | 18d5da1 |
-| 죽은 적이 플립 후 공중에 뜸 | 사망 애니메이션 끝의 ANIM_CMD_KILL로 비활성화되어 더 이상 업데이트 안 됨 | 죽은 객체를 움직여야 하면 레벨 쪽에서 별도로 처리 (`updateBodies`) | 272f246 |
-| 죽은 잠수부가 하늘로 사라짐 | 잠긴 방은 수면이 없어 -32512까지 떠오름 | 수면이 없으면 천장까지 (물고기와 동일) | e943147, 37a7b64 |
-| 스노모빌을 몰다가 GPU 드라이버 안에서 크래시 | `Core::setBasis`는 배열을 복사하지 않고 포인터만 보관하는데, 트랙·운전자를 그릴 때 함수 스택의 임시 배열을 넘김. 이후 `renderRoomSprites`가 그 포인터를 읽음 | 추가 모델을 그릴 관절 배열은 객체 멤버로 둠 | 7eea17e, 413c120 |
-| 석상 전사가 처음부터 숨어 있음 | TR2 적은 트리거 전까지 숨김(18d5da1) | 트리거 전에도 보여야 하는 적(석상, 바르톨리)은 생성 뒤 `flags.invisible`을 직접 끔 | 9e99a8a, 81ed883 |
-| 석상이 살아나는 모습 | 원작은 메시 비트마다 석상 모델 메시로 바꿔 그림 | 메시 레이어 1에 같은 메시 수의 석상 모델을 두고 살아난 비트만 레이어 0(전사)로 보이게 함. 부서질 때는 레이어 0을 석상 모델로 바꿔 조각냄(폭발 불꽃 없음) | 9e99a8a |
-| 샤워 장면의 프레임 처리(옷·음악·산탄총)가 안 됨 | `animation.isFrameActive()`는 `updateAnimation()`이 `framePrev`를 갱신한 뒤에는 항상 거짓 | 애니메이션 갱신 뒤에 프레임을 볼 때는 갱신 전 인덱스·프레임을 저장해 넘어감을 비교 | 53aa7b0 |
-| 저택 엔딩 객체가 동작하지 않을 것처럼 보임 | 마지막 레벨의 엔딩 객체(엔티티 100·101)와 보스에는 트리거가 없음. 원작은 레벨 시작부터 계속 돌림 | 트리거 덤프(TRIGS 훅)로 작동 경로를 먼저 확인하고, 없으면 생성자에서 `activate()` | 53aa7b0 |
-| 점프가 짧게 끝남(오페라 하우스 낮은 통로) | 천장·벽에 닿으면 낙하 속도를 30으로 둠. 원작은 1(`Lara_Col_DeflectEdgeJump`) | 원작대로 1 | 2533296 |
-| 백 점프로 선반에 오르지 못함 | 공중의 라라 방을 발 높이로 정해, 선반 아래 낮은 입구 칸을 벽으로 봄. 원작은 몸 가운데 높이(`-LARA_HEIGHT/2`)로 방을 정함 | 땅과 공중 모두 몸 가운데 높이의 방으로 충돌 판정 | 003cd6f |
-| 작은 거미가 불꽃을 내며 터짐 | 원작은 `Item_Shatter`로 몸이 조각나 흩어지고 조각은 바닥에서 조용히 사라짐(폭발 없음) | `explode(…, 0)`에 `explodeFx()` false, 거미 소리 349 | 90b5a52 |
-| 저택 시작 애니메이션의 카메라가 엉뚱한 곳 | 원작은 시작 애니메이션(시추선·저택)을 레벨 시네마틱 0프레임부터 라라 기준으로 보여 주고, 기본 자세로 돌아오면 추적 카메라로 돌아감 | 시작 시 `doCutscene`, 특수 애니메이션이 끝나면 시네마틱도 끝냄 | 60a4dda |
-| 바르톨리 타이머가 128에서 멈춤 | 변신 애니메이션 끝의 KILL 명령이 컨트롤러를 비활성화 | 애니메이션보다 오래 도는 연출은 `deactivate`를 재정의해 끝날 때까지 막음 | 81ed883 |
-| 검병이 비행 상태로 제자리에 멈춤 | 비행 중 `stand`가 공중으로 남아 지상 판단(`think`)이 안 불림 | 나틀라처럼 이동 처리 뒤 항상 `STAND_GROUND`로 되돌림 | 9e99a8a |
-| 부유섬에서 걸을 때 풍경이 깜박임 | 보이는 방 목록에 같은 방이 포털 경로마다 중복으로 쌓여 255개 한도에서 잘림(약 55개 방에 255개 항목) | 방은 한 번만 넣고 다시 도달하면 보이는 영역만 넓힘(원작과 같음) | 143ecb6 |
-| TR2 효과 번호 | TR2 효과 5-10은 TR1과 의미가 다름 | 효과·사운드 번호는 버전별 표로 확인 | 7d271ca |
-| 막대 깡패 2가 뛰어내리다 사라짐 | 모델에 애니메이션이 27개뿐이라 기어오르기·낙하(27~30번)가 다음 모델의 KILL 애니메이션을 가리킴 | 비슷한 적은 레벨 데이터에서 모델별 애니메이션 표(개수·상태·다음)를 먼저 덤프해 비교. 원작처럼 없는 동작은 막대 깡패 1 모델에서 빌려 씀(음수 상대 인덱스도 동작) | 110b721 |
-| 스프링보드에 착지할 때마다 다시 발사 | 원작은 판의 목표 상태(goal)를 계속 ON으로 두는데 OpenLara `Animation`에는 지속되는 목표 상태가 없음 | 원작의 goal 의존 동작은 매 프레임 `setState`를 다시 걸어 흉내 냄. 스프링보드는 한때 "칸을 벗어나야 재무장"으로 원작과 다르게 두었다가, 사용자 요청으로 원작처럼 판이 쉬는 상태(OFF)로 돌아오면(애니메이션 5+24프레임, 약 0.97초) 다시 던지게 되돌림(2026-11-29). 같은 날 리마스터 확인으로, 원작처럼 착지한 다음에 던지고 착지할 때 앞으로 키를 누르고 있으면 달리기 착지(애니메이션 92)의 속도로 앞으로 날게 함. 이전에는 착지 프레임에 비행 속도로 던져 키와 상관없었음. 착지 뒤에 던지므로 제자리 반복에서는 착지마다 낙하 피해를 입음(TRX도 자유낙하 착지에서 피해) 처음의 0.3초 지연은 뒤로 미끄러지거나 착지하며 닿을 때 원작처럼 그 속도로 앞으로 날지 못해 뺌(2026-11-29) | cfcc96e |
-| HEAVY 트리거 카메라가 안 보임 | ① 라라가 매 프레임 카메라를 FOLLOW로 되돌림 ② 시선 대상 명령이 카메라 전환 명령보다 앞에 있어 버려짐 ③ 고정 카메라 위치를 STATIC 모드에서만 씀 | 트리거 명령은 순서에 의존하지 말고 모두 처리한 뒤 적용(원작과 같음) | bd1ded9 |
+| Half of Masked Goons stay standing on death | Second death animation uses a separate state (`13`) and kept restarting | Check every death/special state ID in model | `b56cf26` |
+| Second TR2 boulder never rolls | Idle pose already uses roll state | Drive movement from animation speed, not state | `d4350e4` |
+| Rat loses idle state | Pending `nextState` overwritten before reached | Keep `nextState` until reached | `5db6f85` |
+| Opera House stage board height wrong | TR1 is 512 above origin; TR2 top comes from frame 0 | Reflect TR2 offset via `floorOrigin()` | `4918b74` |
+| Saw keeps spinning after inserting Circuit Board | One-shot anti-trigger did not exhaust object | Check/set `flags.once`; exhausted objects stay off | `18c3c89` |
+| Blocked by stopped propeller | Original removes collision once stopped | Disable `isCollider()` when stopped | `2f942f4` |
+| Gunman behind switch visible early | TR2+ hides enemies until triggered | Hide only on TR2+, including on save load | `18d5da1` |
+| Dead enemy floats after flipmap | `ANIM_CMD_KILL` deactivated it so it never updates | Update falling bodies separately at level level (`updateBodies`) | `272f246` |
+| Dead scuba diver floats into sky | Fully submerged room has no surface (`-32512`) | Cap rise at ceiling when no surface exists | `e943147`, `37a7b64` |
+| GPU driver crash while riding snowmobile | `Core::setBasis` kept pointer to stack-local joint array read later by `renderRoomSprites` | Store extra joint matrices as object members | `7eea17e`, `413c120` |
+| Xian statue warriors invisible before trigger | TR2 ambush hiding hid them | Explicitly clear `flags.invisible` after construction for visible waiting enemies (statues, Bartoli) | `9e99a8a`, `81ed883` |
+| Xian statue awakening visual | Original swaps mesh bits from statue model | Place statue model in layer 1, reveal layer 0 bit by bit; shatter from statue layer without fire fx | `9e99a8a` |
+| Shower ending frame events (outfit/music/shotgun) skipped | `animation.isFrameActive()` is false after `updateAnimation()` advances `framePrev` | Save index/frame before `updateAnimation()` and compare crossings | `53aa7b0` |
+| Home Sweet Home ending objects appear untriggered | Ending entities (100/101) and boss have no trigger; original activates them at level start | Dump triggers first (`TRIGS` hook); activate in constructor when untriggered | `53aa7b0` |
+| Small spiders explode in flames | Original uses `Item_Shatter` (quietly disappearing shards) | `explode(..., 0)` with `explodeFx() = false` and spider SFX `349` | `90b5a52` |
+| Wrong camera during Home Sweet Home intro | Original plays level cinematic from frame 0 relative to Lara until default stance | Call `doCutscene` on start and end cinematic when special anim ends | `60a4dda` |
+| Bartoli timer freezes at 128 | `ANIM_CMD_KILL` at end of transform deactivated controller | Override `deactivate()` for scripted sequences lasting longer than one animation | `81ed883` |
+| Xian Sword Knight freezes in midair | `stand` stayed airborne so `think()` stopped running | Reset to `STAND_GROUND` after movement, like Natla | `9e99a8a` |
+| World flickers while walking in Floating Islands | Visible room list added duplicates per portal path and overflowed 255-entry cap | Insert each room once and expand its portal rect on revisit | `143ecb6` |
+| TR2 effect IDs mismatch | TR2 effects 5–10 have different meanings from TR1 | Map effects/SFX through version-specific tables | `7d271ca` |
+| Club Thug 2 vanishes when jumping down | Model has only 27 anims; climb/drop (27–30) indexed into next model's KILL anim | Dump per-model anim tables first; borrow missing anims from Club Thug 1 (negative relative index works) | `110b721` |
+| Springboard re-arming & landing direction | OpenLara `Animation` has no persistent goal state | Re-request `setState` each frame; launch after landing (holding Forward uses `ANIM_LANDING_RUN` speed; no key bounces in place with fall damage) and re-arm when returning to `STATE_OFF` (29 frames) | `cfcc96e`, `e3bfa5d` |
+| `HEAVY` trigger camera not shown | ① Lara reset camera to `FOLLOW` every frame ② `CAMERA_TARGET` before `CAMERA_SWITCH` was dropped ③ Fixed position used only in `STATIC` | Defer `CAMERA_TARGET` until after command loop; treat `MODE_HEAVY` as fixed camera | `bd1ded9` |
 
-### 8.4 AI
+### 8.4 Enemy AI
 
-| 사례 | 원인 | 유의사항 | 커밋 |
+| Case | Cause | Guideline | Commit |
 |---|---|---|---|
-| 점프·등반·비행하는 적이 공격 모드에 안 들어감 | 라라의 박스를 지상 zone으로만 비교 | 적마다 **자기 zone 표**에서 라라 박스를 찾음 | 50c98ad |
-| 좁은 통로 모서리에서 왕복 | 박스 사이 경유점을 겹침 영역의 무작위 점으로 잡음 | 다음 박스에 가장 가까운 점, 진입 즉시 다음으로 | a63df64 |
-| 경로 찾을 때의 라라 위치로 감 | TR2는 같은 박스면 매 프레임 라라를 향함 | TR2 추적 규칙 (179ebab) | 179ebab |
-| 라라가 적 입 앞에 못 섬, 공격이 안 닿음 | TR2 원작은 라라 반경만큼 키운 범위로 밀지 않음 | TR2 적은 적 범위로만 밀고, 밀리기 전 접촉 비트를 공격 판정에 사용 | 8f4bad0 |
-| 원작보다 공격적인 까마귀 | 임의로 넣은 리드 조준·연속 공격 | 원작에 없는 "개선"은 넣지 않음, 원작 수치 그대로 | d1d8d93, c06d967, 354be36 |
-| 예티가 라라 주변만 맴돌고 공격이 거의 안 맞음 | 원작은 공격 상태에서도 직전 상태의 최대 회전값(달리기 6°/프레임)을 유지하는데, 공격 중 회전을 0으로 둠 | 원작의 `maximum_turn`처럼 회전값은 상태가 설정한 값을 다음 상태까지 유지 | a957804 |
-| 드래곤 단검 장면이 두 번 나오고 뼈가 두 벌 생김 | 단검을 뽑은 뒤(`phase < 0`)에도 애니메이션을 진행해, 일어나는 중(`ANIM_RESURRECT`, 목표 STOP)에 뽑으면 선 자세가 되고 `stepDown`이 "죽음 상태가 아님"으로 보고 다시 쓰러뜨림(`phase = 0`) | 원작은 가라앉는 동안 `Creature_Animate` 전에 return. 재현은 테스트 빌드에서 일어나는 중 강제로 뽑기 (`savegame_02`, Bartoli 활성화 → 체력 0 → phase 340에 뽑기) | 716456d |
-| 수정 전후 비교 결과가 뒤바뀜 | 고정 시드 난수라 다른 적의 행동이 바뀌면 난수 소비 순서가 바뀜 | 대조 실험은 방해하는 적을 치우고 같은 조건에서, 여러 번 반복 | (이번 세션 문 테스트) |
+| Jumping/climbing/flying enemies never enter attack mode | Checked Lara's box only in ground zone | Look up target box using each enemy's **own zone table** | `50c98ad` |
+| Pacing at narrow corridor corners | Random point inside box overlap | Pick overlap point closest to next box center; advance immediately on entry | `a63df64` |
+| Chasing stale Lara position | Path waypoint lagged behind Lara | In TR2, head straight to Lara every tick when in same box | `179ebab` |
+| Lara blocked from standing in front of enemy; attacks miss | Expanded push box by Lara radius | TR2 enemies push using enemy local bounds only; record pre-push `touchBits` | `8f4bad0` |
+| Crows more aggressive than original | Custom lead aiming and continuous attacks | Do not invent "improvements" absent from original; keep exact original constants | `d1d8d93`, `c06d967`, `354be36` |
+| Yeti circles Lara without landing hits | Attack state zeroed turn speed instead of preserving prior running turn (`6°/frame`) | Persist `maximum_turn` across states like the original | `a957804` |
+| Dragon dagger cutscene and bones trigger twice | Pulling dagger while rising (`ANIM_RESURRECT`) kept advancing anim to standing, re-triggering knockdown | Return before `Creature_Animate` while dissolving (`phase < 0`) | `716456d` |
+| Before/after test comparison flipped | Fixed RNG seed shifts sequence if another enemy behaves differently | Remove interfering enemies and run multiple trials under identical conditions | (door tests) |
 
-### 8.5 저장·로드
+### 8.5 Saving & Loading
 
-| 사례 | 유의사항 | 커밋 |
+| Case | Guideline | Commit |
 |---|---|---|
-| 보트·집라인·스노모빌 탑승 중 세이브 | 탑승은 저장하지 않고 로드하면 내림 | ef7d117, ddc0ed9, 7eea17e |
-| 실행 중에 생기는 객체 (넘겨받은 무장 스노모빌) | 동적 엔티티도 `getSaveData`가 참이면 저장되고 로드 때 `addEntity`로 다시 만들어짐. 넘겨준 쪽(운전자)은 `flags.unused` 비트로 넘겼음을 저장해 중복 생성을 막음 | 413c120 |
-| 플립 상태 | 로드 시 `flipMap()`을 다시 호출함 → 플립에 걸린 처리도 로드 때 실행됨을 이용 | 272f246 |
-| TR1·TR2 세이브 충돌 | 게임별 폴더(`tr1/`, `tr2/`)에 저장 | 711fd13 |
-| 세이브로 상태 분석 | 레벨에 원래 있던 엔티티의 `SaveEntity`는 x·y·z·회전·방·flags를 레벨 파일 값과 **XOR**해 저장함(`getSaveData`). 세이브만 읽을 때는 레벨 엔티티 값과 다시 XOR해야 실제 위치와 플래그가 나옴. 실행 중에 생긴 엔티티(다트 등)는 그대로 저장 | - |
-| 불러온 뒤 적이 라라에게 오지 않음 | `targetBox`는 저장되지만 `path`는 저장되지 않음. 경로는 목표 박스가 바뀔 때만 찾으므로 경로 없이 옛 `waypoint`로 달림 → 경로가 없고 목표 박스가 있으면 다시 찾음 | dd81120 |
-| 새 상태 추가 | 세이브 구조(`SaveEntity`, `SaveState`)를 바꾸면 기존 세이브 호환을 먼저 검토 | - |
+| Saving while on boat / zipline / snowmobile | Mount state is not serialized; loading dismounts Lara cleanly | `ef7d117`, `ddc0ed9`, `7eea17e` |
+| Runtime-spawned objects (inherited black snowmobile) | Dynamic entities with `getSaveData() == true` are saved and recreated via `addEntity`; driver marks `flags.unused` bit to avoid duplicates | `413c120` |
+| Flip state on load | Load re-runs `flipMap()`, so flip-triggered hooks execute automatically | `272f246` |
+| TR1 vs TR2 save collision | Separate per-game folders (`tr1/`, `tr2/`) | `711fd13` |
+| Inspecting raw save files | Original level entities XOR `x/y/z/rot/room/flags` against level defaults (`getSaveData`); dynamically spawned entities (darts, etc.) store raw values | - |
+| Enemy fails to approach Lara after load | `targetBox` is saved but `path` is not; rebuild path when `!path && targetBox != NO_BOX` | `dd81120` |
+| Adding new saved fields | Always verify backward compatibility with existing `SaveEntity`/`SaveState` files | - |
 
-### 8.6 데이터·플랫폼
+### 8.6 Data & Platforms
 
-| 사례 | 유의사항 | 커밋 |
+| Case | Guideline | Commit |
 |---|---|---|
-| TR2 타입 번호 | TR2 타입은 `TR2_TYPES_START`(1000) 오프셋으로 다시 매핑됨. `TR_TYPES`를 `DECL_STR`로 이름표를 만들면 START 오프셋 때문에 어긋남 → 덤프는 숫자 타입으로 하고 START를 반영해 이름을 붙임 | (이번 조사) |
-| Linux 파일명 대소문자 | 데이터는 대소문자 무시 파일시스템 출신 → 폴더 단위로 찾음 | 7790916 |
-| 오디오 장치 없음 | 믹서가 안 돌아 채널이 쌓임 → 출력 없으면 버림 | 221a18c |
-| 보트 바닥에 물 비침 | OpenLara는 원작에 없는 수면을 그림 → 선체를 깊이 버퍼에 먼저 | dacec0e |
-| 시안 사원·저택이 명령행에서 로딩 화면에 멈춤 | 레벨 시작 전 FMV(시안 사원은 JEEP, 저택은 END)를 재생하던 것. 테스트 폴더에서는 `fmv` 링크를 빼면 바로 시작 | (조사) |
-| 효과음 번호 | TR2 효과음 번호는 TRX `data/trx/ship/games/tr2/catalog_samples.csv`와 같음. 표에 없는 소리(예: 고드름 SFX_ICICLE)는 TR2에 없으므로 넣지 않음 | 009b2a9 |
-| 원작 수신부의 열쇠 | 징과 기폭 장치는 둘 다 열쇠 2(KEY_ITEM_2)를 받음 (TRX `object_links.json5`) | 9ea9aed |
-| 섬에서 떨어지면 공중에서 죽음 | 처음에는 메시 없는 빈 방에 들어서면 카메라를 멈췄으나(e6a147b) 원작 규칙이 아니었음. 원작은 스크립트의 NoFloor(부유섬 9728): 그 높이 아래 바닥은 없는 것으로 보고, 넘으면 바로 사망한 채 계속 떨어짐 | 레벨별 NoFloor 높이(`getNoFloor`, TR2 부유섬뿐)로 바닥 무시·사망·카메라 멈춤. 빈 방 규칙은 TR1 등 다른 레벨에도 걸릴 수 있어 없앰 | bfff7ce |
-| 하늘 방의 바닥 값 | 부유섬 방 1 같은 하늘 방의 바닥(−2560)은 땅이 아니라 아래 방으로 통하는 포털. 바닥 덤프에 `roomBelow`를 표시해야 구분됨 | 시험 위치는 포털 칸(`v`)을 피해서 고름 | (조사) |
-| 바로 앞의 아이템을 줍지 못함(얼음 궁전 탈리온) | 원작 pickup_item 1·2(OpenLara `QUEST_ITEM_1/2`)가 `isPickup()`에 없음. 인벤토리 쌍 정의만 있었음 | 전 레벨의 엔티티를 훑어 원작 줍기 번호(135~152, 174~177, 190~196, 205~206)인데 `isPickup()`이 거짓인 것을 찾음(PICKSCAN 훅). 지금은 0개. 지하 묘지 퀘스트 1(스크립트 이름 "Gong Hammer")·얼음 궁전 탈리온 두 개였음. 티베트 가면은 퍼즐 1 | 70d2155 |
-| 반복 효과음이 멈추지 않음(얼음 궁전 큰 그릇 등 10곳) | 레벨의 사운드 정보에서 반복 샘플(TR1 mode 2, TR2 mode 3)은 `playSound`가 `LOOP`·`UNIQUE`로 틀고, `&pos`(객체 멤버의 주소)로 채널을 구분함. 원작은 한 프레임 다시 요청되지 않은 반복음을 멈추지만 OpenLara는 `Sound::stop`을 불러야 멈춤. 그릇은 방울마다 채널을 만들어 102개가 영원히 남았음. 같은 이유로 스노모빌 용병 엔진(대기·주행이 겹치고 죽은 뒤에도), 드래곤 불, 화염 줄기, 라라 몸의 불, 프로펠러·선풍기·톱, 회전 칼날, 해상 기지·저택 경보, 석상 검병 비행 소리가 남았음. 전 레벨의 반복 샘플을 뽑아 그 번호를 트는 `playSound`마다 멈추는 경로를 확인하고, 1초마다 재생 중인 반복 채널 번호를 찍는 훅으로 재현함 → 반복 샘플을 트는 객체는 그 소리를 더 틀지 않게 될 때(상태 변화·비활성화·소멸자) `Sound::stop(id, &pos)`로 자기 채널만 멈춤. 번호만 주는 `Sound::stop(id)`는 같은 소리를 내는 다른 객체까지 끔. 사라지며 한 번 트는 소리는 반환된 채널의 `LOOP`를 지움(화염 줄기) | a589a54 |
-| 매 프레임 트는 소리의 할당 | `Level::playSound`가 샘플 `Stream`을 먼저 만들고, 같은 채널이 이미 있으면 `Sound::play`가 지웠음 → `Sound::playAgain`으로 재생 중인 채널을 먼저 찾고 없을 때만 만듦. 멈췄지만 아직 해제되지 않은 채널은 다시 쓰지 않음(그대로 쓰면 소리 없이 남음) | a589a54 |
-| 얼음 아래 얇은 공기층 | 얼음 궁전 방 29 위의 방 18은 높이 256짜리 공기 방이라 라라가 떠올라 숨 쉴 수 있음. 원작 충돌 규칙으로도 가능해 원작대로 둠 | (조사) |
+| TR2 type numbers | Mapped with `TR2_TYPES_START` (`1000`); dump numeric IDs and apply offset rather than indexing `DECL_STR` directly | - |
+| Linux filename casing | Data comes from case-insensitive filesystems; resolve component-by-component (`osFixPathCase`) | `7790916` |
+| Missing audio device | Mixer never drains channels → drop playback immediately when `Sound::noOutput` | `221a18c` |
+| Water showing inside speedboat hull | OpenLara renders water surfaces absent from original → pre-write hull depth buffer | `dacec0e` |
+| Temple of Xian / Home stall on loading screen in CLI | Pre-level FMVs (`JEEP`, `END`) playing; omit `fmv` symlink in test dir | - |
+| TR2 SFX IDs | Match TRX `catalog_samples.csv`; never invent SFX absent from TR2 (e.g. `SFX_ICICLE`) | `009b2a9` |
+| Keyhole item links | Both Gong and Detonator accept `KEY_ITEM_2` (per TRX `object_links.json5`) | `9ea9aed` |
+| Floating Islands abyss death | Controlled by script `NoFloor` height (`9728`), not empty-room heuristics; Lara ignores floor below `NoFloor`, dies, and camera freezes | `bfff7ce` |
+| Sky room floor values | Floor (`-2560`) in sky rooms like Floating Islands room 1 is a portal below, not ground; always check `roomBelow` (`v<room>`) | - |
+| Unpickable quest items (Talion, Gong Hammer) | `QUEST_ITEM_1/2` were missing from `isPickup()`; audited all levels against original pickup IDs (`135–152, 174–177, 190–196, 205–206`) | `70d2155` |
+| Looping SFX never stopping (Ice Palace bowl & 10 other TR2 objects) | Looping samples (TR1 mode 2, TR2 mode 3) play `LOOP \| UNIQUE` keyed by `&pos`; OpenLara requires explicit `Sound::stop(id, &pos)` when objects stop/deactivate/destroy (passing only `id` kills other instances; clear `LOOP` on fading flame streams) | `a589a54` |
+| Per-frame sample stream allocation | `Level::playSound` allocated `Stream` before checking active channels → check `Sound::playAgain()` first (skip stopped channels awaiting release) | `a589a54` |
+| Thin air pocket under Ice Palace ice | Room 18 above room 29 is a 256-unit air room; Lara surfacing to breathe matches original collision rules | - |
 
-### 8.7 자막·문자열
+### 8.7 Subtitles & Strings
 
-- `src/lang.h`는 매크로라 줄 끝에 `\`가 붙고 **마지막 줄에는 없습니다.** 파일이 순수 UTF-8이 아니어서 도구는 surrogateescape로 읽습니다.
-- `src/lang/ko.h`는 `#if 0` 안의 UTF-8 원문만 고치면 빌드에 반영되지 않습니다. `src/tools/glyphs/ko_glyphs.py`로 글리프 문자열과 `glyph_ko.*`를 다시 만들어야 합니다. 글리프 순서는 `glyph_ko.txt`가 유지합니다.
-- 자막 형식은 `"[ms]대사"`, `@`는 줄바꿈. 싱크 편집은 `src/tools/subtitles/` (serve.py).
-- 컷씬 레벨(`data/cut3.TR2` 등)을 직접 실행하면 끝날 때 자동 저장되어 체크포인트가 지워질 수 있습니다.
+- `src/lang.h` is a multi-line macro: every line ends with `\` **except the final line**. The file is not pure UTF-8 — read with `surrogateescape` in Python scripts.
+- Editing only the `#if 0` UTF-8 reference block in `src/lang/ko.h` has no effect on builds. Regenerate encoded strings and `glyph_ko.*` with `src/tools/glyphs/ko_glyphs.py` (`glyph_ko.txt` preserves existing glyph order).
+- When adding a new string ID, always add the corresponding entry to the encoded table (after `#endif`) in `ko.h` — and both tables in `cn.h`, `ja.h`, `gr.h` — otherwise every subsequent string shifts by one. Strings using existing glyphs can also be encoded directly with `ko_glyphs.py`'s `glyph_code` formula.
+- Subtitle format: `"[ms]text"`, `@` for line breaks. Use `src/tools/subtitles/serve.py` for waveform sync editing.
+- Launching cutscene levels (`data/cut3.TR2`, etc.) directly auto-saves on completion and can overwrite your checkpoint.
 
-### 8.8 점프와 잡기
+### 8.8 Jumping, Grabbing, Sliding & Look Camera
 
-원작 수치(30fps 기준)와 OpenLara가 달랐던 곳입니다. 턱에 손이 겨우 닿는 자리(4장의 해상 플랫폼)에서 차이가 드러납니다.
+Original 30 fps reference constants (verified on Offshore Rig room 22 benchmark in Section 4):
 
-| 항목 | 원작 |
+| Parameter | Original Value |
 |---|---|
-| 앞 점프 | 수직 속도 -100, 수평 50, 최대 784 상승 |
-| 잡기 자세의 손 높이 | 발 위 757 |
-| 도움닫기 | 3프레임, 지면 속도 약 100 |
-| 중력이 시작되는 때 | 도움닫기 애니메이션 끝의 점프 명령. 그 전에는 발밑에 바닥이 없어도 땅 위 상태 |
+| Forward jump | Vertical speed `-100`, horizontal `50`, max rise `784` |
+| Hanging hand height | `757` above feet |
+| Take-off run-up | 3 frames, ground speed ~`100` |
+| Gravity start | Jump command at end of take-off animation; remains grounded prior even past ledge edge |
 
-| 사례 | 원인 | 유의사항 | 커밋 |
+| Case | Cause | Guideline | Commit |
 |---|---|---|---|
-| 프레임률에 따라 점프 높이가 달라짐 | 프레임 시간 단위로 계산한 결과가 원작의 30fps 틱 결과와 다름 | 어느 프레임률에서도 원작과 같은 높이가 되게 하고, 30/60/120/144 Hz로 확인 | 232d2a2 |
-| 턱 끝에서 뛴 점프가 28 낮게 시작해 손이 27 모자람 | 도움닫기 중 발이 턱을 벗어나면 바로 공중 상태가 되어 중력이 걸림 | 도움닫기(점프 명령으로 끝나는 애니메이션) 동안은 땅 위 상태를 유지 | 89b5ef9 |
-| 위 수정 뒤 오히려 더 낮아짐 | 땅 위 상태의 바닥 따라가기가 턱 밖에서 라라를 틱마다 약 17씩 내림 | 도움닫기 중에는 바닥 따라가기도 건너뜀 | 89b5ef9 |
-| 턱을 지나쳐 떨어질 때 잡지 못함 | 턱을 찾는 높이 기준 | 턱 모서리 위에서부터 찾고, 손이 지나갈 때만 잡음 | 6ffb589, 232d2a2 |
+| Jump height varied with refresh rate | Continuous integration differed from discrete 30 fps pre-step gravity | Apply discretization compensation; verify at 30 / 60 / 120 / 144 Hz | `232d2a2` |
+| Jump at ledge edge started 28 units low | Take-off left ground immediately upon crossing ledge edge | Keep `STAND_GROUND` and skip floor snapping during take-off (`isTakeOff`) | `89b5ef9` |
+| Jump taken off down a slope started 125–140 units low (*Bartoli's Hideout* room 18) | Take-off bent velocity along steep downward slope before jump command | Keep take-off velocity horizontal and stay grounded from `STAND_SLIDE` until jump command | `aea4753` |
+| Failed to grab ledge while falling past | Wrong vertical probe reference | Probe from above ledge edge and grab only on hand-crossing frame | `6ffb589`, `232d2a2` |
+| Slope sliding slower than original (*Temple of Xian* boulder caught up 2–3× fast) | Animation speed (`50`) applied along slope hypotenuse gave horizontal speed 28–40 on steep slopes | Normalize slide vector by horizontal magnitude so level speed equals full animation speed | `d6b3beb` |
+| Look camera hugged Lara too closely | Positioned `512` behind head joint | Position `1536` behind mid-body view point and shift forward/back by up to `512 * sin(pitch)` (`M_Look`) | `0ebe8e8` |
 
-## 9. 디버깅·테스트 절차
+---
 
-- **세이브 구조** ([savegame.h](../src/savegame.h)):
-  - `savegame.dat`: 현재 위치(체크포인트, 게임마다 하나)와 레벨마다의 레벨 시작(레벨을 넘어갈 때 자동, 레벨 다시 시작과 통계). 형식은 예전 그대로입니다.
-  - `savegame_01.dat` … `savegame_16.dat`: 플레이어 슬롯. 파일 하나에 `savegame.dat`과 같은 형식(`OLS2`, 크기, 데이터)으로 슬롯 하나가 들어 있습니다.
-    메모리에서는 `saveSlots`에 함께 들고 `SaveSlot::user`(1..16)로 구분합니다. `getSaveSlot`·`removeSaveSlot`·`writeSaveSlots`는 플레이어 슬롯을 건너뛰므로 레벨이 끝나도 지워지지 않습니다.
-    예전 빌드는 이 파일들을 모르므로 되돌아가도 `savegame.dat`은 그대로 읽힙니다.
-  - 슬롯에 저장하면(`Level::saveGame`의 `user`) 그 파일과 함께 현재 위치도 다시 써서, 9 키와 `--load`는 늘 가장 최근 저장을 엽니다. 슬롯 파일은 시작할 때 `savegame.dat`을 읽은 뒤 16개를 읽습니다(웹은 비동기).
-  - 저장 화면(`PAGE_SAVEGAME`)은 5 키와 TR1 세이브 크리스탈이 엽니다. 예전의 예/아니요 대신 슬롯 목록이며, 열던 액션 입력으로 바로 저장되지 않게 `lastKey`를 액션으로 두고 시작합니다.
-  - 패스포트 페이지 0(불러오기)은 `optLoadSlots`(현재 위치와 플레이어 슬롯), 페이지 1(새 게임, 게임 중에는 레벨 다시 시작)은 `optLevelSlots`입니다.
-    `optLevelSlots`의 첫 줄(`color` 0xFFFFFFFF, 타이틀은 `STR_FROM_START`, 게임 중은 `STR_RESTART_LEVEL`)은 그 페이지의 동작(`startOrRestart`)이고, 목록이 있으면 타이틀의 페이지 이름도 "레벨 선택"입니다. 그 아래가 레벨 시작 세이브입니다. 지나온 레벨이 없으면 목록 없이 예전처럼 바로 동작합니다.
-  - 목록이 `OPTIONS_VISIBLE`(16줄)보다 길면 `Inventory::renderOptionList`가 선택을 가운데 두고 스크롤하며, 위아래에 화살표를 그립니다.
-    위 화살표는 `"["`가 아니라 글리프 80을 `UI::specOut`으로 그립니다. `textOut`은 `[`를 자막 태그의 끝으로 보고 거기서 멈추기 때문입니다. 인벤토리 페이지의 위 화살표도 같은 이유로 보이지 않던 것을 같은 방법으로 고쳤습니다.
-- **세이브 백업이 먼저**입니다. 세이브(Windows `%APPDATA%\OpenLara\tr2\savegame.dat`, Linux `~/.openlara/tr2/savegame.dat`)를 테스트 전에 복사하고, 사용자 동의 없이 바꾸지 않습니다. 테스트가 끝나면 `cmp`로 그대로인지 확인합니다. 하네스는 `HOME`을 스크래치 폴더로 바꿔 실제 세이브를 건드리지 않게 합니다.
-- **임시 디버그 코드는 줄 끝에 `// DEBUG_TMP`** 를 붙여 독립된 줄로 넣고, 커밋·배포 전에 `sed -i '/DEBUG_TMP/d'`(macOS는 `sed -i ''`)로 지웁니다.
-  - 원래 코드 줄 끝에 태그를 붙이면 그 줄까지 지워집니다.
-  - 함수 머리 앞에 끼워 넣을 때 함수 선언을 중복하지 않도록 주의합니다 (`virtual void update() {` 앞 삽입 실수 2회).
-- **재현 수단**
-  - 명령행(3장): `data/LEVEL.TR2`로 레벨 바로 시작 (d01724f), `--pos=room,x,y,z,angle` (aa16639), `--activate=index,...` (133a5b9).
-  - 최신 세이브 로드: `--load`(Linux는 `-s`도). 예전에는 `level.h`에 LOADCP 훅을 넣었으나, 타이틀 메뉴(인벤토리)가 열려 있으면 `loadSlot`만으로는 넘어가지 않습니다. 옵션은 메뉴가 다 열린 뒤 `loadGame` 후 메뉴를 닫습니다.
-  - 상태 출력: `Lara::update()` 머리에 PROBE 출력, 필요하면 플랫폼 `main`의 `Game::render()` 뒤에서 `glReadPixels`로 프레임 덤프(직접 볼 때는 F12 스크린샷).
-  - stdout 버퍼링: Linux는 `stdbuf -oL`로 실행하고, macOS는 `setvbuf`를 넣은 dylib을 `DYLD_INSERT_LIBRARIES`로 주입했습니다. Windows 빌드는 실행 파일 옆 `OpenLara.log`에 바로 씁니다.
-- **강제 입력의 한계**: `networkInput`으로 넣은 입력은 `Input::state`를 직접 읽는 코드(스위치, 퍼즐 판정)에는 닿지 않습니다.
-- **대조군**: 수정 효과는 끄는 스위치(환경변수)를 임시로 두고 같은 세이브에서 켠/끈 결과를 비교합니다. 8.4의 난수 문제 때문에 반복 실행이 필요합니다.
-- **원본 스크립트를 근거로**: TR2의 레벨별 규칙은 `TOMBPC.DAT`에 있습니다(TRosettaStone 11장 구조). 비밀 음악 번호(헤더 SecretSoundID), 레벨 명령(NoFloor, StartAnim, RemoveWeapons/RemoveAmmo, KillToComplete, 시작·보상 아이템), 레벨별 열쇠·퍼즐·퀘스트 아이템 이름을 여기서 읽어 대조했습니다. 문자열은 헤더의 XOR 키로 풀고, 아이템 번호는 1000 이상이 시작 아이템, 미만이 비밀 보상입니다(TRosettaStone은 반대로 적었으나 데이터와 TRX가 이쪽).
-- **참조 문서의 틀린 곳**: TRosettaStone 카탈로그는 264번을 '드래곤 폭발 이미터'로 설명하지만 TRX 디컴파일은 지진 객체입니다. 문서 설명과 디컴파일이 다르면 디컴파일을 따릅니다.
-- **원인 확인 후 수정**: 로그로 원인을 확정한 다음에 고칩니다 (예: 조준 문제는 trace 경로를 칸 단위로 찍어 문 면 위치를 확인한 뒤 512 여유를 찾음).
-- **테스트 위치 함정**
-  - `--pos`의 방 번호가 실제와 다르면 라라가 벽 칸 안에 놓입니다(총구 trace가 바로 멈춤). 방 범위(`info.x/z`, `xSectors/zSectors`)를 덤프해 내부 칸을 고릅니다.
-  - 칸 경계(1024 배수)에 세우면 총구가 옆 칸(벽)에 들어갑니다. 경계에서 조금 안쪽으로 둡니다.
-  - 물속에서는 y를 바닥 높이로 주면 라라가 바닥에 묻힙니다. 물 가운데 높이로 줍니다.
-  - 적과 라라의 구역(zone)이 다르면 적이 다가오지 않습니다. 적이 실제로 걸어간 통로에 라라를 둡니다.
-- **인벤토리는 하네스로 조작할 수 없습니다.** 인벤토리가 열리면 게임이 멈추므로, "선택된 뒤"는 `usedItem`을 직접 넣어 흉내 내고, "열리는 순간"은 따로 확인합니다.
-- **시작 옵션**: `--give=KEY_ITEM_2,...`(열쇠·퍼즐 또는 타입 번호를 인벤토리에), `--activate`는 레벨 시작 1초 뒤에 작동(d1c849f).
-- **바닥 덤프의 포털 표시**: `ROOMGRID` 훅에서 `roomBelow != 255`인 칸은 `v방번호`로 찍습니다. 하늘 방에서는 이 칸에 세우면 바로 떨어집니다.
-- **보이는 방 확인**: 깜박임은 `getVisibleRooms`의 목록 수·고유 방 수·한도 초과 횟수를 프레임마다 찍어 확인했습니다(VISLOG 훅).
-- **입력 주입과 화면 확인**: `networkInput`에 시간대별 입력을 넣는 INPUTS 훅(`"1.5-2:128,4-8:8"`, 값은 `Character::Key` 비트)과 플랫폼 `main`의 SHOTS 훅(지정 시각에 PPM 저장)으로 탑승·주행·사격을 재현했습니다. 적을 바로 쓰러뜨리는 KILLDRV, 라라를 차량 옆으로 옮기는 TOBLACK 같은 일회성 훅도 같은 방식입니다.
-- **섞인 diff로 유형별 커밋**: 한 파일의 diff 블록이 서로 얽혀 블록 단위로 나눌 수 없으면, 최종 파일에서 뒤 커밋 몫을 지운 중간본을 만들어 `git update-index --cacheinfo`로 인덱스에 올립니다. 이렇게 나눈 중간 커밋이 뒤 커밋의 정의(예: 사운드 번호)를 써서 단독 빌드가 실패한 적이 있으니, worktree 빌드는 빼지 않습니다.
-- **유형별 커밋 나누기**: 한 파일에 여러 유형이 섞이면 `git diff -U0`의 블록을 골라 `git apply --cached --unidiff-zero`로 스테이징합니다(부록 스크립트).
-  - **주의**: 앞쪽 블록을 건너뛰고 뒤쪽 블록만 `-U0`으로 올리면 줄 위치가 어긋나 코드가 엉뚱한 곳에 들어갈 수 있습니다(6단계 조명탄 커밋에서 실제로 발생, 최종 커밋이 바로잡아 최종 코드는 정상이었지만 중간 커밋이 빌드되지 않아 다시 만들어 강제 푸시). 안전한 방법은 기준 커밋에서 만든 **임시 worktree에 `-U3` 블록을 골라 `git apply`**(문맥으로 위치를 찾음)하고 커밋마다 빌드하는 것입니다. 푸시 전에 각 커밋을 worktree에서 빌드합니다.
-  - 순수 추가 블록은 git이 **새 파일 기준 줄 번호(+쪽)** 로 위치를 정합니다. 앞 블록을 빼고 고르면 +쪽 번호를 다시 계산해야 하며, 이를 빠뜨려 선언이 다른 함수에 들어간 커밋을 만든 적이 있습니다(푸시 전에 되돌려 다시 만듦).
-  - 스테이징한 diff는 `git diff --cached -U2`로 앞뒤 문맥을 확인하고, 푸시 전에 `git worktree`로 중간 커밋을 모두 빌드합니다.
-- **시작 위치는 바닥 덤프로 고릅니다.** 방의 칸별 바닥 높이를 덤프(`ROOMGRID` 훅: 방의 각 칸 중심에서 `getFloorInfo`)해, 바닥이 있는 칸의 중심과 그 칸의 바닥 높이를 `--pos`에 줍니다. 엔티티 좌표나 적이 지나간 좌표를 그대로 쓰면 벽 칸(바닥·천장 -32512, 카메라가 천장 너머로 올라가 화면이 안 보임)이나 바닥 아래(라라가 땅속에 묻힘)가 되기 쉽습니다. 바캉 수도원과 티베트 고원에서 둘 다 겪었습니다.
-- **외부 입력 혼입**: 테스트 중 사용자가 같은 앱 창에 키를 누르면 하네스 로그에 이유 없는 이동이 섞일 수 있습니다. 한 번 이상한 결과는 다시 돌려 확인합니다.
+## 9. Debugging & Testing Procedures
 
+- **Save file architecture** ([savegame.h](../src/savegame.h)):
+  - `savegame.dat`: Current Position (checkpoint, one per game) and per-level Level Starts (auto-saved on level transition for Restart Level and stats). Legacy format preserved.
+  - `savegame_01.dat` … `savegame_16.dat`: Player save slots, each containing one slot in the same format (`OLS2`, size, data). Loaded alongside `savegame.dat` in `saveSlots` tagged by `SaveSlot::user` (`1..16`). `getSaveSlot`, `removeSaveSlot`, and `writeSaveSlots` skip player slots so level completion never erases them. Older builds safely ignore these files and still read `savegame.dat`.
+  - Saving to a user slot also rewrites Current Position so `9` (quickload) and `--load` always open the latest save. Startup reads `savegame.dat` followed by the 16 slot files (async on web).
+  - Save screen (`PAGE_SAVEGAME`, opened by `5` or TR1 save crystal) shows the 16-slot list starting at `saveUserLast`, initialized with `lastKey = ACTION` so the opening keypress does not immediately save.
+  - Passport page 0 (Load) displays `optLoadSlots` (Current Position + user slots); page 1 (New Game / Restart Level) displays `optLevelSlots` (`From the Start` / `Restart Level` on line 0, followed by level starts; acts directly if no level starts exist).
+  - Lists longer than `OPTIONS_VISIBLE` (16) scroll centered on the selection. The up arrow is drawn via `UI::specOut(..., 80)` instead of `"["` because `textOut` treats `[` as a subtitle tag terminator (same fix applied to inventory page arrows).
+- **Back up saves first**: Copy `%APPDATA%\OpenLara\tr2\savegame.dat` / `~/.openlara/tr2/savegame.dat` before testing, never modify without permission, and confirm with `cmp` afterward. Always isolate harness runs with a scratch `HOME`.
+- **Temporary debug lines**: Tag standalone debug lines with `// DEBUG_TMP` and strip before commit/deploy via `sed -i '/DEBUG_TMP/d'` (macOS: `sed -i '' '/DEBUG_TMP/d'`). Never tag existing code lines; watch out for accidentally duplicating function headers when inserting at function entry.
+- **Reproduction tools**:
+  - CLI (Section 3): level file (`d01724f`), `--pos` (`aa16639`), `--activate` (`133a5b9`), `--give`, `--load`.
+  - `stdout` buffering: use `stdbuf -oL` on Linux; inject a `setvbuf` dylib via `DYLD_INSERT_LIBRARIES` on macOS; Windows release writes unbuffered to `OpenLara.log`.
+- **Control experiments**: Add a temporary env-var toggle to compare on vs. off on the same save across repeated runs (accounting for fixed-seed RNG drift from Section 8.4).
+- **Authoritative references**: TR2 level rules live in `TOMBPC.DAT` (TRosettaStone Ch. 11: XOR-encrypted strings, `SecretSoundID`, `NoFloor`, `StartAnim`, `RemoveWeapons`/`RemoveAmmo`, `KillToComplete`, start items `>= 1000` vs. secret rewards `< 1000`). When TRosettaStone docs contradict TRX decompilation (e.g., entity 264 is `EarthquakeTR2`, not a dragon explosion emitter), follow the decompilation.
+- **Test location pitfalls**:
+  - Wrong room index in `--pos` places Lara inside a wall sector (traces stop immediately). Dump room bounds (`info.x/z`, `xSectors/zSectors`) and pick an interior sector.
+  - Standing exactly on a 1024 sector boundary puts the gun muzzle in the adjacent wall sector — offset slightly inward.
+  - Underwater, pass mid-water `y` rather than floor height so Lara does not embed in the floor.
+  - Place Lara in a corridor sharing the enemy's zone so the enemy can approach.
+  - Always pick starting positions from a floor dump (`ROOMGRID` marking `roomBelow != 255` as `v<room>`), never directly from entity coordinates.
+- **Inventory cannot be driven by `networkInput`**: Simulate post-selection behavior by setting `usedItem` directly and test opening separately.
+- **Splitting mixed diffs into logical commits**: Prefer applying `-U3` hunks to a temporary `git worktree` from the base commit and building every intermediate commit before pushing. (Using `-U0` via `stage_hunks.py` in the Appendix requires recalculating `+` line numbers for skipped pure-addition hunks; verify `git diff --cached -U2` and test-build every commit in a worktree.)
+- **External input contamination**: Pressing keys in the game window during automated runs mixes user input into harness logs — rerun if an anomaly appears.
 
-## 10. 객체 하나를 끝낼 때의 확인 목록
+---
 
-- [ ] 원작 동작(상태, 수치, 트리거·소진, 사망 처리)을 확인했다
-- [ ] TR1에 영향이 없거나 버전 분기했다
-- [ ] 확률은 `randControl()`, 프레임 수치는 30fps 환산
-- [ ] 충돌은 범위+반경 규칙, 닫힌 문(섹터) 차단을 지킨다
-- [ ] 세이브·로드 후에도 상태가 맞다 (탑승·진행 중 상태 포함)
-- [ ] 같은 세이브에서 켠/끈 비교로 효과를 확인했다
-- [ ] `DEBUG_TMP`를 지웠고 세이브 파일이 그대로다
-- [ ] Windows 실행 파일(PDB 포함)과 Linux 바이너리를 빌드해 TR1·TR2 폴더에 배포했다
-- [ ] 커밋은 논리 단위, 메시지에 원인과 원작 근거
+## 10. Per-Object Completion Checklist
 
-## 11. 플레이로 확인하지 못한 항목
+- [ ] Verified original behavior (states, constants, triggers/exhaustion, death handling)
+- [ ] Confirmed no TR1 regression or gated by version
+- [ ] Used `randControl()` for probabilities and 30 fps scaling for per-frame constants
+- [ ] Enforced bounds+radius collision rules and sector-based closed-door blocking
+- [ ] Verified state across save/load (including mounted / in-progress states)
+- [ ] Confirmed effect via on/off comparison on the same save
+- [ ] Removed all `DEBUG_TMP` lines and verified original save files are untouched
+- [ ] Built and deployed Windows exe (+ matching PDB) and Linux binary to TR1/TR2 folders
+- [ ] Split commits logically with English messages citing root cause and original reference
 
-2026-10-28 기준 목록입니다. 그 뒤의 플레이로 이미 확인된 것이 있을 수 있습니다. 문제가 나오면 고치고 이 목록에서 지웁니다.
+---
 
-- **탈것**: 스노모빌로 치어 죽이기, 손 놓기 폭발, 넘겨받은 무장 스노모빌의 세이브·로드, 보트 재검사
-- **보스 구간**: 석상 전사·드래곤 전투 중 세이브·로드, 단검을 얻은 뒤 레벨 종료, 운명의 구체 반투명
-- **저택**: 시작·엔딩의 실제 플레이, 도난 경보 재생, 엔딩 뒤 END 영상
-- **2026-11-20 수정**: 난파선 갑판 구덩이에서 미끄러져 나오기, 티베트 산기슭의 트랩도어 다리를 스노모빌로 건너기, 깨진 얼음 위 눈덩이의 낙하
-- **2026-11-21 수정**: 바르캉 수도원의 마니차(바닥의 3D 픽업과 인벤토리 모델)
-- **2026-11-22 수정**: 레벨을 넘어갈 때 다시 주는 스크립트 아이템(덱 → 티베트 → 수도원의 세라프, 저택 열쇠, 해상 플랫폼 다음 레벨과 TR1 10B의 권총)
-- **2026-11-24 수정**: 물속 걷기·수면·수영 상태의 세이브와 로드, 물속을 걸을 때 가파른 오르막을 벽으로 막기, 수면에서 가파른 경사 위를 계속 헤엄치기, 가파른 경사로 물 밖에 나오지 않기(탈론의 지하 묘지 21번 방에서만 하네스로 확인, 다른 물가는 미확인)
-- **2026-11-25 수정**: 원작에서 공격적인(violent) 무드를 쓰는 적이 같은 존의 라라에게 거리와 상관없이 다가와 공격하기(얼음 궁전의 독수리 괴물은 플레이로 확인, 예티·큰 거미·산탄총 깡패·드래곤·스노모빌 용병·소총 용병은 미확인)
-- **기타**: 부유섬 허공 낙하의 원작 비교, 얼음 궁전 큰 그릇, 가시 천장의 라라 타격, 예티 등반, 조명탄 줍기 화면, 비밀 음악, 한국어 아이템 이름 표시
+## 11. Items Not Yet Verified in Play
 
-원작과 다르게 남겨 둔 차이는 [CHANGES.md](CHANGES.md)의 "알려진 차이"에 있습니다.
+Recorded as of 2026-10-28 (some items may already have been verified in subsequent playthroughs; remove items as verified or fixed):
 
-## 부록. 블록 단위 스테이징 스크립트
+- **Vehicles**: Snowmobile enemy run-overs, midair let-go explosion, save/load of inherited armed black snowmobile, boat re-verification
+- **Bosses**: Save/load during Xian Warrior & Dragon fights, level end after dagger pull, Sphere of Doom translucency
+- **Home Sweet Home**: Full interactive playthrough of intro & ending, burglar alarm playback, post-ending `END` FMV
+- **2026-11-20 fixes**: Sliding out of *The Deck* sloped pit, driving snowmobile over *Tibetan Foothills* trapdoor bridge, snowball falling through cracked ice
+- **2026-11-21 fixes**: *Barkhang Monastery* prayer wheel (3D floor pickup and inventory model)
+- **2026-11-22 fixes**: Script-granted items on level transition (Seraph across Deck → Tibet → Monastery, Home Key, pistols after Offshore Rig and TR1 10B)
+- **2026-11-24 fixes**: Save/load in wading/surface/swimming states, blocking steep uphill slopes while wading, swimming over steep submerged slopes, blocking water exit onto steep slopes (verified via harness in *Catacombs of the Talion* room 21; other shorelines untested)
+- **2026-11-25 fixes**: Violent TR2 enemies attacking Lara anywhere in their zone (Bird Guardian verified in play; Yeti, Giant Spider, Shotgun Goon, Dragon, Snowmobile Mercenary, Rifle Mercenaries unverified)
+- **Other**: Floating Islands abyss drop vs. original, Ice Palace lava bowl, spike ceiling hitting Lara, Yeti climbing, flare pickup visuals, secret music, Korean item names
 
-`python3 stage_hunks.py <파일> list`로 `-U0` 블록을 보고, `python3 stage_hunks.py <파일> 0 3 5:0-32`처럼 블록 번호(또는 순수 추가 블록의 줄 범위)를 골라 스테이징합니다. 커밋할 때마다 번호가 바뀌므로 다시 `list` 합니다.
+Known intentional/remaining differences from the original are listed under "Known Differences" in [CHANGES.md](CHANGES.md).
+
+---
+
+## Appendix: Hunk-Level Staging Script
+
+Run `python3 stage_hunks.py <file> list` to inspect `-U0` hunks, then `python3 stage_hunks.py <file> 0 3 5:0-32` to stage selected hunk indices (or line ranges of pure-addition hunks). Re-run `list` after each commit since hunk indices shift.
 
 ```python
 import subprocess, sys, re
