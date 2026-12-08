@@ -16,6 +16,7 @@ permissions:
 
 env:
   TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  PKG: OpenLara-johnhsb   # the archives of this fork, told apart from the ones of the upstream OpenLara
 
 jobs:
   linux:
@@ -39,7 +40,7 @@ jobs:
           objdump -T OpenLara | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1
       - name: Pack
         run: |
-          NAME=OpenLara-${TAG:-build}-linux-${{ matrix.arch }}.tar.gz
+          NAME=$PKG-${TAG:-build}-linux-${{ matrix.arch }}.tar.gz
           mkdir pack && cp src/platform/sdl2/OpenLara src/platform/sdl2/install-deps.sh LICENSE pack/
           chmod +x pack/OpenLara pack/install-deps.sh
           pack/install-deps.sh --check   # the runner has the libraries of the build
@@ -66,8 +67,8 @@ jobs:
         shell: pwsh
         run: |
           $tag = if ($env:TAG) { $env:TAG } else { 'build' }
-          $name = "OpenLara-$tag-windows-x64.zip"
-          $pdb = "OpenLara-$tag-windows-x64-pdb.zip"   # for the crash logs of this build (function names, lines)
+          $name = "$env:PKG-$tag-windows-x64.zip"
+          $pdb = "$env:PKG-$tag-windows-x64-pdb.zip"   # for the crash logs of this build (function names, lines)
           Compress-Archive -Path src/platform/win/OpenLara.exe, LICENSE -DestinationPath $name
           Compress-Archive -Path src/platform/win/OpenLara.pdb -DestinationPath $pdb
           Get-ChildItem $name, $pdb
@@ -102,7 +103,7 @@ jobs:
           src/platform/web/build.sh
       - name: Pack
         run: |
-          NAME=OpenLara-${TAG:-build}-web.zip
+          NAME=$PKG-${TAG:-build}-web.zip
           W=src/platform/web
           mkdir -p pack/OpenLara-web
           cp $W/out/index.html $W/out/OpenLara.js $W/out/OpenLara.wasm $W/serve.py $W/README.txt LICENSE pack/OpenLara-web/
@@ -129,7 +130,7 @@ jobs:
           lipo -archs src/platform/osx/build/Build/Products/Release/OpenLara.app/Contents/MacOS/OpenLara
       - name: Pack
         run: |
-          NAME=OpenLara-${TAG:-build}-macos.zip
+          NAME=$PKG-${TAG:-build}-macos.zip
           mkdir pack && cp -R src/platform/osx/build/Build/Products/Release/OpenLara.app pack/ && cp LICENSE pack/
           codesign --force --deep --sign - pack/OpenLara.app   # ad-hoc, it is not notarized
           ditto -c -k pack $NAME

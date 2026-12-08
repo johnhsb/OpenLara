@@ -2,8 +2,8 @@
 
 **English** | [한국어 (Korean)](CHANGES.ko.md)
 
-Baseline: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v1.2.3`).
-315 commits between 2026-10-11 and 2026-12-07 across 98 files, ~33,300 insertions / ~4,300 deletions (including early Tomb Raider III foundation work).
+Baseline: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v1.3.0`).
+321 commits between 2026-10-11 and 2026-12-08 across 101 files, ~34,600 insertions / ~4,300 deletions (including early Tomb Raider III foundation work).
 
 Original gameplay behavior is the reference. When cross-checking original rules, the original script (`TOMBPC.DAT`) and [TRX](https://github.com/LostArtefacts/TRX) behavior were consulted without porting code. Build procedures, test harnesses, crash analysis, and lessons learned are documented in [DEVELOPMENT.md](DEVELOPMENT.md).
 
