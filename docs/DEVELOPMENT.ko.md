@@ -58,7 +58,7 @@ cd "$WINTMP" && /mnt/c/Windows/System32/cmd.exe /c '%TEMP%\olbuild\src\platform\
 
 ### 릴리즈
 
-- 릴리즈는 `main`에서 냅니다. `README.md`, `README.ko.md`, `docs/CHANGES.md`, `docs/CHANGES.ko.md`의 커밋 수를 갱신하고, 릴리즈 노트와 함께 `gh release create <태그> --target main`으로 릴리즈를 만들면 태그가 올라갑니다. 묶음은 모두 워크플로가 만듭니다. 로컬 빌드는 개발과 확인용입니다.
+- 릴리즈는 `main`에서 냅니다. `README.md`, `README.ko.md`, `docs/CHANGES.md`, `docs/CHANGES.ko.md`의 커밋 수를 갱신하고, 기본적으로 영문으로 작성한 릴리즈 노트(별도 한글 설명 불필요)와 함께 `gh release create <태그> --target main`으로 릴리즈를 만들면 태그가 올라갑니다. 묶음은 모두 워크플로가 만듭니다. 로컬 빌드는 개발과 확인용입니다.
 - `main`에 push하면 `.github/workflows/pages.yml`이 웹 버전을 데이터 없이 빌드해 GitHub Pages(<https://johnhsb.github.io/OpenLara/>)에 올립니다. 수동 실행은 `gh workflow run pages.yml --ref main`.
 - `v*` 태그가 올라가면 `.github/workflows/release.yml`이 아래 5종을 빌드해 같은 릴리즈에 추가합니다. 묶음 이름은 업스트림 OpenLara 릴리즈와 구분되도록 `OpenLara-johnhsb-<태그>-…`입니다.
   - **Windows x64** (`windows-2025` 러너, `build_msvc.bat`, 서명 없음, PDB는 `…-windows-x64-pdb.zip`으로 따로)
