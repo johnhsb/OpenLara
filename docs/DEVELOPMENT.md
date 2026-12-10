@@ -57,7 +57,7 @@ cd "$WINTMP" && /mnt/c/Windows/System32/cmd.exe /c '%TEMP%\olbuild\src\platform\
 
 ### Releases
 
-- Releases are cut from `main`. Update commit counts in `README.md`, `README.ko.md`, `docs/CHANGES.md`, and `docs/CHANGES.ko.md`, then create the release with `gh release create <tag> --target main` and release notes. All release archives are built by GitHub Actions; local builds are for development and testing.
+- Releases are cut from `main`. Update commit counts in `README.md`, `README.ko.md`, `docs/CHANGES.md`, and `docs/CHANGES.ko.md`, then create the release with `gh release create <tag> --target main` and release notes written in English by default (no separate Korean section needed). All release archives are built by GitHub Actions; local builds are for development and testing.
 - Pushing to `main` triggers `.github/workflows/pages.yml`, building the data-free web version and publishing to GitHub Pages (<https://johnhsb.github.io/OpenLara/>). Manual trigger: `gh workflow run pages.yml --ref main`.
 - Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and attaches (archives named `OpenLara-johnhsb-<tag>-…` so they are not mistaken for upstream OpenLara releases):
   - **Windows x64** (`windows-2025`, `build_msvc.bat`, unsigned; PDB packaged separately as `…-windows-x64-pdb.zip`)
