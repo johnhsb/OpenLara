@@ -553,4 +553,207 @@ struct Cobra : Enemy {
     }
 };
 
+// TR3 Shiva statue warrior (Temple Ruins): stands motionless wearing the SHIVA_STATUE meshes (27 meshes) until
+// triggered, then awakens, crosses its six blades to deflect frontal gunfire when Lara has weapons drawn, and attacks
+// with 1-2 slash combos (150) or overhead chops (180), dropping any co-located scimitar pickup on death
+#define SHIVA_HP            100.0f
+#define SHIVA_RADIUS        256
+#define SHIVA_SLASH_DAMAGE  150.0f
+#define SHIVA_CHOP_DAMAGE   180.0f
+#define SHIVA_WALK_TURN     (DEG2RAD * 4.0f * 30.0f)
+#define SHIVA_ATTACK_RANGE  1365.0f
+#define SHIVA_CHOP_RANGE    1536.0f
+#define SHIVA_BACK_RANGE    682.0f
+#define SHIVA_TOUCH_L       ((1 << 10) | (1 << 13) | (1 << 16))
+#define SHIVA_TOUCH_R       ((1 << 19) | (1 << 22) | (1 << 25))
+#define SHIVA_JOINT_L       10
+#define SHIVA_JOINT_R       22
+#define SHIVA_STATUE_MASK   0x07FFFFFF
+
+struct Shiva : Enemy {
+
+    enum {
+        ANIM_WAIT       = 0,
+        ANIM_STATUE     = 14,
+        ANIM_DEATH      = 22,
+    };
+
+    enum {
+        STATE_WAIT      = 0,
+        STATE_WALK      = 1,
+        STATE_WAIT_DEF  = 2,
+        STATE_WALK_DEF  = 3,
+        STATE_STATUE    = 4,
+        STATE_ATTACK_R  = 5,
+        STATE_ATTACK_L  = 6,
+        STATE_CHOP      = 7,
+        STATE_WALK_BACK = 8,
+        STATE_DEATH     = 9,
+    };
+
+    float maxTurn;
+    int   hitMask;   // bit 1: right slash hit, bit 2: left/chop hit
+    int   goalState; // persists across frames between 30Hz thinks for 1-frame walk/combo transitions
+
+    Shiva(IGame *game, int entity) : Enemy(game, entity, SHIVA_HP, SHIVA_RADIUS, 0.0f, 1.0f), maxTurn(0.0f), hitMask(0), goalState(STATE_STATUE) {
+        ai         = AI_FIXED;
+        jointChest = 7;
+        jointHead  = 26;
+        flags.invisible = false; // stands visibly as a statue before being triggered
+        animation.setAnim(ANIM_STATUE);
+        updateStatue();
+    }
+
+    void updateStatue() {
+        int16 swap = int16(level->getModelIndex(TR::Entity::SHIVA_STATUE) - 1);
+        if (state == STATE_STATUE && swap > -1)
+            meshSwap(1, swap, SHIVA_STATUE_MASK);
+        else if (layers)
+            layers[1].mask = 0;
+    }
+
+    virtual bool isActiveTarget() {
+        return state != STATE_STATUE && Enemy::isActiveTarget();
+    }
+
+    virtual void setSaveData(const SaveEntity &data) {
+        Enemy::setSaveData(data);
+        goalState = state;
+        updateStatue();
+    }
+
+    virtual bool deflectsShot(Controller *attacker, TR::HitType hitType = TR::HIT_DEFAULT) {
+        if (state == STATE_STATUE)
+            return true;
+        // crossed blades deflect frontal gunfire while guarding
+        if (health > 0.0f && (state == STATE_WAIT_DEF || state == STATE_WALK_DEF) && hitType == TR::HIT_DEFAULT && attacker) {
+            vec3  d   = attacker->pos - pos;
+            float ang = shortAngle(angle.y, atan2f(d.x, d.z));
+            return fabsf(ang) < PI * 0.5f;
+        }
+        return false;
+    }
+
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        if (state == STATE_STATUE)
+            return;
+
+        if (deflectsShot(enemy, hitType)) {
+            game->playSound(TR::SND_RICOCHET, pos, Sound::PAN);
+            vec3 p = getJoint(jointChest).pos + getDir() * 128.0f;
+            Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, getRoomIndex(), p);
+            if (spark && enemy)
+                spark->velocity = (enemy->pos - pos).normal();
+            return;
+        }
+
+        Enemy::hit(damage, enemy, hitType);
+    }
+
+    void slash(int bit, uint32 mask, int joint, float damage) {
+        if ((hitMask & bit) || !(touching() & mask))
+            return;
+        bite(joint, vec3(0.0f), damage);
+        hitMask |= bit;
+    }
+
+    virtual int getStateGround() {
+        if (state == STATE_STATUE) {
+            maxTurn   = 0.0f;
+            goalState = STATE_WAIT;
+            return STATE_WAIT;
+        }
+
+        if (!think(true))
+            return (state == STATE_WALK || state == STATE_WALK_DEF || state == STATE_ATTACK_R) ? goalState : state;
+
+        goalState = state;
+        bool alive = target && target->health > 0.0f;
+        bool guard = alive && targetInView && targetDist > SHIVA_CHOP_RANGE && target->hasWeaponDrawn();
+
+        switch (state) {
+            case STATE_WAIT :
+                hitMask = 0;
+                maxTurn = 0.0f;
+                if (!alive || mood == MOOD_SLEEP)
+                    return (randControl() < 0x200) ? STATE_WALK : STATE_WAIT;
+                if (targetCanAttack && targetDist < SHIVA_BACK_RANGE && !(randControl() & 3))
+                    return STATE_WALK_BACK;
+                if (targetCanAttack && targetDist < SHIVA_ATTACK_RANGE)
+                    return (randControl() < 0x4000) ? STATE_CHOP : STATE_ATTACK_R;
+                if (targetCanAttack && targetDist < SHIVA_CHOP_RANGE)
+                    return STATE_CHOP;
+                if (guard && (randControl() & 1))
+                    return STATE_WAIT_DEF;
+                return STATE_WALK;
+
+            case STATE_WAIT_DEF :
+                maxTurn = SHIVA_WALK_TURN;
+                if (!guard || targetDist < SHIVA_CHOP_RANGE || !(randControl() & 0x3F))
+                    return STATE_WAIT;
+                break;
+
+            case STATE_WALK :
+                hitMask = 0;
+                maxTurn = SHIVA_WALK_TURN;
+                if (guard)
+                    return goalState = STATE_WALK_DEF;
+                if (targetCanAttack && targetDist < SHIVA_CHOP_RANGE)
+                    return goalState = STATE_WAIT;
+                if (mood == MOOD_SLEEP && randControl() < 0x100)
+                    return goalState = STATE_WAIT;
+                break;
+
+            case STATE_WALK_DEF :
+                hitMask = 0;
+                maxTurn = SHIVA_WALK_TURN;
+                if (!guard || targetDist < SHIVA_CHOP_RANGE)
+                    return goalState = STATE_WALK;
+                break;
+
+            case STATE_ATTACK_R :
+                maxTurn = SHIVA_WALK_TURN;
+                slash(1, SHIVA_TOUCH_L | SHIVA_TOUCH_R, SHIVA_JOINT_R, SHIVA_SLASH_DAMAGE);
+                if (alive && targetCanAttack && targetDist < SHIVA_CHOP_RANGE)
+                    return goalState = STATE_ATTACK_L;
+                break;
+
+            case STATE_ATTACK_L :
+                maxTurn = SHIVA_WALK_TURN;
+                slash(2, SHIVA_TOUCH_L | SHIVA_TOUCH_R, SHIVA_JOINT_L, SHIVA_SLASH_DAMAGE);
+                break;
+
+            case STATE_CHOP :
+                maxTurn = SHIVA_WALK_TURN;
+                slash(1, SHIVA_TOUCH_L | SHIVA_TOUCH_R, SHIVA_JOINT_L, SHIVA_CHOP_DAMAGE);
+                break;
+
+            case STATE_WALK_BACK :
+                maxTurn = SHIVA_WALK_TURN;
+                break;
+        }
+        return state;
+    }
+
+    virtual int getStateDeath() {
+        if (state == STATE_DEATH)
+            return state;
+        return animation.setAnim(ANIM_DEATH);
+    }
+
+    virtual void updatePosition() {
+        updateStatue();
+
+        if (state == STATE_DEATH || state == STATE_STATUE) {
+            animation.overrideMask = 0;
+            return;
+        }
+
+        if (maxTurn > 0.0f)
+            turn(state == STATE_WALK || state == STATE_WALK_DEF, maxTurn);
+
+        Enemy::updatePosition();
+    }
+};
+
 #endif

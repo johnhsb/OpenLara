@@ -936,6 +936,10 @@ struct Lara : Character {
         poison = 0.0f;
     }
 
+    virtual bool hasWeaponDrawn() {
+        return !emptyHands();
+    }
+
     bool isYoung() {
         return level->id == TR::LVL_TR4_ANGKOR1 || level->id == TR::LVL_TR4_ANG_RACE;
     }
@@ -1638,15 +1642,29 @@ struct Lara : Character {
                 ((BreakableWindow*)object)->smash();
                 hits++;
             } else if (!bell && arm->target && checkHit(arm->target, p, hit, hit)) {
-                hits++;
-                TR::Entity::Type type = arm->target->getEntity().type;
-                ((Character*)arm->target)->hit(wpnGetDamage(), this);
+                Character *target = (Character*)arm->target;
                 hit -= d * 64.0f;
-                if (type != TR::Entity::SCION_TARGET)
-                    game->addEntity(TR::Entity::BLOOD, room, hit);
+                if (target->deflectsShot(this)) {
+                    Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, room, hit);
+                    if (spark && (level->version & TR::VER_TR3))
+                        spark->velocity = -d;
+                    float dist = (hit - p).length();
+                    if (dist < nearDist) {
+                        nearPos  = hit;
+                        nearDist = dist;
+                    }
+                } else {
+                    hits++;
+                    TR::Entity::Type type = arm->target->getEntity().type;
+                    target->hit(wpnGetDamage(), this);
+                    if (type != TR::Entity::SCION_TARGET)
+                        game->addEntity(TR::Entity::BLOOD, room, hit);
+                }
             } else {
                 hit -= d * 64.0f;
-                game->addEntity(TR::Entity::RICOCHET, room, hit);
+                Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, room, hit);
+                if (spark && (level->version & TR::VER_TR3))
+                    spark->velocity = -d;
 
                 float dist = (hit - p).length();
                 if (dist < nearDist) {
@@ -4526,10 +4544,20 @@ struct Lara : Character {
             int room;
             vec3 hit = trace(getRoomIndex(), p, t, room, false);
             if (target && checkHit(target, p, hit, hit)) {
-                ((Character*)target)->hit(SKIDOO_GUN_DAMAGE, this);
-                game->addEntity(TR::Entity::BLOOD, room, hit - d * 64.0f);
-            } else
-                game->addEntity(TR::Entity::RICOCHET, room, hit - d * 64.0f);
+                Character *enemy = (Character*)target;
+                if (enemy->deflectsShot(this)) {
+                    Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, room, hit - d * 64.0f);
+                    if (spark && (level->version & TR::VER_TR3))
+                        spark->velocity = -d;
+                } else {
+                    enemy->hit(SKIDOO_GUN_DAMAGE, this);
+                    game->addEntity(TR::Entity::BLOOD, room, hit - d * 64.0f);
+                }
+            } else {
+                Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, room, hit - d * 64.0f);
+                if (spark && (level->version & TR::VER_TR3))
+                    spark->velocity = -d;
+            }
         }
         game->playSound(SND_TR2_UZI_FIRE, pos, Sound::PAN);
     }

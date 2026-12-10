@@ -2450,7 +2450,7 @@ namespace TR {
             return (type >= ENEMY_DOPPELGANGER && type <= ENEMY_GIANT_MUTANT) || type == SCION_TARGET ||
                    (type >= ENEMY_DOG && type <= ENEMY_DRAGON_BACK) ||
                    (type >= ENEMY_SHARK && type <= ENEMY_MONK_2 && type != VEHICLE_SNOWMOBILE_BLACK) ||
-                   type == ENEMY_MONKEY || type == ENEMY_COBRA; // TR3, as they get their controllers
+                   type == ENEMY_MONKEY || type == ENEMY_COBRA || type == ENEMY_SHIVA; // TR3, as they get their controllers
         }
 
         bool isBigEnemy() const {

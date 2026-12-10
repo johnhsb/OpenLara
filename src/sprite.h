@@ -140,4 +140,114 @@ struct BloodSpray : Sprite {
     }
 };
 
+// ricochet of TR3 is a brief flash plus metallic sparks flying off the surface (the level has no ricochet sprite)
+#define RICOCHET_SPARK_MAX   12
+#define RICOCHET_SPARK_LIFE  16
+#define RICOCHET_FLASH_LIFE  4
+#define RICOCHET_SPARK_SIZE  7.0f
+
+struct RicochetSpark : Sprite {
+
+    struct Particle {
+        vec3  pos, prev, vel;
+        float gravity, size;
+        int   life, lifeMax;
+    } particles[RICOCHET_SPARK_MAX];
+
+    int   count;
+    int   life;
+    float tick;
+
+    RicochetSpark(IGame *game, int entity) : Sprite(game, entity, true, FRAME_ANIMATED), count(0), life(RICOCHET_SPARK_LIFE), tick(0.0f) {}
+
+    void init() {
+        vec3 dir = (velocity.length2() > EPS) ? velocity.normal() : vec3(0.0f, -0.5f, 0.0f);
+        vec3 up  = fabsf(dir.y) < 0.9f ? vec3(0.0f, 1.0f, 0.0f) : vec3(1.0f, 0.0f, 0.0f);
+        vec3 right = dir.cross(up).normal();
+        up = right.cross(dir).normal();
+
+        count = 8 + (rand() & 3);
+        for (int i = 0; i < count; i++) {
+            Particle &p = particles[i];
+            float spread = 0.25f + randf() * 0.95f;
+            float phi    = randf() * PI * 2.0f;
+            vec3  d      = (dir + (right * cosf(phi) + up * sinf(phi)) * spread).normal();
+            float spd    = 22.0f + randf() * 34.0f;
+
+            p.pos     = pos + d * (4.0f + randf() * 12.0f);
+            p.prev    = p.pos;
+            p.vel     = d * spd + vec3(0.0f, -6.0f - randf() * 12.0f, 0.0f);
+            p.gravity = 2.0f + randf() * 2.0f;
+            p.size    = 4.0f + randf() * (RICOCHET_SPARK_SIZE - 4.0f);
+            p.lifeMax = 9 + (rand() % (RICOCHET_SPARK_LIFE - 8));
+            p.life    = p.lifeMax;
+        }
+    }
+
+    virtual void update() {
+        if (!count)
+            init();
+
+        tick += Core::deltaTime * 30.0f;
+        while (tick >= 1.0f) {
+            tick -= 1.0f;
+
+            if (--life <= 0) {
+                game->removeEntity(this);
+                return;
+            }
+
+            for (int i = 0; i < count; i++) {
+                Particle &p = particles[i];
+                if (p.life <= 0)
+                    continue;
+                p.life--;
+                p.prev   = p.pos;
+                p.vel.y += p.gravity;
+                p.vel.x *= 0.92f;
+                p.vel.z *= 0.92f;
+                p.pos   += p.vel;
+            }
+        }
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (!count) return;
+
+        float lived = float(RICOCHET_SPARK_LIFE - life) + tick;
+
+        // brief bright impact flash using the soft puff at MISC_SPRITES[0]
+        if (lived < float(RICOCHET_FLASH_LIFE) && getEntity().modelIndex < 0) {
+            float fk = 1.0f - lived / float(RICOCHET_FLASH_LIFE);
+            vec3  fc = vec3(128.0f, 112.0f, 64.0f) * fk;
+            vec3  fv = pos - Core::viewPos.xyz();
+            const TR::SpriteSequence &seq = getSequence();
+            mesh->addDynSpriteSized(seq.sStart, short3(int16(fv.x), int16(fv.y), int16(fv.z)), int16(24.0f + 24.0f * (1.0f - fk)), Color32(uint8(fc.x), uint8(fc.y), uint8(fc.z), 255));
+        }
+
+        for (int i = 0; i < count; i++) {
+            Particle &p = particles[i];
+            if (p.life <= 0)
+                continue;
+
+            float age = float(p.lifeMax - p.life) + tick;
+            float k   = clamp(age / float(p.lifeMax), 0.0f, 1.0f);
+            // white-yellow -> gold-orange -> dark red -> black (sprite shader doubles color, additive blend)
+            vec3 c = k < 0.35f ? vec3(128.0f, 124.0f, 88.0f).lerp(vec3(128.0f, 76.0f, 16.0f), k / 0.35f)
+                               : vec3(128.0f, 76.0f, 16.0f).lerp(vec3(0.0f, 0.0f, 0.0f), (k - 0.35f) / 0.65f);
+
+            vec3 cur  = p.prev.lerp(p.pos, tick);
+            vec3 tail = cur - p.vel * 0.45f;
+            float s   = max(2.0f, p.size * (1.0f - k * 0.5f));
+
+            vec3 v0 = cur - Core::viewPos.xyz();
+            mesh->addDynFlat(short3(int16(v0.x), int16(v0.y), int16(v0.z)), int16(s), Color32(uint8(c.x), uint8(c.y), uint8(c.z), 255));
+
+            vec3 v1 = tail - Core::viewPos.xyz();
+            vec3 ct = c * 0.55f;
+            mesh->addDynFlat(short3(int16(v1.x), int16(v1.y), int16(v1.z)), int16(max(1.0f, s * 0.7f)), Color32(uint8(ct.x), uint8(ct.y), uint8(ct.z), 255));
+        }
+    }
+};
+
 #endif

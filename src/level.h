@@ -1518,7 +1518,8 @@ struct Level : IGame {
             case TR::Entity::WATER_SPLASH          :
             case TR::Entity::SMOKE                 :
             case TR::Entity::SPARKLES              : return new Sprite(this, index, true, Sprite::FRAME_ANIMATED);
-            case TR::Entity::RICOCHET              : return new Sprite(this, index, true, Sprite::FRAME_RANDOM);
+            case TR::Entity::RICOCHET              : if (level.version & TR::VER_TR3) return new RicochetSpark(this, index); // fall through
+                                                      return new Sprite(this, index, true, Sprite::FRAME_RANDOM);
             case TR::Entity::CENTAUR_STATUE        : return new CentaurStatue(this, index);
             case TR::Entity::CABIN                 : return new Cabin(this, index);
             case TR::Entity::MUZZLE_FLASH          : return new MuzzleFlash(this, index);
@@ -1574,6 +1575,7 @@ struct Level : IGame {
             case TR::Entity::ENEMY_WINSTON          : return new Winston(this, index);
             case TR::Entity::ENEMY_MONKEY           : return new Monkey(this, index);
             case TR::Entity::ENEMY_COBRA            : return new Cobra(this, index);
+            case TR::Entity::ENEMY_SHIVA            : return new Shiva(this, index);
 
             case TR::Entity::CRYSTAL_PICKUP         : return new CrystalPickup(this, index);
             case TR::Entity::STONE_ITEM_1           :
@@ -3093,7 +3095,7 @@ struct Level : IGame {
             if (mesh->transparent != 1)
                 return;
             isModel = false;
-        } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER && entity.type != TR::Entity::PARTICLE_FIRE_2) {
+        } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER && entity.type != TR::Entity::PARTICLE_FIRE_2 && !((level.version & TR::VER_TR3) && entity.type == TR::Entity::RICOCHET)) {
             isModel = entity.modelIndex > 0;
             if (isModel) {
                 if (!mesh->models[controller->getModel()->index].geometry[mesh->transparent].count) return;

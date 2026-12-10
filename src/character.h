@@ -142,6 +142,8 @@ struct Character : Controller {
     virtual bool spring() { return false; }
     virtual void addPoison(float amount) {}
     virtual void curePoison() {}
+    virtual bool hasWeaponDrawn() { return false; }
+    virtual bool deflectsShot(Controller *attacker, TR::HitType hitType = TR::HIT_DEFAULT) { return false; }
 
     virtual void  updateVelocity()      {}
     virtual void  updatePosition()      {}
