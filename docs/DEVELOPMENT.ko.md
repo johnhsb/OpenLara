@@ -129,6 +129,8 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 | 난파선 갑판의 경사 구덩이 (미끄러져 턱 위로 빠져나옴) | `deck.tr2 --pos=84,30619,1905,29595,90` |
 | 부유섬 원반 발사기 60 (방 73의 1회성 트리거 칸, 발사기 60·82를 켬) | `floating.tr2 --pos=73,38400,-2560,64000,0` (세이브에서는 `--load --activate=60`) |
 | 베니스 (README 예시) | `venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2` |
+| TR3 사원 유적 (시바, 함정) | `data/TEMPLE.TR2` (macOS/Windows CLI는 `--level=` 없이 `.tr2` 경로를 위치 인자로 전달) |
+| TR3 갠지스 강 (쿼드바이크·독수리) | `data/QUADCHAS.TR2` |
 
 - 해상 플랫폼(`rig.tr2`)의 점프 후 잡기 확인 위치: 방 22의 `(28772, -5376, 73393)`에서 서쪽을 보고 선 자리. 방 23의 턱(`y = -6912`)까지 한 칸짜리 해치를 건너뛰며, 점프 정점에서 손이 턱보다 `5`만큼만 높아 점프 수치가 조금만 달라도 실패합니다.
 - 저택 엔딩은 숨어 있는 적도 남은 적으로 세므로 레벨을 끝까지 진행해야 합니다. 하네스에서는 적을 모두 죽이는 임시 훅으로 확인했습니다.
@@ -381,6 +383,9 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | 매 프레임 트는 소리의 할당 | `Level::playSound`가 샘플 `Stream`을 먼저 만들던 문제 → `Sound::playAgain()`으로 재생 중인 채널을 먼저 찾고 없을 때만 생성(정지 대기 채널 제외) | `a589a54` |
 | 얼음 아래 얇은 공기층 | 얼음 궁전 방 29 위의 방 18은 높이 256짜리 공기 방이라 떠올라 숨 쉴 수 있음(원작 규칙과 동일) | - |
 | TR3 비·눈(날씨 효과) | 원작처럼 바람 플래그 방의 바닥~천장 사이에만, 물·실내에서 소멸(TRX `fx/weather.c`). 낙하 속도는 원작 그대로 틱당 `vel.y × 8`(16~23). 동적 스프라이트 배치는 6144 인덱스가 차면 그리므로 셰이더·텍스처 설정을 쿼드 추가 전에(`setupDynSprites`). 아틀라스의 `whiteFX`는 작은 쿼드에서 밉맵 번짐 → `Core::whiteTex`·자체 텍스처 사용. 스프라이트 셰이더는 알파 0.5 이하를 버리므로 부드러운 텍스처는 rgb로 밝기를 주고 알파 255. 빗줄기는 꼭짓점 색 그라데이션(위 투명→아래 연청)이어야 흰 선으로 안 보임. 스폰은 라라 주위 원 전체에 고르게(시야 쐐기로 하면 돌 때 양·속도가 달라 보임). 소프트웨어·휴대 GAPI와 float/half 텍스처 없는 GPU는 강제로 끔. 비용 약 0.07 ms/프레임 | `03ff51c` |
+| TR3 `LARA_SKIN` vs `LARA` 애니메이션 모델(`animModel`) | TR3/TR4에서 `Lara` 생성자가 스킨 메시 렌더링을 위해 `level->entities[entity].modelIndex`를 `LARA_SKIN`(타입 `2315`, 기준 인덱스 `561/571`, 더미 애니뿐)으로 덮어쓰는 반면 `animation.model`은 `LARA`(`base = 0`)를 유지함. 차량 하차·`reset()`·`setSaveData()`·`updateExtra()`·`updateOverrides()`에서 `animation.setModel(getModel())`을 부르면 `LARA_SKIN`으로 바뀌어 `561 + 11 >= 571` 배열 초과(`frameA` `SIGSEGV` 크래시) 또는 경계 검사 후 더미 0번 포즈 고정 발생 → `laraSkin` 교체 전 `animModel = animation.model`을 저장해 애니메이션 복원은 항상 `animModel` 사용 | `tr3` |
+| TR3 쿼드바이크(`VEHICLE_QUADBIKE`, `LARA_UPV` 슬롯 11) 및 차량 공용 안전성 | TR3 슬롯 11의 탑승/하차 키프레임 루트 X 오프셋 부호가 TR2 스노모빌과 반대(`GET_ON_R=9`/`GET_OFF_R=10` `+385/+367`, `GET_ON_L=23`/`GET_OFF_L=24` `-370/-359`, `QUAD_GET_OFF_DIST=360`). 하차 애니(`fr=4`)가 0번 시트 키프레임으로 루프하므로 `Controller::updateAnimation(true)` 뒤 `frameIndex >= framesCount - fr`에서 하차해 끝 프레임 움찔거림 제거. `checkCollisions()` 탑승 시 `collisionOffset`/`flowVelocity` 초기화 후 같은 프레임 `move()` 건너뛰기, `setSaveData()`에서 `Character::setSaveData()` 전 `animModel` 복원, `checkInteraction()` 차량 차단(차량 상태 `2`/`13`과 도보 `STATE_STOP`/`STATE_TREAD` 번호 충돌 방지), `ANIM_CMD_KILL`의 라라 비활성화 방지 적용. `QUADCHAS.TR2` 원본의 범위 초과 `nextFrame`(`Model 16 anim[5]` → `2@168` vs `110..126`) 대응을 위해 `Animation::setAnim`/`updateInfo`/`getFrame`에 경계 검사 및 클램핑 추가 | `tr3` |
+| TR3 시바 방어·함정·몸 불꽃·아이템 이름 | `Character::deflectsShot()`으로 시바의 칼 교차 방어 상태 정면 사격만 튕겨내고 후면 타격 허용, TR3에는 `RICOCHET` 스프라이트가 없어 가산 블렌딩 `RicochetSpark` 입자 사용(`82900a6`). TR3 `FLAME`은 `MISC_SPRITES`를 쓰므로 `renderFlames()`가 프레임을 순환하지 않고 고정 체형 크기로 렌더링(`3c1332e`). 21개 레벨 공식 퍼즐/열쇠/퀘스트 이름은 `TOMBPC.DAT`(XOR `0xA5`)에서 추출하고 `ko_glyphs.py`로 한글 601자 반영(`e7e05a2`). macOS/Windows CLI는 `--level=` 없이 위치 인자(`data/QUADCHAS.TR2`)로 레벨을 지정 | `82900a6`, `e7e05a2`, `3c1332e` |
 
 ### 8.7 자막·문자열
 

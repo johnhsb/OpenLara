@@ -49,7 +49,7 @@ Built on top of upstream commit `3b268ca` (2026-07-26) with **322 commits** on `
 | **Objects & Triggers** | Strict `HEAVY`/`ANTITRIGGER`/`COMBAT` rules, one-shot exhaustion, timed-switch idle-only re-press, deferred `CAMERA_TARGET`, portal-tracking darts/discs, re-arming springboards, post-flip falling boulders/bodies, automatic key-in-keyhole alignment |
 | **Graphics & Audio** | Detail-blended HD texture packs, Sobel normal maps, distance fog, sky clouds/horizon seam, dynamic lights, procedural molten lava & shader flames, interactive object highlight, HD Lara face textures, per-instance loop sound stop & `playAgain` deduplication |
 | **Saves, CLI & Platforms** | 16 save slots (`savegame_01..16.dat`), level select & play time, `F` FPS / `F11` position & `positions.txt` / `F12` screenshots, `--pos`/`--give`/`--activate`/`--load`, per-game save dirs, 64-bit Windows/PDB crash dumps, Linux x64/ARM64 (glibc 2.34 + GLES2 fallback), macOS Universal, Web (IndexedDB + `serve.py`) |
-| **Tomb Raider III** | Early foundation on `main` (duck/crawl/sprint, swamp, monkey AI, blood spray, water current, torch flame, piranha shoal, PC save crystal heal); ongoing work continues on the `tr3` branch |
+| **Tomb Raider III** | Active development on `tr3` — India Levels 1–3 gameplay implemented (duck/crawl/sprint, monkey swing, poison, swamp, Monkey, Cobra, Shiva + ricochet sparks, Vulture, Quadbike, TorchFlame, SideFlame, PiranhaShoal, Temple Ruins traps, official 21-level item names, PC save crystal heal) |
 
 ---
 
@@ -172,7 +172,7 @@ This section documents only the **finalized behavior currently present in the co
 * **Game-Specific Enemy Implementations**:
   * **TR1 (`src/enemy_tr1.h`)**: 19 TR1-exclusive enemies split out cleanly with `targetZone()`, `randControl()`, and `Bat` `flyHeight` fixes.
   * **TR2 (`src/enemy_tr2.h`)**: Complete roster — `MaskedGoon` (1–3, shared animations), `ShotgunGoon`, `KnifeGoon`, `Gunman1`, `Gunman2` & Flamethrower (`FlameStream`), `Mercenary` (1–3), `SkidooDriver` (black snowmobile entity with separate rider animation, dual guns, crash/dismount spawning rideable `VEHICLE_SNOWMOBILE_BLACK`), `ClubThug` (1–2, 2–4 click climb/drop), `Yeti` (climb + kill animation), `BirdGuardian` (ends level on death), `Monk` (1–2), `Winston` (freezer lock), `Dog`, `Tiger`, `Mouse`, `Spider` (leap + non-fiery shatter), `SpiderGiant`, `Crow` / `Eagle`, `Moray` (1–2, untargetable, `walledFrom() = false`), `Diver` (harpoon + float on death), `Shark` (kill animation) & `Barracuda`, `XianSpearman` & `XianKnight` (layer-1 statue mesh-swap awakening/petrification, Knight flight when out of ground1 zone), and **Bartoli → Dragon** (`Bartoli` 3x `SphereOfDoom` transformation → `Dragon` + synchronized `DragonBack`, 300 HP, resurrection after 330 ticks unless Lara pulls the dagger within the side window, halting animation during sink, spawning `DRAGON_BONES_FRONT/BACK`, and firing a `HEAVY` trigger at `-240`).
-  * **TR3 (`src/enemy_tr3.h`)**: `Monkey` — peaceful until damaged by Lara, 2–4 click climb/drop, absorbs overlapping AI markers (`AI_GUARD`/`AMBUSH`/`PATROL_1`/`MODIFY`/`FOLLOW`), steals `MEDIKIT_SMALL` to ambush markers or `KEY_ITEM_4` until death with head/mesh swaps, persisted in `SaveEntity::monkey`.
+  * **TR3 (`src/enemy_tr3.h`, `src/enemy_tr2.h`)**: `Monkey` — peaceful until damaged by Lara, 2–4 click climb/drop, absorbs overlapping AI markers (`AI_GUARD`/`AMBUSH`/`PATROL_1`/`MODIFY`/`FOLLOW`), steals `MEDIKIT_SMALL` to ambush markers or `KEY_ITEM_4` until death with head/mesh swaps, persisted in `SaveEntity::monkey`. `Cobra` — coiled/awake/strike states inflicting TR3 `poison` (pulsing yellow-green health bar, gradual drain, cured by medikits). `Shiva` — statue awakening, dual-sword slashes, frontal shot deflection (`Character::deflectsShot()`) with additive `RicochetSpark` particles while rear shots deal damage, dropping twin scimitars on death. `ENEMY_VULTURE` reuses TR2 `Crow` (`eagle = true`, 18 HP, preserving mid-air spawn).
 
 ### 5. Triggers, Level Progression & Script Rules
 
@@ -201,11 +201,12 @@ This section documents only the **finalized behavior currently present in the co
 
 ### 6. Objects, Traps, Mechanisms & Vehicles
 
-* **Vehicles (`src/objects_tr2.h`: `Vehicle`, `SpeedBoat`, `Snowmobile`)**:
+* **Vehicles (`src/objects_tr2.h`, `src/objects_tr3.h`: `Vehicle`, `SpeedBoat`, `Snowmobile`, `Quadbike`)**:
   * Shared fixed-30fps physics (up to 4 substeps/frame) using original integer angles and trig tables. `Vehicle::getHeight()` merges `getFloorInfo()` so vehicles drive across object floors (trapdoor bridges, etc.) without falling through.
   * **Speedboat**: 5-point buoyancy pitch/roll, speeds (`90` normal / `30` walk / `140` boost / `-20` reverse), gondola push (< 80) or smash (`>= 80`), physical water ripples or wake sprites, hull depth occluder (`renderBoatWaterOccluders`) keeping water out of the hull, and `TrapMine` detonation (destroys boat/Lara, triggers `HEAVY`, chain-detonates all mines).
   * **Snowmobile (Red & Armed Black)**: Momentum drift and slope sliding (`100` / `50` / `150` boost / `-30` reverse), runs over ground enemies, pushes off enemy snowmobiles, animated track belt & snow sprites, auto-aiming dual machine guns on the black model (`±30°`, 8 blocks, 3 dmg/tick), and lethal-drop `letGo` (> 154 fall speed) causing the abandoned vehicle to explode on impact.
-  * **Save/Load**: Mounted states (boats, snowmobiles, zipline, special anims) are not serialized into Lara's state; loading dismounts Lara cleanly while preserving vehicle world positions.
+  * **Quadbike (TR3 `VEHICLE_QUADBIKE`)**: Reuses `Vehicle` physics with TR3's 29-animation `LARA_UPV` (slot 11) state machine, stationary turbo rev-boost (`DASH` + gas), enemy ramming, water bail-out (`FLAG_SUBMERGED`, sinking to the floor), and engine audio (`152..156`). Mounts skip same-frame `move()` and `checkInteraction()`; dismounts and save loads restore `Lara::animModel` (`LARA`, base 0) rather than `LARA_SKIN` (`2315`) so TR3 animations never index out of bounds.
+  * **Save/Load**: Mounted states (boats, snowmobiles, quadbike, zipline, special anims) are not serialized into Lara's state; loading dismounts Lara cleanly and restores `animModel` before `Character::setSaveData()` while preserving vehicle world positions.
 * **Traps & Mechanisms**:
 
 | Object / Trap | Finalized Condition & Processing (`objects.h`, `objects_tr1/2/3.h`) |
@@ -221,7 +222,7 @@ This section documents only the **finalized behavior currently present in the co
 | **Elevator (Opera House)** | 2×2 shaft dynamically computes floor/ceiling per door state (`liftFloor()`, closed doors act as walls); waits 3 s then descends `22×256` when active or returns when inactive, syncing Lara's Y position. |
 | **Earthquake, Helicopter, Alarms & Ambient** | `EarthquakeTR2` shakes/plays rumble and randomly activates same-room `TRAP_FLAME_EMITTER` or `TRAP_CEILING_1`; `Helicopter` spins until `flags.once` then takes off and hides; `SoundAlarm` (flashing light + loop), `ClockChimes`, `DoorBell`, `BurglarAlarm`, `SoundSource` (birds/water drops). |
 | **Keyhole Alignment** | For TR2/TR3, `KeyItemInv::initPose()` runs 3×3 Jacobi eigendecomposition on the key mesh vertices to orient the narrower blade end into the keyhole plate (40% inset) and locks its transform matrix. |
-| **TR3 Objects (`objects_tr3.h`)** | `TorchFlame` (harmless core + up to 16 rising flame licks using 4 puff sprites + dynamic light/sound) and `PiranhaShoal` (1 leader + 24 boids, attacks Lara in `anchorRoom` at 4 dmg/tick within 256 radius, rendered as shimmering dynamic sprite triangles). |
+| **TR3 Objects (`objects_tr3.h`)** | `TorchFlame` (harmless core + up to 16 rising flame licks using 4 puff sprites + dynamic light/sound), `SideFlame` (`PARTICLE_FIRE_4` horizontal flame jet puffs igniting/damaging Lara), `PiranhaShoal` (1 leader + 24 boids, attacks Lara in `anchorRoom` at 4 dmg/tick within 256 radius, rendered as shimmering dynamic sprite triangles), `Quadbike` (reusing `Vehicle`), plus TR2 trap reuse for `TRAP_WALL_KNIFE_BLADE` and `TRAP_SPIKES_VERT` with TR3 spike audio (`147`/`145`). |
 
 ### 7. Graphics, Shaders & Rendering
 

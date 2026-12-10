@@ -49,7 +49,7 @@
 | **오브젝트·트리거** | `HEAVY`/`ANTITRIGGER`/`COMBAT` 엄격 적용, 일회성 소진, 시간제 스위치 정지 시에만 재입력, `CAMERA_TARGET` 지연 적용, 포털 추적 다트·원반, 재무장 스프링보드, 플립 후 볼더·시체 낙하, 열쇠 구멍 자동 자세 정렬 |
 | **그래픽·오디오** | 디테일 합성 HD 텍스처 팩, Sobel 노멀 맵, 원경 안개, 구름·지평선 하늘, 동적 조명, 절차적 용암·불꽃 셰이더, 상호작용 오브젝트 강조, 라라 고해상도 얼굴, 인스턴스별 반복음 정지 및 `playAgain` 중복 방지 |
 | **세이브·CLI·플랫폼** | 저장 슬롯 16개(`savegame_01..16.dat`), 레벨 선택·플레이 시간, `F` FPS / `F11` 위치·`positions.txt` / `F12` 스크린샷, `--pos`/`--give`/`--activate`/`--load`, 게임별 세이브 폴더, Windows x64·PDB 크래시 덤프, Linux x64·ARM64(glibc 2.34 + GLES2 폴백), macOS Universal, 웹(IndexedDB·`serve.py`) |
-| **Tomb Raider III** | `main`에 초기 기반 반영(웅크리기·기어가기·전력질주, 늪, 원숭이 AI, 피 스프레이, 물살, 벽 횃불, 피라냐 떼, PC 세이브 크리스탈 회복); 후속 구현은 `tr3` 브랜치에서 진행 중 |
+| **Tomb Raider III** | `tr3` 브랜치 개발 진행 중 — 인도 1~3레벨 구현 완료(웅크리기·기어가기·전력질주·몽키 스윙, 독 시스템, 늪, 원숭이·코브라·시바+도탄 불꽃·독수리, 쿼드바이크, 벽 횃불·수평 화염 분사기·피라냐 떼, 사원 유적 함정, 21개 레벨 공식 아이템 이름, PC 세이브 크리스탈 회복) |
 
 ---
 
@@ -172,7 +172,7 @@
 * **게임별 적 구현**:
   * **TR1 (`src/enemy_tr1.h`)**: TR1 전용 적 19종 분리, `targetZone()`/`randControl()` 및 `Bat` 비행 고도 보정.
   * **TR2 (`src/enemy_tr2.h`)**: 전 적 구현 — `MaskedGoon`(1~3, 애니메이션 공유), `ShotgunGoon`, `KnifeGoon`, `Gunman1`, `Gunman2`·화염방사병(`FlameStream`), `Mercenary`(1~3), `SkidooDriver`(블랙 스노모빌 본체+별도 운전자 애니메이션, 양쪽 기관총, 사망 시 탑승 가능한 `VEHICLE_SNOWMOBILE_BLACK` 생성), `ClubThug`(1~2, 2~4클릭 등반/낙하), `Yeti`(등반+처형 연출), `BirdGuardian`(사망 시 레벨 종료), `Monk`(1~2), `Winston`(냉동고 빙결), `Dog`, `Tiger`, `Mouse`, `Spider`(도약+비폭발 파편 분해), `SpiderGiant`, `Crow`/`Eagle`, `Moray`(1~2, 조준 불가·`walledFrom() = false`), `Diver`(작살+사망 부상), `Shark`(처형 연출)·`Barracuda`, `XianSpearman`/`XianKnight`(레이어 1 석상 메시 스왑 기상·석화, 검병 타 존 시 비행 전환), **바르톨리 → 드래곤**(3단 `SphereOfDoom` 변신 → `Dragon`+`DragonBack`, HP 300, 330틱 후 부활 전 측면에서 단검 추출 시 애니메이션 정지 후 침강하며 `DRAGON_BONES_FRONT/BACK` 생성 및 `-240`틱 `HEAVY` 트리거).
-  * **TR3 (`src/enemy_tr3.h`)**: `Monkey` — 라라에게 피격 전까지 평화, 2~4클릭 등반/낙하, `AI_GUARD`/`AMBUSH`/`PATROL_1`/`MODIFY`/`FOLLOW` 마커 해석, `MEDIKIT_SMALL` 매복 지점 운반 및 `KEY_ITEM_4` 탈취(메시 스왑·`SaveEntity::monkey` 저장 포함).
+  * **TR3 (`src/enemy_tr3.h`, `src/enemy_tr2.h`)**: `Monkey` — 라라에게 피격 전까지 평화, 2~4클릭 등반/낙하, `AI_GUARD`/`AMBUSH`/`PATROL_1`/`MODIFY`/`FOLLOW` 마커 해석, `MEDIKIT_SMALL` 매복 지점 운반 및 `KEY_ITEM_4` 탈취(메시 스왑·`SaveEntity::monkey` 저장 포함). `Cobra` — 똬리·경계·공격 상태 및 TR3 독(`poison`) 부여(황녹색 맥동 체력바·지속 피해·구급약 해독). `Shiva` — 석상 기상, 쌍검 베기, 칼 교차 방어 중 정면 사격 도탄(`Character::deflectsShot()`) 및 가산 블렌딩 `RicochetSpark` 불꽃 연출(후면 사격은 정상 피해), 처치 시 쌍검 드롭. `ENEMY_VULTURE`는 TR2 `Crow` 재활용(`eagle = true`, HP 18, 공중 스폰 유지).
 
 ### 5. 트리거, 레벨 진행 및 스크립트 규칙
 
@@ -201,11 +201,12 @@
 
 ### 6. 오브젝트, 함정, 장치 및 탈것
 
-* **탈것 (`src/objects_tr2.h`: `Vehicle`, `SpeedBoat`, `Snowmobile`)**:
+* **탈것 (`src/objects_tr2.h`, `src/objects_tr3.h`: `Vehicle`, `SpeedBoat`, `Snowmobile`, `Quadbike`)**:
   * 30fps 고정 스텝(프레임당 최대 4스텝)과 원작 정수 각도·삼각함수를 공유합니다. `Vehicle::getHeight()`가 `getFloorInfo()`를 함께 조회해 닫힌 트랩도어·다리 같은 오브젝트 바닥 위를 정상 주행합니다.
   * **스피드보트**: 5점 부력 피치/롤, 속도(기본 `90` / 걷기 `30` / 부스트 `140` / 후진 `-20`), 곤돌라 밀어내기(< 80) 및 충돌 파괴(`>= 80`), 물리 물보라·항적 스프라이트, 보트 선체 깊이 오클루더(`renderBoatWaterOccluders`), 기뢰(`TrapMine`) 충돌 시 보트·라라 폭파 + `HEAVY` 트리거 + 전 기뢰 연쇄 폭발.
   * **스노모빌(적색·무장 흑색)**: 관성 드리프트·경사 미끄러짐(`100`/`50`/`150` 부스트/`-30`), 일반 적 로드킬, 적 스노모빌 측면 밀어내기, 트랙 벨트·눈보라 렌더링, 무장형 양쪽 기관총 자동 조준(전방 ±30°·8블록·발당 3 피해), 치명 낙하(`> 154`) 시 공중 이탈(`letGo`) 및 착지 폭발.
-  * **세이브/로드**: 탈것·집라인·특수 애니메이션 탑승 상태는 저장하지 않고 로드 시 하차 처리하며, 탈것 자체 위치는 복원합니다.
+  * **쿼드바이크 (TR3 `VEHICLE_QUADBIKE`)**: `Vehicle` 물리를 재활용하며 TR3 29개 애니메이션(`LARA_UPV` 슬롯 11) 상태 머신, 정지 터보 부스트(`DASH` + 가속), 적 로드킬, 침수 하차(`FLAG_SUBMERGED`, 바닥 침강), 엔진음(`152..156`)을 지원합니다. 탑승 프레임 `move()` 중복 실행 및 주행 중 `checkInteraction()` 오동작을 차단하고, 하차·세이브 로드 시 `LARA_SKIN`(`2315`)이 아닌 `Lara::animModel`(`LARA`, 기준 0)로 복원해 TR3 애니메이션 배열 초과 크래시를 방지합니다.
+  * **세이브/로드**: 탈것·집라인·특수 애니메이션 탑승 상태는 저장하지 않고 로드 시 `Character::setSaveData()` 이전에 하차 및 `animModel` 복원을 처리하며, 탈것 자체 위치는 복원합니다.
 * **함정 및 장치**:
 
 | 오브젝트 / 함정 | 최종 확정 작동 조건 및 처리방식 (`objects.h`, `objects_tr1/2/3.h`) |
@@ -221,7 +222,7 @@
 | **엘리베이터 (오페라)** | 2×2 샤프트의 바닥·천장을 문 개폐에 따라 동적 계산(`liftFloor()`, 닫힌 문은 벽 차단). 3초 대기 후 `22×256` 하강/복귀하며 라라 Y 위치 동기화. |
 | **지진·헬리콥터·경보·환경음** | `EarthquakeTR2`는 진동·지진음과 함께 같은 방 `TRAP_FLAME_EMITTER`/`TRAP_CEILING_1` 무작위 활성화; `Helicopter`는 `flags.once` 시 이륙 후 숨김; `SoundAlarm`(점멸 광원+경보음), `ClockChimes`, `DoorBell`, `BurglarAlarm`, `SoundSource`(새소리·물방울). |
 | **열쇠 구멍 모델 장착** | TR2/TR3에서 `KeyItemInv::initPose()`가 정점 공분산 3×3 야코비 고유값 분해로 좁은 날 방향을 벽 안쪽 40% 깊이에 자동 정렬 후 변환 행렬 고정. |
-| **TR3 오브젝트 (`objects_tr3.h`)** | `TorchFlame`(벽 횃불 코어 + 최대 16개 상승 불길 퍼프 + 동적 광원/소리) 및 `PiranhaShoal`(리더 1+피라냐 24마리, `anchorRoom` 진입 시 추적·반경 256 내 4 피해/틱, 반짝이는 동적 삼각형 렌더링). |
+| **TR3 오브젝트 (`objects_tr3.h`)** | `TorchFlame`(벽 횃불 코어 + 최대 16개 상승 불길 퍼프 + 동적 광원/소리), `SideFlame`(`PARTICLE_FIRE_4` 수평 화염 분사기 퍼프 및 점화/피해), `PiranhaShoal`(리더 1+피라냐 24마리, `anchorRoom` 진입 시 추적·반경 256 내 4 피해/틱, 반짝이는 동적 삼각형 렌더링), `Quadbike`(`Vehicle` 재활용), TR2 함정을 재활용한 `TRAP_WALL_KNIFE_BLADE`·`TRAP_SPIKES_VERT` 및 TR3 가시 효과음(`147`/`145`). |
 
 ### 7. 그래픽, 셰이더 및 렌더링
 

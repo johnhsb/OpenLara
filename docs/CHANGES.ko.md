@@ -167,13 +167,21 @@
 ## 7. 코드 구조
 
 - TR1·TR2·TR3의 적과 오브젝트를 전용 헤더로 분리(`enemy_tr1.h`, `enemy_tr2.h`, `enemy_tr3.h`, `objects_tr1.h`, `objects_tr2.h`, `objects_tr3.h`), 공용 코드는 `enemy.h`와 `objects.h`에 유지
-- 탈것 물리는 공용 `Vehicle` 기반 클래스로 묶어 보트와 스노모빌이 공유
+- 탈것 물리는 공용 `Vehicle` 기반 클래스로 묶어 보트·스노모빌·TR3 쿼드바이크가 공유
+
+---
+
+## 8. Tomb Raider III (`tr3` 브랜치 진행 중)
+
+- **라라 및 시스템**: 웅크리기·기어가기·전력질주, 천장 몽키 스윙, TR3 독 시스템(황녹색 맥동 체력바·지속 피해·구급약 해독), 21개 전 레벨 공식 퍼즐·열쇠·퀘스트 이름(`TOMBPC.DAT` 기준, 한글 글리프 601자 확장), `LARA_SKIN`과 분리된 `Lara::animModel` 복원 및 `Animation` 경계 검사·클램핑
+- **적**: `Monkey`(AI 마커·아이템 탈취), `Cobra`(독 공격), `Shiva`(석상 기상·정면 칼 방어 도탄 및 가산 블렌딩 `RicochetSpark` 불꽃·쌍검 드롭), `ENEMY_VULTURE`(TR2 `Crow` 재활용)
+- **오브젝트·함정·탈것**: `TorchFlame`, `SideFlame`(`PARTICLE_FIRE_4` 수평 화염 분사기), `PiranhaShoal`, `TRAP_WALL_KNIFE_BLADE`·`TRAP_SPIKES_VERT`(TR2 함정 재활용 + TR3 효과음), TR3 라라 몸 불꽃 렌더링 수정, `Quadbike`(`VEHICLE_QUADBIKE`, `Vehicle` 재활용 + 슬롯 11 애니메이션·터보 부스트·적 로드킬·침수 하차)
 
 ---
 
 ## 알려진 차이
 
-- Tomb Raider III는 `tr3` 브랜치에서 구현 중입니다. `main`에 들어간 초기 작업(라라 동작, 늪, 원숭이, 물살, 횃불, 피라냐)은 TR3 레벨에서만 동작하며, TR3는 아직 플레이를 지원하지 않습니다. TR4 이후는 업스트림 그대로입니다.
+- Tomb Raider III는 `tr3` 브랜치에서 구현 중입니다(인도 1~3레벨 핵심 구현 완료, 후속 챕터 진행 중). TR4 이후는 업스트림 그대로입니다.
 - TR2에서 원작과 다르게 남겨 둔 것 (본편 진행에는 영향 없음):
   - 저택 어설트 코스의 기록 시계가 없습니다.
   - 맞은 방향에 따라 움찔하는 라라의 동작은 TR1에만 있습니다.

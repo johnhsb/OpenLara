@@ -166,13 +166,21 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 ## 7. Code Architecture
 
 - Separated TR1, TR2, and TR3 enemies and objects into dedicated headers (`enemy_tr1.h`, `enemy_tr2.h`, `enemy_tr3.h`, `objects_tr1.h`, `objects_tr2.h`, `objects_tr3.h`), keeping shared logic in `enemy.h` and `objects.h`
-- Unified vehicle physics under a shared `Vehicle` base class used by both the Speedboat and Snowmobile
+- Unified vehicle physics under a shared `Vehicle` base class used by the Speedboat, Snowmobile, and TR3 Quadbike
+
+---
+
+## 8. Tomb Raider III (`tr3` branch, in progress)
+
+- **Lara & Systems**: Duck/crawl/sprint, monkey swing on overhead climbable ceilings, TR3 poison system (pulsing yellow-green health bar, gradual drain, medikit cure), official puzzle/key/quest item names across all 21 levels (from `TOMBPC.DAT`, Korean glyphs expanded to 601), `Lara::animModel` separation from `LARA_SKIN`, and `Animation` bounds clamping/checks
+- **Enemies**: `Monkey` (AI markers, item theft), `Cobra` (poison strike), `Shiva` (statue awakening, frontal blade deflection + additive `RicochetSpark` particles, twin scimitar drops), and `ENEMY_VULTURE` (reusing TR2 `Crow`)
+- **Objects, Traps & Vehicles**: `TorchFlame`, `SideFlame` (`PARTICLE_FIRE_4` horizontal flame jets), `PiranhaShoal`, `TRAP_WALL_KNIFE_BLADE` / `TRAP_SPIKES_VERT` (reusing TR2 traps with TR3 audio), fixed TR3 body flame rendering, and `Quadbike` (`VEHICLE_QUADBIKE`, reusing `Vehicle` with TR3 slot-11 animations, turbo rev-boost, enemy ramming, and water bail-out)
 
 ---
 
 ## Known Differences
 
-- Tomb Raider III is under active development on the `tr3` branch. Early work merged into `main` (Lara moves, swamp, monkey, water current, torch flame, piranha shoal) only runs on TR3 levels, and TR3 is not yet supported for full play. TR4+ remain as in upstream.
+- Tomb Raider III is under active development on the `tr3` branch (India Levels 1–3 gameplay implemented; remaining chapters in progress). TR4+ remain as in upstream.
 - Minor intentional/remaining differences in TR2 (no impact on completing the game):
   - No Assault Course timer clock in Lara's Home.
   - Directional hit-flinch animations remain TR1-only.
