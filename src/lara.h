@@ -133,6 +133,7 @@ static void laraStartGive(const char *arg) {
 #define LARA_SWAMP_HEAD     775.0f
 #define LARA_SWAMP_AIR      6.0f    // times as fast as the air under the water (60 s)
 #define LARA_SWAMP_DAMAGE   300.0f  // per second
+#define LARA_POISON_MAX     4096.0f // TR3 poison: grows over time and drains health until cured by a medipack or crystal
 #define LARA_RADIUS         100.0f
 #define LARA_RADIUS_WATER   300.0f
 
@@ -541,6 +542,7 @@ struct Lara : Character {
     vec2              rotFactor;
 
     float       oxygen;
+    float       poison;      // TR3: poison intensity (0..LARA_POISON_MAX)
     float       dash;        // TR3: time of the sprint left
     bool        keepDucked;  // TR3: no room to stand up
     bool        onMonkey;    // TR3: hanging from overhead monkey bars (as opposed to a thin ledge)
@@ -782,6 +784,7 @@ struct Lara : Character {
         statsDistDelta = 0.0f;
 
         oxygen     = LARA_MAX_OXYGEN;
+        poison     = 0.0f;
         dash       = LARA_DASH_TIME;
         keepDucked = false;
         onMonkey   = false;
@@ -922,6 +925,17 @@ struct Lara : Character {
         delete environment;
     }
 
+    virtual void addPoison(float amount) {
+        if ((level->version & TR::VER_TR3) && health > 0.0f && !dozy && amount > 0.0f) {
+            poison = min(LARA_POISON_MAX, poison + amount);
+            damageTime = LARA_DAMAGE_TIME;
+        }
+    }
+
+    virtual void curePoison() {
+        poison = 0.0f;
+    }
+
     bool isYoung() {
         return level->id == TR::LVL_TR4_ANGKOR1 || level->id == TR::LVL_TR4_ANG_RACE;
     }
@@ -1022,7 +1036,7 @@ struct Lara : Character {
         data.extra.lara.health      = health;
         data.extra.lara.oxygen      = oxygen;
         data.extra.lara.stamina     = 0.0f;
-        data.extra.lara.poison      = 0.0f;
+        data.extra.lara.poison      = poison;
         data.extra.lara.freeze      = 0.0f;
         data.extra.lara.stand       = uint16(stand + 1);
         data.extra.lara.itemWeapon  = wpnCurrent;
@@ -1044,6 +1058,7 @@ struct Lara : Character {
         angle.x  = TR::angle(data.extra.lara.angleX);
         health   = data.extra.lara.health;
         oxygen   = data.extra.lara.oxygen;
+        poison   = (level->version & TR::VER_TR3) ? clamp(data.extra.lara.poison, 0.0f, LARA_POISON_MAX) : 0.0f;
         updateZone(); // her box where she is, the creatures head there even before she moves
 
         // nor the special animations
@@ -1169,6 +1184,7 @@ struct Lara : Character {
         visibleMask = 0xFFFFFFFF;
         health = LARA_MAX_HEALTH;
         oxygen = LARA_MAX_OXYGEN;
+        poison = 0.0f;
         dash   = LARA_DASH_TIME;
         keepDucked = false;
         onMonkey   = false;
@@ -6533,9 +6549,10 @@ struct Lara : Character {
             switch (usedItem) {
                 case TR::Entity::INV_MEDIKIT_SMALL :
                 case TR::Entity::INV_MEDIKIT_BIG   :
-                    if (health < LARA_MAX_HEALTH) {
+                    if (health < LARA_MAX_HEALTH || poison > 0.0f) {
                         damageTime = LARA_DAMAGE_TIME;
                         health = min(LARA_MAX_HEALTH, health + (usedItem == TR::Entity::INV_MEDIKIT_SMALL ? LARA_MAX_HEALTH / 2 : LARA_MAX_HEALTH));
+                        poison = 0.0f;
                         game->playSound(TR::SND_HEALTH, pos, Sound::PAN);
                         inventory->remove(usedItem);
                     }
@@ -6594,6 +6611,21 @@ struct Lara : Character {
                 oxygen = min(LARA_MAX_OXYGEN, oxygen + Core::deltaTime * 10.0f);
 
         if (level->version & TR::VER_TR3) {
+            if (poison > 0.0f) {
+                if (health <= 0.0f || dozy) {
+                    poison = 0.0f;
+                } else {
+                    poison = min(LARA_POISON_MAX, poison + Core::deltaTime * 15.0f);
+                    if (poison >= 256.0f) {
+                        float drain = (poison / 256.0f) * (30.0f / 16.0f) * Core::deltaTime;
+                        health = max(0.0f, health - drain);
+                        if (health <= 0.0f) {
+                            poison = 0.0f;
+                            hit(1.0f);
+                        }
+                    }
+                }
+            }
             // the sprint runs out in 4 seconds and comes back as fast, it starts with all of it only (as in the original)
             if (state == STATE_DASH)
                 dash = max(0.0f, dash - Core::deltaTime);

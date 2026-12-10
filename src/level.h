@@ -1573,6 +1573,7 @@ struct Level : IGame {
             case TR::Entity::ENEMY_MONK_2           : return new Monk(this, index);
             case TR::Entity::ENEMY_WINSTON          : return new Winston(this, index);
             case TR::Entity::ENEMY_MONKEY           : return new Monkey(this, index);
+            case TR::Entity::ENEMY_COBRA            : return new Cobra(this, index);
 
             case TR::Entity::CRYSTAL_PICKUP         : return new CrystalPickup(this, index);
             case TR::Entity::STONE_ITEM_1           :
@@ -4811,8 +4812,14 @@ struct Level : IGame {
                 pos.y += 16.0f;
             }
 
-            if ((!inventory->active && ((player->wpnReady() && !player->emptyHands()) || player->damageTime > 0.0f || health <= 0.2f))) {
-                UI::renderBar(CTEX_HEALTH, pos, size, health);
+            if ((!inventory->active && ((player->wpnReady() && !player->emptyHands()) || player->damageTime > 0.0f || player->poison > 0.0f || health <= 0.2f))) {
+                if (player->poison > 0.0f) { // TR3 poisoned health bar pulses yellow-green
+                    float pulse = 0.5f + 0.5f * sinf(Core::getTime() * 0.008f);
+                    Color32 top(uint8(140 + 115 * pulse), uint8(220 + 35 * pulse), 20, 255);
+                    Color32 bot(uint8( 70 +  70 * pulse), uint8(130 + 30 * pulse), 10, 255);
+                    UI::renderBar(CTEX_WHITE_SPRITE, pos, size, health, top.value, 0x80000000, 0xFF4C504C, 0xFF748474, bot.value);
+                } else
+                    UI::renderBar(CTEX_HEALTH, pos, size, health);
                 pos.y += 32.0f;
 
                 if (!inventory->active && !player->emptyHands()) { // ammo

@@ -140,6 +140,8 @@ struct Character : Controller {
 
     // a springboard under her feet throws her up, false if she can't be (as on the boat)
     virtual bool spring() { return false; }
+    virtual void addPoison(float amount) {}
+    virtual void curePoison() {}
 
     virtual void  updateVelocity()      {}
     virtual void  updatePosition()      {}

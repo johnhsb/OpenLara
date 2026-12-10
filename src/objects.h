@@ -1355,6 +1355,7 @@ struct CrystalPickup : Controller {
             vec3 d = lara->pos - pos;
             if (lara->health > 0.0f && fabsf(d.x) < CRYSTAL_PICKUP_RANGE && fabsf(d.z) < CRYSTAL_PICKUP_RANGE && d.y > -CRYSTAL_PICKUP_RANGE && d.y < 768.0f + CRYSTAL_PICKUP_RANGE) {
                 lara->health = min(CRYSTAL_PICKUP_MAX, lara->health + CRYSTAL_PICKUP_HEALTH);
+                lara->curePoison();
                 flags.invisible = true;
                 deactivate(true);
             }

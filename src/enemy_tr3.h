@@ -458,4 +458,99 @@ struct Monkey : Enemy {
     }
 };
 
+// TR3 cobra (India): coiled in place until Lara comes within 2.5 sectors, raises its hood and turns toward her,
+// striking within 1 sector to deal 80 damage and poison her (256 units, cured by a medipack or PC save crystal).
+// Death anim [4] shares state 0 with wakeup, so death is tested by animation.index == ANIM_DEATH
+#define COBRA_DAMAGE        80.0f
+#define COBRA_POISON        256.0f
+#define COBRA_ALERT_RANGE   2560.0f
+#define COBRA_BITE_RANGE    1024.0f
+#define COBRA_BITE_ANGLE    (DEG2RAD * 30.0f)
+#define COBRA_TURN          (DEG2RAD * 3.0f * 30.0f)
+#define COBRA_HEAD_JOINT    13
+#define COBRA_TOUCH         0x3800
+
+struct Cobra : Enemy {
+
+    enum {
+        ANIM_AWAKE  = 0,
+        ANIM_WAKEUP = 1,
+        ANIM_SLEEP  = 2,
+        ANIM_BITE   = 3,
+        ANIM_DEATH  = 4,
+    };
+
+    enum {
+        STATE_WAKEUP = 0,
+        STATE_AWAKE  = 1,
+        STATE_BITE   = 2,
+        STATE_SLEEP  = 3,
+    };
+
+    Cobra(IGame *game, int entity) : Enemy(game, entity, 8, 102, 0.0f, 1.0f) {
+        jointChest = -1;
+        jointHead  = -1;
+        animation.setAnim(ANIM_SLEEP);
+    }
+
+    virtual int getStateGround() {
+        target   = chooseTarget();
+        touchNow = touchBits;
+        touchBits = 0;
+
+        bool  alive = target && target->health > 0.0f;
+        vec3  d     = target ? (target->pos - pos) : vec3(0.0f);
+        float dist  = d.length();
+        float ang   = target ? shortAngle(angle.y, atan2f(d.x, d.z)) : 0.0f;
+        bool  clear = alive && !walledFrom(target);
+
+        switch (state) {
+            case STATE_SLEEP :
+                flags.unused = 0;
+                if (clear && dist < COBRA_ALERT_RANGE)
+                    return STATE_WAKEUP;
+                break;
+
+            case STATE_WAKEUP :
+                break;
+
+            case STATE_AWAKE :
+                flags.unused = 0;
+                if (!alive || dist > COBRA_ALERT_RANGE)
+                    return STATE_SLEEP;
+                if (clear && dist < COBRA_BITE_RANGE && fabsf(ang) < COBRA_BITE_ANGLE)
+                    return STATE_BITE;
+                break;
+
+            case STATE_BITE :
+                if (!flags.unused && clear &&
+                    ((touching() & COBRA_TOUCH) ||
+                     (animation.frameIndex >= 14 && animation.frameIndex <= 22 && dist < COBRA_BITE_RANGE && fabsf(ang) < COBRA_BITE_ANGLE))) {
+                    bite(COBRA_HEAD_JOINT, vec3(0.0f), COBRA_DAMAGE);
+                    target->addPoison(COBRA_POISON);
+                    flags.unused = 1;
+                }
+                break;
+        }
+        return state;
+    }
+
+    virtual int getStateDeath() {
+        if (animation.index == ANIM_DEATH)
+            return state;
+        return animation.setAnim(ANIM_DEATH);
+    }
+
+    virtual void updatePosition() {
+        if (animation.index == ANIM_DEATH || state == STATE_SLEEP)
+            return;
+        if (target && target->health > 0.0f) {
+            vec3  d   = target->pos - pos;
+            float ang = shortAngle(angle.y, atan2f(d.x, d.z));
+            float w   = COBRA_TURN * Core::deltaTime;
+            angle.y   = clampAngle(angle.y + clamp(ang, -w, w));
+        }
+    }
+};
+
 #endif
