@@ -1528,6 +1528,7 @@ struct Level : IGame {
             case TR::Entity::FLAME                 : return new Flame(this, index);
             case TR::Entity::TRAP_FLAME_EMITTER    : return new TrapFlameEmitter(this, index);
             case TR::Entity::PARTICLE_FIRE_2       : return new TorchFlame(this, index);
+            case TR::Entity::PARTICLE_FIRE_4       : return new SideFlame(this, index);
             case TR::Entity::ENEMY_PIRANHAS        : return new PiranhaShoal(this, index);
             case TR::Entity::BOAT                  : return new Boat(this, index);
             case TR::Entity::EARTHQUAKE            : return new Earthquake(this, index);
@@ -1591,8 +1592,10 @@ struct Level : IGame {
             case TR::Entity::FISH_EMITTER           : return new DummyController(this, index);
 
             case TR::Entity::TRAP_SPINDLE           : return new TrapSpindle(this, index);
+            case TR::Entity::TRAP_WALL_KNIFE_BLADE :
             case TR::Entity::TRAP_BLADE_WALL        : return new TrapBladeWall(this, index);
             case TR::Entity::TRAP_SPIKES_WALL       : return new TrapSpikeWall(this, index);
+            case TR::Entity::TRAP_SPIKES_VERT       :
             case TR::Entity::TRAP_SPIKES_CEILING    : return new TrapSpikeCeiling(this, index);
             case TR::Entity::TRAP_ICICLES           : return new TrapIcicle(this, index);
             case TR::Entity::ZIPLINE_HANDLE         : return new Zipline(this, index);
@@ -3095,7 +3098,7 @@ struct Level : IGame {
             if (mesh->transparent != 1)
                 return;
             isModel = false;
-        } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER && entity.type != TR::Entity::PARTICLE_FIRE_2 && !((level.version & TR::VER_TR3) && entity.type == TR::Entity::RICOCHET)) {
+        } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER && entity.type != TR::Entity::PARTICLE_FIRE_2 && entity.type != TR::Entity::PARTICLE_FIRE_4 && !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::FLAME))) {
             isModel = entity.modelIndex > 0;
             if (isModel) {
                 if (!mesh->models[controller->getModel()->index].geometry[mesh->transparent].count) return;
@@ -3872,8 +3875,17 @@ struct Level : IGame {
 
             if ((flame->pos - camera->eye.pos).length2() > SQR(20.0f * 1024.0f)) continue;
 
-            TR::SpriteSequence &seq = flame->getSequence();
-            const TR::TextureInfo &sprite = level.spriteTextures[seq.sStart + clamp(flame->frame, 0, seq.sCount - 1)];
+            vec4 posScale[2];
+            if (level.version & TR::VER_TR3) {
+                // TR3 has no FLAME sprite sequence (remapped to MISC_SPRITES); use fixed body-sized flame bounds
+                posScale[0] = vec4(flame->pos + vec3(0.0f, -280.0f, 0.0f), 0.0f);
+                posScale[1] = vec4(240.0f, 380.0f, float(flame->entity) * 0.731f, 0.0f);
+            } else {
+                TR::SpriteSequence &seq = flame->getSequence();
+                const TR::TextureInfo &sprite = level.spriteTextures[seq.sStart + clamp(flame->frame, 0, seq.sCount - 1)];
+                posScale[0] = vec4(flame->pos + vec3(0.0f, (sprite.t + sprite.b) * 0.5f, 0.0f), 0.0f);
+                posScale[1] = vec4((sprite.r - sprite.l) * 0.55f, (sprite.b - sprite.t) * 0.62f, float(flame->entity) * 0.731f, 0.0f);
+            }
 
             if (!bound) {
                 setShader(Core::passWater, Shader::WATER_FLAME);
@@ -3882,10 +3894,6 @@ struct Level : IGame {
                 Core::setCullMode(cmNone);
                 bound = true;
             }
-            vec4 posScale[2] = {
-                vec4(flame->pos + vec3(0.0f, (sprite.t + sprite.b) * 0.5f, 0.0f), 0.0f),
-                vec4((sprite.r - sprite.l) * 0.55f, (sprite.b - sprite.t) * 0.62f, float(flame->entity) * 0.731f, 0.0f)
-            };
             Core::active.shader->setParam(uPosScale, posScale[0], 2);
             mesh->renderQuad();
 

@@ -409,8 +409,22 @@ struct Flame : Sprite {
         if (Core::lavaShader())
             return;
 
-        Sprite::render(frustum, mesh, type, caustics);
+        if (level->version & TR::VER_TR3) {
+            // TR3 remaps FLAME to MISC_SPRITES: draw layered fire puffs from frames 0..3 instead of cycling all misc sprites
+            const TR::SpriteSequence &seq = getSequence();
+            int puffCount = min(int(seq.sCount), 4);
+            for (int j = 0; j < 3; j++) {
+                float phase = fmodf(time * 2.5f + float(j) * 0.33f, 1.0f);
+                vec3  p = pos + vec3(sinf(time * 7.0f + j * 2.1f) * 32.0f, -64.0f - phase * 320.0f, cosf(time * 6.0f + j * 1.7f) * 32.0f) - Core::viewPos.xyz();
+                vec3  c = vec3(128.0f, 104.0f, 40.0f).lerp(vec3(112.0f, 28.0f, 0.0f), phase) * (1.0f - phase * 0.7f);
+                int   s = seq.sStart + min(int(phase * puffCount), max(puffCount - 1, 0));
+                mesh->addDynSpriteSized(s, short3(int16(p.x), int16(p.y), int16(p.z)), int16(180.0f * (1.0f - phase * 0.5f)), Color32(uint8(c.x), uint8(c.y), uint8(c.z), 255));
+            }
+        } else {
+            Sprite::render(frustum, mesh, type, caustics);
+        }
 
+        int spriteRange = (level->version & TR::VER_TR3) ? min(int(getSequence().sCount), 4) : max(int(getSequence().sCount), 1);
         for (int i = 0; i < emberCount; i++) {
             const Ember &e = embers[i];
             float k = e.age / e.life;
@@ -418,7 +432,7 @@ struct Flame : Sprite {
                                : vec3(1.0f, 0.45f, 0.08f).lerp(vec3(0.5f, 0.06f, 0.0f), (k - 0.4f) / 0.6f);
             c = c * ((1.0f - k * k) * 255.0f);
             vec3 p = e.pos - Core::viewPos.xyz();
-            int  s = getSequence().sStart + (i % max(int(getSequence().sCount), 1)); // a speck of the flame sprite
+            int  s = getSequence().sStart + (i % max(spriteRange, 1)); // a speck of the flame sprite
             mesh->addDynSpriteSized(s, short3(int16(p.x), int16(p.y), int16(p.z)), int16(8.0f + 8.0f * (1.0f - k)), Color32(uint8(c.x), uint8(c.y), uint8(c.z), 255));
         }
     }

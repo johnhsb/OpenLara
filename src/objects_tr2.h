@@ -9,6 +9,8 @@
 
 #define SND_TR2_SPIKE_WALL      204
 #define SND_TR2_FLESH_WOUND     205
+#define SND_TR3_SPIKE_MOVE      147
+#define SND_TR3_SPIKE_HIT       145
 #define SND_TR2_ROLLING_BLADE   231
 #define SND_TR2_ZIPLINE_GO      280
 #define SND_TR2_ZIPLINE_STOP    281
@@ -425,30 +427,33 @@ struct TrapSpikeWall : Controller {
     TrapSpikeWall(IGame *game, int entity) : Controller(game, entity), finished(false) {}
 
     virtual void update() {
+        int sndMove = (level->version & TR::VER_TR3) ? SND_TR3_SPIKE_MOVE : SND_TR2_SPIKE_WALL;
+        int sndHit  = (level->version & TR::VER_TR3) ? SND_TR3_SPIKE_HIT  : SND_TR2_FLESH_WOUND;
+
         if (!isActive()) {
             const TR::Entity &e = getEntity();
             roomIndex = e.room;
             pos       = vec3(float(e.x), float(e.y), float(e.z));
             finished  = false;
-            Sound::stop(SND_TR2_SPIKE_WALL);
+            Sound::stop(sndMove, &pos);
         } else if (!finished) {
             int16 roomIdx = getRoomIndex();
             vec3 p = pos + getDir() * (SPIKE_WALL_SPEED * 30.0f * Core::deltaTime);
             TR::Room::Sector *sector = level->getSector(roomIdx, p);
             if (level->getFloor(sector, p) != pos.y) {
                 finished = true;
-                Sound::stop(SND_TR2_SPIKE_WALL);
+                Sound::stop(sndMove, &pos);
             } else {
                 pos = p;
                 roomIndex = roomIdx;
-                game->playSound(SND_TR2_SPIKE_WALL, pos, Sound::PAN | Sound::UNIQUE);
+                game->playSound(sndMove, pos, Sound::PAN | Sound::UNIQUE);
             }
         }
 
         Character *lara = (Character*)game->getLara(pos);
         if (lara->health > 0.0f && touchLara(this, lara)) {
             lara->hit(SPIKE_WALL_DAMAGE * 30.0f * Core::deltaTime, this, TR::HIT_SPIKES);
-            game->playSound(SND_TR2_FLESH_WOUND, lara->pos, Sound::PAN | Sound::UNIQUE);
+            game->playSound(sndHit, lara->pos, Sound::PAN | Sound::UNIQUE);
         }
     }
 };
@@ -464,23 +469,26 @@ struct TrapSpikeCeiling : Controller {
     TrapSpikeCeiling(IGame *game, int entity) : Controller(game, entity), finished(false) {}
 
     virtual void update() {
+        int sndMove = (level->version & TR::VER_TR3) ? SND_TR3_SPIKE_MOVE : SND_TR2_SPIKE_WALL;
+        int sndHit  = (level->version & TR::VER_TR3) ? SND_TR3_SPIKE_HIT  : SND_TR2_FLESH_WOUND;
+
         if (!isActive()) {
             const TR::Entity &e = getEntity();
             roomIndex = e.room;
             pos       = vec3(float(e.x), float(e.y), float(e.z));
             finished  = false;
-            Sound::stop(SND_TR2_SPIKE_WALL);
+            Sound::stop(sndMove, &pos);
         } else if (!finished) {
             int16 roomIdx = getRoomIndex();
             vec3 p = pos + vec3(0.0f, SPIKE_CEILING_SPEED * 30.0f * Core::deltaTime, 0.0f);
             TR::Room::Sector *sector = level->getSector(roomIdx, p);
             if (level->getFloor(sector, p) < p.y + 1024.0f) {
                 finished = true;
-                Sound::stop(SND_TR2_SPIKE_WALL);
+                Sound::stop(sndMove, &pos);
             } else {
                 pos = p;
                 roomIndex = roomIdx;
-                game->playSound(SND_TR2_SPIKE_WALL, pos, Sound::PAN | Sound::UNIQUE);
+                game->playSound(sndMove, pos, Sound::PAN | Sound::UNIQUE);
             }
         }
 
@@ -488,7 +496,7 @@ struct TrapSpikeCeiling : Controller {
         if (lara->health > 0.0f && touchLara(this, lara)) {
             lara->hit(SPIKE_CEILING_DAMAGE * 30.0f * Core::deltaTime, this, TR::HIT_SPIKES);
             game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), vec3(lara->pos.x, pos.y + 762.0f, lara->pos.z)); // her height under the spikes
-            game->playSound(SND_TR2_FLESH_WOUND, lara->pos, Sound::PAN | Sound::UNIQUE);
+            game->playSound(sndHit, lara->pos, Sound::PAN | Sound::UNIQUE);
         }
     }
 };

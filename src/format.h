@@ -6708,7 +6708,7 @@ namespace TR {
             if (!simpleItems)
                 type = convToInv(type);
 
-            if ((version & VER_TR3) && (type == Entity::PARTICLE_FIRE_2 || type == Entity::ENEMY_PIRANHAS))
+            if ((version & VER_TR3) && (type == Entity::PARTICLE_FIRE_2 || type == Entity::PARTICLE_FIRE_4 || type == Entity::ENEMY_PIRANHAS))
                 type = Entity::MISC_SPRITES; // the fire is made of the puffs of these, the fish wear a piece of them
 
         //#ifndef _DEBUG
