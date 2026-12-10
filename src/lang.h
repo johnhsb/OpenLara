@@ -194,6 +194,44 @@ enum StringID {
     , STR_TR2_PUZZLE_MYSTIC_PLAQUE
     , STR_TR2_PUZZLE_DAGGER
     , STR_TR2_QUEST_TALION
+// TR3 items (the names of the original script)
+    , STR_TR3_KEY_RACETRACK
+    , STR_TR3_KEY_INDRA
+    , STR_TR3_PUZZLE_SCIMITAR
+    , STR_TR3_KEY_GANESHA
+    , STR_TR3_KEY_GATE
+    , STR_TR3_PUZZLE_SERPENT_STONE
+    , STR_TR3_KEY_SMUGGLER
+    , STR_TR3_QUEST_SWAMP_MAP
+    , STR_TR3_KEY_BISHOP
+    , STR_TR3_KEY_TUCKERMAN
+    , STR_TR3_KEY_FLUE_ROOM
+    , STR_TR3_KEY_CATHEDRAL
+    , STR_TR3_PUZZLE_OLD_PENNY
+    , STR_TR3_PUZZLE_TICKET
+    , STR_TR3_PUZZLE_MASONIC_MALLET
+    , STR_TR3_PUZZLE_ORNATE_STAR
+    , STR_TR3_KEY_MAINTENANCE
+    , STR_TR3_KEY_SOLOMON
+    , STR_TR3_PUZZLE_EMBALMING_FLUID
+    , STR_TR3_KEY_BOILER_ROOM
+    , STR_TR3_KEY_GENERATOR_ACCESS
+    , STR_TR3_KEY_DETONATOR_SWITCH
+    , STR_TR3_PUZZLE_BLUE_SECURITY_PASS
+    , STR_TR3_PUZZLE_YELLOW_SECURITY_PASS
+    , STR_TR3_KEY_KEYCARD_A
+    , STR_TR3_KEY_KEYCARD_B
+    , STR_TR3_PUZZLE_TOWER_ACCESS_KEY
+    , STR_TR3_PUZZLE_CODE_DISK
+    , STR_TR3_PUZZLE_HANGER_ACCESS_KEY
+    , STR_TR3_KEY_LAUNCH_CODE_PASS
+    , STR_TR3_PUZZLE_CROWBAR
+    , STR_TR3_PUZZLE_GATE_CONTROL_KEY
+    , STR_TR3_PUZZLE_BATTERY
+    , STR_TR3_PUZZLE_WINCH_STARTER
+    , STR_TR3_PUZZLE_OCEANIC_MASK
+    , STR_TR3_KEY_ULI
+    , STR_TR3_KEY_VAULT
 // TR2 level statistics (the names of the original script)
     , STR_TR2_STATS_TIME
     , STR_TR2_STATS_SECRETS
@@ -463,6 +501,46 @@ enum StringID {
     , "Mystic Plaque" \
     , "Dagger of Xian" \
     , "Talion"
+
+// TR3 item names (English, the other languages fall back to them)
+#define STR_TR3_ITEMS \
+    , "Racetrack Key" \
+    , "Indra Key" \
+    , "Scimitar" \
+    , "Key Of Ganesha" \
+    , "Gate Key" \
+    , "Serpent Stone" \
+    , "Smuggler's Key" \
+    , "Swamp Map" \
+    , "Commander Bishop's Key" \
+    , "Lt. Tuckerman's Key" \
+    , "Flue Room Key" \
+    , "Cathedral Key" \
+    , "Old Penny" \
+    , "Ticket" \
+    , "Masonic Mallet" \
+    , "Ornate Star" \
+    , "Maintenance Key" \
+    , "Solomon's Key" \
+    , "Embalming Fluid" \
+    , "Boiler Room Key" \
+    , "Generator Access" \
+    , "Detonator Switch" \
+    , "Blue Security Pass" \
+    , "Yellow Security Pass" \
+    , "Keycard Type A" \
+    , "Keycard Type B" \
+    , "Tower Access Key" \
+    , "Code Clearance Disk" \
+    , "Hanger Access Key" \
+    , "Launch Code Pass" \
+    , "Crowbar" \
+    , "Gate Control Key" \
+    , "Lead Acid Battery" \
+    , "Winch Starter" \
+    , "Oceanic Mask" \
+    , "Uli Key" \
+    , "Vault Key"
 
 // TR2 level statistics (English, the other languages fall back to them)
 #define STR_TR2_STATS \

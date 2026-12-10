@@ -137,6 +137,7 @@ const char *STR_DE[] = { ""
     , "Skarab~aus"
     , "Schl~ussel der Pyramide"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,

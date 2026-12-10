@@ -137,6 +137,7 @@ const char *STR_PL[] = { ""
     , "Skarabeusz"
     , "Klucz do piramidy"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,

@@ -137,6 +137,7 @@ const char *STR_FR[] = { ""
     , "Scarab)ee"
     , "Cl)e pyramide"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,

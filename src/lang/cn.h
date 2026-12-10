@@ -140,6 +140,7 @@ const char *STR_CN[] = { "简体中文"
     , "圣甲虫宝石"
     , "金字塔钥匙"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -569,6 +570,7 @@ const char *STR_CN[] = { "\x11\x02\x8A\x02\x6C\x01\x54\x03\x02\xFF\xFF"
     , "\x11\x01\x6C\x02\xA5\x03\xC9\x02\x85\x01\xA6\xFF\xFF"
     , "\x11\x01\x4F\x01\x96\x01\x6B\x01\x58\x01\x32\xFF\xFF"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
