@@ -3099,6 +3099,7 @@ namespace TR {
             int boxIndex;
             int lava;
             int climb;
+            int monkey;
             int trigCmdCount;
             Trigger::Type trigger;
             FloorData::TriggerInfo trigInfo;

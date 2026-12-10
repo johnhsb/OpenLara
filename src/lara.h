@@ -325,6 +325,7 @@ struct Lara : Character {
         ANIM_ZIPLINE_GRAB_TR3   = 214, // the zipline set lies one lower than in TR2 (grab, ride 215, fall 216)
         ANIM_ZIPLINE_FALL_TR3   = 216,
         ANIM_SWING_IN_TR3       = 150, // a slow swing in under a thin ledge, it ends in the monkey hang state (75) of anim 234
+        ANIM_MONKEY_GRAB_TR3    = 233, // TR3: jump-up grab onto monkey bars, leads into 234
         ANIM_MONKEY_HANG_TR3    = 234,
         ANIM_CROUCH_PICKUP      = 291,
         ANIM_CRAWL_PICKUP       = 292,
@@ -542,6 +543,7 @@ struct Lara : Character {
     float       oxygen;
     float       dash;        // TR3: time of the sprint left
     bool        keepDucked;  // TR3: no room to stand up
+    bool        onMonkey;    // TR3: hanging from overhead monkey bars (as opposed to a thin ledge)
     float       swampFall;   // TR3: the speed she falls into the mud with, it dies away
     float       damageTime;
     float       hitTime;
@@ -782,6 +784,7 @@ struct Lara : Character {
         oxygen     = LARA_MAX_OXYGEN;
         dash       = LARA_DASH_TIME;
         keepDucked = false;
+        onMonkey   = false;
         swampFall  = 0.0f;
         hitDir     = -1;
         hitTouch   = false;
@@ -928,11 +931,32 @@ struct Lara : Character {
     int animZiplineGrab() const { return (level->version & TR::VER_TR3) ? ANIM_ZIPLINE_GRAB_TR3 : ANIM_ZIPLINE_GRAB; }
     int animZiplineFall() const { return (level->version & TR::VER_TR3) ? ANIM_ZIPLINE_FALL_TR3 : ANIM_ZIPLINE_FALL; }
 
+    // TR3 monkey swing states (overhead climbable ceiling)
+    bool isMonkeyState() const {
+        return (level->version & TR::VER_TR3) &&
+               (state == STATE_MONKEY_SWING || state == STATE_MONKEY_LEFT || state == STATE_MONKEY_RIGHT ||
+                state == STATE_MONKEY_180 || state == STATE_HANG_TURN_LEFT || state == STATE_HANG_TURN_RIGHT);
+    }
+
+    bool inMonkey() const {
+        return isMonkeyState() || (state == STATE_MONKEY_HANG && onMonkey && (level->version & TR::VER_TR3));
+    }
+
+    // distance from Lara's feet to her hands in the monkey hang pose (from level frame data)
+    float getMonkeyHangOffset() {
+        if (animation.anims && animation.model && int(animation.model->animation) + ANIM_MONKEY_HANG_TR3 < level->animsCount) {
+            TR::AnimFrame *f = animation.getFrame(animation.anims + ANIM_MONKEY_HANG_TR3, 0);
+            if (f && f->box.min().y < -100.0f)
+                return -f->box.min().y;
+        }
+        return 819.0f;
+    }
+
     // TR3 swings in under a thin ledge into the monkey hang state, which hangs on the ledge like STATE_HANG
     // (the original's monkey idle runs the hang test while no monkey bars are above)
     bool isHangState() const {
         return state == STATE_HANG || state == STATE_HANG_LEFT || state == STATE_HANG_RIGHT
-            || (state == STATE_MONKEY_HANG && (level->version & TR::VER_TR3));
+            || (state == STATE_MONKEY_HANG && !onMonkey && (level->version & TR::VER_TR3));
     }
 
     // TR3 Lara_TestHangSwingIn: a step ahead of where she caught the ledge the floor is below her feet (the ledge is
@@ -1048,7 +1072,8 @@ struct Lara : Character {
         }
 
         // the zipline ride isn't saved, drop off it
-        zipline = NULL;
+        zipline  = NULL;
+        onMonkey = false;
         if (state == STATE_DEATH_SLIDE || animation.index == animZiplineGrab()) {
             animation.setAnim(animZiplineFall());
             stand = STAND_AIR;
@@ -1086,6 +1111,18 @@ struct Lara : Character {
                 stand = STAND_UNDERWATER;
         } else
             stand = STAND_AIR;
+
+        // restore TR3 overhead monkey swing hang if saved while on monkey bars
+        if ((level->version & TR::VER_TR3) && (isMonkeyState() || state == STATE_MONKEY_HANG)) {
+            TR::Level::FloorInfo info;
+            int16 room = getRoomIndex();
+            level->getSector(room, pos - vec3(0.0f, LARA_HEIGHT * 0.5f, 0.0f));
+            getFloorInfo(room, pos, info);
+            if (info.monkey && fabsf(pos.y - (info.ceiling + getMonkeyHangOffset())) < 128.0f) {
+                onMonkey = true;
+                stand    = STAND_HANG;
+            }
+        }
     }
 
     // the floor under her is a slope too steep to stand on (a big slope of the original)
@@ -1134,6 +1171,7 @@ struct Lara : Character {
         oxygen = LARA_MAX_OXYGEN;
         dash   = LARA_DASH_TIME;
         keepDucked = false;
+        onMonkey   = false;
         dozy   = false;
         climbGoal  = -1;
         ladderJump = false;
@@ -1386,6 +1424,7 @@ struct Lara : Character {
                && state != STATE_HANDSTAND
                && state != STATE_WATER_OUT
                && !isCrawlState()
+               && !inMonkey()
                && state != STATE_DUCK_ROLL
                && state != STATE_DASH_DIVE
                && state != STATE_HANG_TO_DUCK
@@ -3511,6 +3550,18 @@ struct Lara : Character {
         if (state == STATE_BACK_JUMP && animation.index == ANIM_LADDER_BACKFLIP)
             return STAND_HANG; // push off the wall at the end of the animation
 
+        if (inMonkey()) {
+            if ((input & ACTION) && health > 0.0f)
+                return STAND_HANG;
+            onMonkey = false;
+            velocity = vec3(0.0f);
+            if (animation.canSetState(STATE_FALL))
+                animation.setState(STATE_FALL);
+            else
+                animation.setAnim(ANIM_FALL_HANG);
+            return STAND_AIR;
+        }
+
         if (isHangState()) {
             if (input & ACTION)
                 return STAND_HANG;
@@ -3700,8 +3751,11 @@ struct Lara : Character {
             velocity.x = velocity.z = 0.0f;
 
         if ((state == STATE_REACH || state == STATE_UP_JUMP) && (input & ACTION) && emptyHands()) {
-            if (state == STATE_REACH && velocity.y < 0.0f)
+            if (state == STATE_REACH && velocity.y < 0.0f) {
+                if (level->version & TR::VER_TR3)
+                    testMonkeyGrab();
                 return state;
+            }
 
             Box bounds = animation.getBoundingBox(pos, 0);
 
@@ -3725,89 +3779,94 @@ struct Lara : Character {
 
             Collision c = Collision(this, getRoomIndex(), p, vec3(step.x, 0.0f, step.z), vec3(0.0f), LARA_RADIUS, angleExt, 0, 0, 0, 0);
 
-            if (c.side != Collision::FRONT)
-                return state;
+            if (c.side == Collision::FRONT) {
+                float floor   = c.info[Collision::FRONT].floor;
+                float ceiling = c.info[Collision::FRONT].ceiling;
+                float hands   = bounds.min.y;
 
-            float floor   = c.info[Collision::FRONT].floor;
-            float ceiling = c.info[Collision::FRONT].ceiling;
-            float hands   = bounds.min.y;
+                // the ledge is caught as in the original (Lara_Col_TestEdgeCatch): only on the frame the hands pass its
+                // edge, on the way up or down. They don't snap to a ledge still above them (it was caught from up to 64 below)
+                bool catchEdge = false;
+                if (fabsf(floor - hands) < 256 && int(floor) != int(ceiling)) {
+                    vec3  opos   = pos;
+                    float oangle = angle.y;
 
-            // the ledge is caught as in the original (Lara_Col_TestEdgeCatch): only on the frame the hands pass its
-            // edge, on the way up or down. They don't snap to a ledge still above them (it was caught from up to 64 below)
-            bool catchEdge = false;
-            if (fabsf(floor - hands) < 256 && int(floor) != int(ceiling)) {
-                vec3  opos   = pos;
-                float oangle = angle.y;
+                    alignToWall(-LARA_RADIUS);
 
-                alignToWall(-LARA_RADIUS);
+                // the floor above was sampled deeper inside the ledge, re-sample it at the edge so hands match slanted ledges
+                    {
+                        TR::Level::FloorInfo info;
+                        getLedgeInfo(pos + getDir() * (LARA_RADIUS + 2.0f), floor, info);
+                        if (fabsf(info.floor - floor) < 256.0f)
+                            floor = info.floor;
+                    }
 
-            // the floor above was sampled deeper inside the ledge, re-sample it at the edge so hands match slanted ledges
-                {
-                    TR::Level::FloorInfo info;
-                    getLedgeInfo(pos + getDir() * (LARA_RADIUS + 2.0f), floor, info);
-                    if (fabsf(info.floor - floor) < 256.0f)
-                        floor = info.floor;
+                    float h1 = floor - hands;                                                    // > 0 with the hands above the edge
+                    float h2 = h1 + (velocity.y < 0.0f ? min(velocity.y, -1.0f) : max(velocity.y, 1.0f)); // a frame (1/30 s) on
+                    catchEdge = !((h1 < 0.0f && h2 < 0.0f) || (h1 > 0.0f && h2 > 0.0f));
+
+                // a solid static mesh in her body where she would hang keeps her from catching it (hit_static of the original)
+                    if (catchEdge && hitStatic(vec3(pos.x, floor + LARA_HANG_OFFSET, pos.z), LARA_HEIGHT))
+                        catchEdge = false;
+
+                    if (!catchEdge) {
+                        pos     = opos;
+                        angle.y = oangle;
+                    }
                 }
 
-                float h1 = floor - hands;                                                    // > 0 with the hands above the edge
-                float h2 = h1 + (velocity.y < 0.0f ? min(velocity.y, -1.0f) : max(velocity.y, 1.0f)); // a frame (1/30 s) on
-                catchEdge = !((h1 < 0.0f && h2 < 0.0f) || (h1 > 0.0f && h2 > 0.0f));
+                if (catchEdge) {
+                    // tested from where she is at the wall, her feet still at the height she caught it from
+                    bool swingIn = state == STATE_REACH && (level->version & TR::VER_TR3) && testHangSwingIn(pos);
 
-            // a solid static mesh in her body where she would hang keeps her from catching it (hit_static of the original)
-                if (catchEdge && hitStatic(vec3(pos.x, floor + LARA_HANG_OFFSET, pos.z), LARA_HEIGHT))
-                    catchEdge = false;
+                    pos.y = float(floor + LARA_HANG_OFFSET);
+                    stand = STAND_HANG;
+                    onMonkey = false;
 
-                if (!catchEdge) {
+                    if (state == STATE_REACH && (level->version & TR::VER_TR3)) {
+                        velocity = vec3(0.0f);
+                        if (!swingIn)
+                            return animation.setAnim(ANIM_HANG);
+                        animation.setAnim(ANIM_SWING_IN_TR3);
+                        // its hands are not where those of the reach to hang are: put them on the edge
+                        pos.y = floor - animation.getBoundingBox(vec3(0.0f), 0).min.y;
+                        return state;
+                    }
+
+                    if (state == STATE_REACH) {
+                        velocity = vec3(0.0f);
+                        TR::Level::FloorInfo info;
+                        getLedgeInfo(pos + getDir() * 256.0f, floor, info);
+                        int h = int(info.ceiling - floor);
+                        return animation.setAnim((h > 0 && h < 400) ? ANIM_HANG_SWING : ANIM_HANG);
+                    } else
+                        return animation.setAnim(ANIM_HANG, -15);
+                }
+
+            // TR2+ climbable wall can be grabbed at any height, hands catch the nearest grid line above
+                if (velocity.y >= 0.0f && getClimbStatus()) {
+                    vec3  opos   = pos;
+                    float oangle = angle.y;
+                    int   height = int(bounds.max.y - bounds.min.y);
+
+                    alignToWall(-LARA_RADIUS);
+                    pos.y = float((int(hands) & ~255) + LARA_HANG_OFFSET);
+
+                    if (testLadderHang(-LARA_HANG_OFFSET, height)) {
+                        stand    = STAND_HANG;
+                        onMonkey = false;
+                        velocity = vec3(0.0f);
+                        return (state == STATE_REACH) ? animation.setAnim(ANIM_HANG) : animation.setAnim(ANIM_HANG, -15);
+                    }
+
                     pos     = opos;
                     angle.y = oangle;
                 }
             }
 
-            if (catchEdge) {
-                // tested from where she is at the wall, her feet still at the height she caught it from
-                bool swingIn = state == STATE_REACH && (level->version & TR::VER_TR3) && testHangSwingIn(pos);
-
-                pos.y = float(floor + LARA_HANG_OFFSET);
-                stand = STAND_HANG;
-
-                if (state == STATE_REACH && (level->version & TR::VER_TR3)) {
-                    velocity = vec3(0.0f);
-                    if (!swingIn)
-                        return animation.setAnim(ANIM_HANG);
-                    animation.setAnim(ANIM_SWING_IN_TR3);
-                    // its hands are not where those of the reach to hang are: put them on the edge
-                    pos.y = floor - animation.getBoundingBox(vec3(0.0f), 0).min.y;
-                    return state;
-                }
-
-                if (state == STATE_REACH) {
-                    velocity = vec3(0.0f);
-                    TR::Level::FloorInfo info;
-                    getLedgeInfo(pos + getDir() * 256.0f, floor, info);
-                    int h = int(info.ceiling - floor);
-                    return animation.setAnim((h > 0 && h < 400) ? ANIM_HANG_SWING : ANIM_HANG);
-                } else
-                    return animation.setAnim(ANIM_HANG, -15);
-            }
-
-        // TR2+ climbable wall can be grabbed at any height, hands catch the nearest grid line above
-            if (velocity.y >= 0.0f && getClimbStatus()) {
-                vec3  opos   = pos;
-                float oangle = angle.y;
-                int   height = int(bounds.max.y - bounds.min.y);
-
-                alignToWall(-LARA_RADIUS);
-                pos.y = float((int(hands) & ~255) + LARA_HANG_OFFSET);
-
-                if (testLadderHang(-LARA_HANG_OFFSET, height)) {
-                    stand    = STAND_HANG;
-                    velocity = vec3(0.0f);
-                    return (state == STATE_REACH) ? animation.setAnim(ANIM_HANG) : animation.setAnim(ANIM_HANG, -15);
-                }
-
-                pos     = opos;
-                angle.y = oangle;
-            }
+            // TR3 overhead monkey bars: checked whether or not a front wall is present
+            if ((level->version & TR::VER_TR3) && testMonkeyGrab())
+                return state;
         }
 
         if ((level->version & TR::VER_VERSION) > TR::VER_TR1) {
@@ -5561,12 +5620,226 @@ struct Lara : Character {
             getFloorInfo(info.roomAbove, p, info);
     }
 
+    // TR3 monkey swing (overhead climbable ceiling): grab from jump, swing forward, shimmy sideways, turn in place
+    bool testMonkeyGrab() {
+        if (!(level->version & TR::VER_TR3))
+            return false;
+
+        TR::Level::FloorInfo info;
+        int16 room = getRoomIndex();
+        level->getSector(room, pos - vec3(0.0f, LARA_HEIGHT * 0.5f, 0.0f));
+        getFloorInfo(room, pos, info);
+        if (!info.monkey || int(info.ceiling) == TR::NO_FLOOR * 256 || int(info.floor) == TR::NO_FLOOR * 256)
+            return false;
+
+        Box bounds = animation.getBoundingBox(pos, 0);
+        float hangOffset = getMonkeyHangOffset();
+        float dist = bounds.min.y - info.ceiling; // > 0: hands still below ceiling
+        if (dist > 100.0f || dist < -256.0f)
+            return false;
+        if (info.floor - info.ceiling < hangOffset + 200.0f)
+            return false;
+
+        vec3 targetPos(pos.x, info.ceiling + hangOffset, pos.z);
+        if (hitStatic(targetPos, LARA_HEIGHT))
+            return false;
+
+        pos.y        = targetPos.y;
+        stand        = STAND_HANG;
+        onMonkey     = true;
+        velocity     = vec3(0.0f);
+        jumpVelocity = vec3(0.0f);
+
+        int grabAnim = ANIM_MONKEY_HANG_TR3;
+        if (animation.anims && animation.model &&
+            int(animation.model->animation) + ANIM_MONKEY_GRAB_TR3 < level->animsCount &&
+            animation.anims[ANIM_MONKEY_GRAB_TR3].state == STATE_MONKEY_HANG)
+            grabAnim = ANIM_MONKEY_GRAB_TR3;
+        animation.setAnim(grabAnim);
+        updateRoom();
+        return true;
+    }
+
+    // body clearance at a point while hanging under a monkey ceiling (no wall, beam or raised floor)
+    bool testMonkeyBody(const vec3 &p, float curCeiling) {
+        float hangOffset = getMonkeyHangOffset();
+        int16 room = getRoomIndex();
+        vec3 probe(p.x, curCeiling + hangOffset * 0.5f, p.z);
+        level->getSector(room, probe);
+        TR::Level::FloorInfo info;
+        getFloorInfo(room, probe, info);
+        if (int(info.floor) == TR::NO_FLOOR * 256 || int(info.ceiling) == TR::NO_FLOOR * 256)
+            return false;
+        if (info.ceiling > curCeiling + 128.0f)
+            return false;
+        if (info.floor - curCeiling < hangOffset + 200.0f)
+            return false;
+        return true;
+    }
+
+    // center point has climbable monkey bars without a sharp ceiling step or static overlap
+    bool testMonkeyPos(const vec3 &p, float curCeiling, float &nextCeiling) {
+        float hangOffset = getMonkeyHangOffset();
+        int16 room = getRoomIndex();
+        vec3 probe(p.x, curCeiling + hangOffset * 0.5f, p.z);
+        level->getSector(room, probe);
+        TR::Level::FloorInfo info;
+        getFloorInfo(room, probe, info);
+        if (!info.monkey || int(info.floor) == TR::NO_FLOOR * 256 || int(info.ceiling) == TR::NO_FLOOR * 256)
+            return false;
+        if (fabsf(info.ceiling - curCeiling) > 128.0f)
+            return false;
+        if (info.floor - info.ceiling < hangOffset + 200.0f)
+            return false;
+        if (hitStatic(vec3(p.x, info.ceiling + hangOffset, p.z), LARA_HEIGHT))
+            return false;
+        nextCeiling = info.ceiling;
+        return true;
+    }
+
+    bool testMonkeyStep(const vec3 &np, const vec3 &dir, float curCeiling, float &nextCeiling) {
+        if (!testMonkeyPos(np, curCeiling, nextCeiling))
+            return false;
+        float dummy;
+        if (!testMonkeyPos(np + dir * LARA_RADIUS, nextCeiling, dummy))
+            return false;
+        vec3 side(dir.z, 0.0f, -dir.x);
+        if (!testMonkeyBody(np + side * LARA_RADIUS, nextCeiling) ||
+            !testMonkeyBody(np - side * LARA_RADIUS, nextCeiling))
+            return false;
+        return true;
+    }
+
+    bool testMonkeyMove(float moveAngle) {
+        float hangOffset = getMonkeyHangOffset();
+        float curCeiling = pos.y - hangOffset;
+        vec3  dir(sinf(moveAngle), 0.0f, cosf(moveAngle));
+        float nextCeiling;
+        return testMonkeyStep(pos + dir * 32.0f, dir, curCeiling, nextCeiling);
+    }
+
+    int getStateMonkey() {
+        #define TRY_STATE(s) if (animation.canSetState(s)) return s
+
+        switch (state) {
+            case STATE_MONKEY_HANG :
+                if ((input & (FORTH | BACK)) == (FORTH | BACK)) {
+                    TRY_STATE(STATE_MONKEY_180);
+                    return state;
+                }
+                if (input & FORTH) {
+                    if (testMonkeyMove(angle.y))
+                        TRY_STATE(STATE_MONKEY_SWING);
+                    return state;
+                }
+                if (input & WALK) {
+                    if (input & LEFT) {
+                        if (testMonkeyMove(angle.y - PI * 0.5f))
+                            TRY_STATE(STATE_MONKEY_LEFT);
+                        return state;
+                    }
+                    if (input & RIGHT) {
+                        if (testMonkeyMove(angle.y + PI * 0.5f))
+                            TRY_STATE(STATE_MONKEY_RIGHT);
+                        return state;
+                    }
+                } else {
+                    if (input & LEFT)  { TRY_STATE(STATE_HANG_TURN_LEFT);  return state; }
+                    if (input & RIGHT) { TRY_STATE(STATE_HANG_TURN_RIGHT); return state; }
+                }
+                return state;
+
+            case STATE_MONKEY_SWING :
+                if (input & FORTH)
+                    return state;
+                return STATE_MONKEY_HANG;
+
+            case STATE_MONKEY_LEFT :
+                if ((input & WALK) && (input & LEFT))
+                    return state;
+                return STATE_MONKEY_HANG;
+
+            case STATE_MONKEY_RIGHT :
+                if ((input & WALK) && (input & RIGHT))
+                    return state;
+                return STATE_MONKEY_HANG;
+
+            case STATE_HANG_TURN_LEFT :
+                if ((input & LEFT) && !(input & WALK))
+                    return state;
+                return STATE_MONKEY_HANG;
+
+            case STATE_HANG_TURN_RIGHT :
+                if ((input & RIGHT) && !(input & WALK))
+                    return state;
+                return STATE_MONKEY_HANG;
+
+            case STATE_MONKEY_180 :
+                return state;
+        }
+
+        #undef TRY_STATE
+        return STATE_MONKEY_HANG;
+    }
+
+    void moveMonkey() {
+        float hangOffset = getMonkeyHangOffset();
+        float curCeiling = pos.y - hangOffset;
+
+        if (state != STATE_MONKEY_SWING && state != STATE_MONKEY_LEFT && state != STATE_MONKEY_RIGHT) {
+            float ceiling;
+            if (testMonkeyPos(pos, curCeiling, ceiling))
+                pos.y = ceiling + hangOffset;
+            return;
+        }
+
+        vec3 opos = pos;
+        vec3 vel  = velocity * Core::deltaTime * 30.0f;
+        vec3 dir(sinf(angleExt), 0.0f, cosf(angleExt));
+        float nextCeiling;
+
+        vec3 np(pos.x + vel.x, pos.y, pos.z + vel.z);
+        if (testMonkeyStep(np, dir, curCeiling, nextCeiling)) {
+            pos.x = np.x;
+            pos.z = np.z;
+            pos.y = nextCeiling + hangOffset;
+            return;
+        }
+
+        // slide along a single axis when approaching the monkey bar border or a wall diagonally
+        if (fabsf(vel.x) > EPS) {
+            vec3 npX(pos.x + vel.x, pos.y, pos.z);
+            vec3 dirX(sign(vel.x), 0.0f, 0.0f);
+            if (testMonkeyStep(npX, dirX, curCeiling, nextCeiling)) {
+                pos.x = npX.x;
+                pos.y = nextCeiling + hangOffset;
+                return;
+            }
+        }
+        if (fabsf(vel.z) > EPS) {
+            vec3 npZ(pos.x, pos.y, pos.z + vel.z);
+            vec3 dirZ(0.0f, 0.0f, sign(vel.z));
+            if (testMonkeyStep(npZ, dirZ, curCeiling, nextCeiling)) {
+                pos.z = npZ.z;
+                pos.y = nextCeiling + hangOffset;
+                return;
+            }
+        }
+
+        pos = opos;
+        velocity = vec3(0.0f);
+        animation.setAnim(ANIM_MONKEY_HANG_TR3);
+    }
+
     virtual int getStateHang() {
         if (zipline)
             return state;
 
         if (isLadderState())
             return getStateLadder();
+
+        if (inMonkey())
+            return getStateMonkey();
 
         if (state == STATE_CRAWL_TO_HANG && animation.index == ANIM_CRAWL_TO_HANG_END)
             return catchCrawlToHang();
@@ -5816,7 +6089,7 @@ struct Lara : Character {
             return STATE_UNDERWATER_DEATH;
         if (state == STATE_MIDAS_DEATH)
             return STATE_MIDAS_DEATH;
-        if (isHangState() || state == STATE_UP_JUMP || isLadderState())
+        if (isHangState() || inMonkey() || state == STATE_UP_JUMP || isLadderState())
             return STATE_FALL;
         return STATE_DEATH;
     }
@@ -5827,7 +6100,7 @@ struct Lara : Character {
         if (state == STATE_DIVE || (state == STATE_RUN && (input & JUMP)) ) return state;
         switch (stand) {
             case STAND_GROUND     : return STATE_STOP;
-            case STAND_HANG       : return STATE_HANG;
+            case STAND_HANG       : return inMonkey() ? STATE_MONKEY_HANG : STATE_HANG;
             case STAND_ONWATER    : return STATE_SURF_TREAD;
             case STAND_UNDERWATER : return STATE_TREAD;
             case STAND_WADE       : return STATE_STOP;
@@ -5875,8 +6148,10 @@ struct Lara : Character {
             case STATE_HANG       :
             case STATE_HANG_LEFT  :
             case STATE_HANG_RIGHT :
-            case STATE_MONKEY_HANG :
                 camera->setAngle(-60, 0);
+                break;
+            case STATE_MONKEY_HANG :
+                camera->setAngle(onMonkey ? 0 : -60, 0);
                 break;
             case STATE_PUSH_BLOCK :
             case STATE_PULL_BLOCK :
@@ -6037,8 +6312,8 @@ struct Lara : Character {
 
         vec2 L = joy.L;
 
-        if (!((state == STATE_STOP || state == STATE_SURF_TREAD || state == STATE_HANG) && fabsf(L.x) < 0.5f && fabsf(L.y) < 0.5f)) {
-            bool moving = state == STATE_RUN || state == STATE_WALK || state == STATE_BACK || state == STATE_FAST_BACK || state == STATE_SURF_SWIM || state == STATE_SURF_BACK || state == STATE_FORWARD_JUMP;
+        if (!((state == STATE_STOP || state == STATE_SURF_TREAD || state == STATE_HANG || state == STATE_MONKEY_HANG) && fabsf(L.x) < 0.5f && fabsf(L.y) < 0.5f)) {
+            bool moving = state == STATE_RUN || state == STATE_WALK || state == STATE_BACK || state == STATE_FAST_BACK || state == STATE_SURF_SWIM || state == STATE_SURF_BACK || state == STATE_FORWARD_JUMP || state == STATE_MONKEY_SWING;
 
             if (!moving) {
                 if (fabsf(L.x) < fabsf(L.y))
@@ -6086,6 +6361,7 @@ struct Lara : Character {
             || state == STATE_HANG_LEFT
             || state == STATE_HANG_RIGHT
             || state == STATE_MONKEY_HANG
+            || isMonkeyState()
             || state == STATE_PUSH_BLOCK
             || state == STATE_PULL_BLOCK
             || state == STATE_PUSH_PULL_READY
@@ -6450,8 +6726,12 @@ struct Lara : Character {
             w *= TURN_NORMAL;
         else if (state == STATE_FORWARD_JUMP)
             w *= TURN_JUMP;
-        else if (state == STATE_BACK || state == STATE_WADE)
+        else if (state == STATE_BACK || state == STATE_WADE || state == STATE_MONKEY_SWING)
             w *= TURN_SLOW;
+        else if (state == STATE_HANG_TURN_LEFT)
+            w = -TURN_SLOW;
+        else if (state == STATE_HANG_TURN_RIGHT)
+            w =  TURN_SLOW;
         else
             w = 0.0f;
 
@@ -6478,6 +6758,7 @@ struct Lara : Character {
             case STATE_SURF_LEFT  :
             case STATE_HANG_LEFT  :
             case STATE_CLIMB_LEFT :
+            case STATE_MONKEY_LEFT :
                 angleExt -= PI * 0.5f;
                 break;
             case STATE_RIGHT_JUMP :
@@ -6485,6 +6766,7 @@ struct Lara : Character {
             case STATE_SURF_RIGHT :
             case STATE_HANG_RIGHT  :
             case STATE_CLIMB_RIGHT :
+            case STATE_MONKEY_RIGHT :
                 angleExt +=  PI * 0.5f;
                 break;
         }
@@ -6522,7 +6804,7 @@ struct Lara : Character {
                             speed *= 0.5f;
                 }
 
-                if (stand == STAND_ONWATER || isLadderState()) {
+                if (stand == STAND_ONWATER || isLadderState() || inMonkey()) {
                     velocity.x = sinf(angleExt) * speed;
                     velocity.z = cosf(angleExt) * speed;
                     velocity.y = 0.0f;
@@ -6798,7 +7080,7 @@ struct Lara : Character {
     // trapdoor) she stays in the room above, jumping up to a ledge over a lower opening she meets it from the room above
     virtual void updateRoom() {
         // climbing up onto a ledge on the room border ends with the feet right on it, the body tells the room above
-        if (stand == STAND_GROUND || stand == STAND_AIR || state == STATE_HANG_UP || state == STATE_HANDSTAND || state == STATE_HANG_TO_DUCK) {
+        if (stand == STAND_GROUND || stand == STAND_AIR || inMonkey() || state == STATE_HANG_UP || state == STATE_HANDSTAND || state == STATE_HANG_TO_DUCK) {
             level->getSector(roomIndex, pos - vec3(0.0f, LARA_HEIGHT * 0.5f, 0.0f));
             level->getWaterInfo(getRoomIndex(), pos, waterLevel, waterDepth);
         } else
@@ -6808,6 +7090,12 @@ struct Lara : Character {
     void move() {
         if (stand == STAND_HANG && isLadderState()) {
             moveLadder();
+            updateRoom();
+            return;
+        }
+
+        if (stand == STAND_HANG && inMonkey()) {
+            moveMonkey();
             updateRoom();
             return;
         }

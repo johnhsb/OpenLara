@@ -254,6 +254,7 @@ struct Controller {
         info.boxIndex     = s.boxIndex;
         info.lava         = false;
         info.climb        = 0;
+        info.monkey       = false;
         info.trigger      = TR::Level::Trigger::ACTIVATE;
         info.trigCmdCount = 0;
 
@@ -277,10 +278,13 @@ struct Controller {
             while (sAbove->roomAbove != TR::NO_ROOM) sAbove = &level->getSector(sAbove->roomAbove, x, z, dx, dz);
             if (sAbove != sBelow) {
                 TR::Level::FloorInfo tmpInfo;
-                tmpInfo.ceiling = float(256 * sAbove->ceiling);
-                tmpInfo.roomNext = TR::NO_ROOM;
+                tmpInfo.ceiling      = float(256 * sAbove->ceiling);
+                tmpInfo.roomNext     = TR::NO_ROOM;
+                tmpInfo.monkey       = false;
+                tmpInfo.trigCmdCount = 0;
                 parseFloorData(tmpInfo, sAbove->floorIndex, dx, dz);
                 info.ceiling = tmpInfo.ceiling;
+                info.monkey |= tmpInfo.monkey;
             }
         } else {
             int tmp = info.roomNext;
@@ -558,7 +562,9 @@ struct Controller {
                     info.climb = cmd.sub; // climb mask
                     break;
 
-                case TR::FloorData::MONKEY : break;
+                case TR::FloorData::MONKEY :
+                    info.monkey = true;
+                    break;
                 case TR::FloorData::MINECART_LEFT  : 
                 case TR::FloorData::MINECART_RIGHT : break;
 
