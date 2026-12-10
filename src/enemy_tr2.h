@@ -2389,13 +2389,16 @@ struct Crow : Enemy {
         dropHeight = -20 * 1024;
         jointHead  = -1;
 
-        eagle = getEntity().type == TR::Entity::ENEMY_EAGLE;
-        if (eagle)
+        bool vulture = getEntity().type == TR::Entity::ENEMY_VULTURE;
+        eagle = getEntity().type == TR::Entity::ENEMY_EAGLE || vulture;
+        if (vulture)
+            health = 18;
+        else if (eagle)
             health = 20;
 
         TR::Level::FloorInfo info;
         getFloorInfo(getRoomIndex(), pos, info);
-        if (info.boxIndex != TR::NO_BOX) { // sits on the floor
+        if (info.boxIndex != TR::NO_BOX && (!vulture || pos.y >= info.floor - 256.0f)) { // sits on the floor
             pos.y = info.floor;
             animation.setAnim(eagle ? ANIM_EAGLE_STOP : ANIM_STOP);
         } else

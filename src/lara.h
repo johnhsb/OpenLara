@@ -530,6 +530,8 @@ struct Lara : Character {
     Zipline           *zipline;
     SpeedBoat         *boat;
     Snowmobile        *skidoo;
+    Quadbike          *quad;
+    const TR::Model   *animModel; // Lara's own animation model (LARA, not LARA_SKIN on TR3/TR4)
     float             skidooGunTime;
     DetonatorBox      *detonator;
     Switch            *airlock;     // the wheel Lara turns
@@ -754,6 +756,7 @@ struct Lara : Character {
         zipline      = NULL;
         boat         = NULL;
         skidoo       = NULL;
+        quad         = NULL;
         skidooGunTime = 0.0f;
         itemHolster  = TR::Entity::NONE;
         hitTimer     = 0.0f;
@@ -773,6 +776,7 @@ struct Lara : Character {
         ladderJump = false;
         climbGoal  = -1;
 
+        animModel = animation.model;
         if (level->extra.laraSkin > -1)
             level->entities[entity].modelIndex = level->extra.laraSkin + 1;
 
@@ -1028,7 +1032,7 @@ struct Lara : Character {
             return false;
 
         Character::getSaveData(data);
-        if (boat || skidoo || extraAnim) { // the vehicle rides and the special animations aren't saved
+        if (boat || skidoo || quad || extraAnim) { // the vehicle rides and the special animations aren't saved
             data.animIndex = ANIM_STAND;
             data.animFrame = 0;
         }
@@ -1054,6 +1058,29 @@ struct Lara : Character {
     }
 
     virtual void setSaveData(const SaveEntity &data) {
+        // restore Lara's own model before Character::setSaveData applies data.animIndex,
+        // otherwise a saved Model-0 anim index would index past the vehicle/extra model's anims
+        bool restoreModel = extraAnim || boat || skidoo || quad;
+        if (extraAnim) {
+            extraAnim = false;
+            detonator = NULL;
+            airlock   = NULL;
+        }
+        if (boat) {
+            boat->dismount();
+            boat = NULL;
+        }
+        if (skidoo) {
+            skidoo->dismount();
+            skidoo = NULL;
+        }
+        if (quad) {
+            quad->dismount();
+            quad = NULL;
+        }
+        if (restoreModel)
+            animation.setModel(animModel);
+
         Character::setSaveData(data);
         statsDistDelta = 0.0f;
         startAnim      = false;
@@ -1064,31 +1091,6 @@ struct Lara : Character {
         oxygen   = data.extra.lara.oxygen;
         poison   = (level->version & TR::VER_TR3) ? clamp(data.extra.lara.poison, 0.0f, LARA_POISON_MAX) : 0.0f;
         updateZone(); // her box where she is, the creatures head there even before she moves
-
-        // nor the special animations
-        if (extraAnim) {
-            extraAnim = false;
-            detonator = NULL;
-            airlock   = NULL;
-            animation.setModel(getModel());
-            animation.setAnim(ANIM_STAND);
-        }
-
-        // the boat ride isn't saved either
-        if (boat) {
-            boat->dismount();
-            boat = NULL;
-            animation.setModel(getModel());
-            animation.setAnim(data.animIndex, -data.animFrame);
-        }
-
-        // nor the snowmobile ride
-        if (skidoo) {
-            skidoo->dismount();
-            skidoo = NULL;
-            animation.setModel(getModel());
-            animation.setAnim(data.animIndex, -data.animFrame);
-        }
 
         // the zipline ride isn't saved, drop off it
         zipline  = NULL;
@@ -1198,22 +1200,25 @@ struct Lara : Character {
 
         // off a vehicle she rides (the fly cheat on the boat): it lets her go and she takes back her own model,
         // the model of the ride has none of her animations
-        bool ownModel = extraAnim || boat || skidoo;
+        bool ownModel = extraAnim || boat || skidoo || quad;
         if (boat)
             boat->dismount();
         if (skidoo)
             skidoo->dismount();
+        if (quad)
+            quad->dismount();
 
         keyHole = NULL;
         keyItem = NULL;
         zipline = NULL;
         boat    = NULL;
         skidoo  = NULL;
+        quad    = NULL;
         detonator = NULL;
         airlock   = NULL;
         extraAnim = false;
         if (ownModel)
-            animation.setModel(getModel());
+            animation.setModel(animModel);
 
         if (room == TR::NO_ROOM) {
             stand = STAND_AIR;
@@ -2062,7 +2067,7 @@ struct Lara : Character {
 
         // update hit anim
         if (hitDir >= 0) {
-            Animation hitAnim = Animation(level, getModel());
+            Animation hitAnim = Animation(level, animModel);
             switch (hitDir) {
                 case 0 : hitAnim.setAnim(ANIM_HIT_FRONT, 0, false); break;
                 case 1 : hitAnim.setAnim(ANIM_HIT_LEFT,  0, false); break;
@@ -2724,6 +2729,7 @@ struct Lara : Character {
         animation.overrideMask = 0;
         int oldState = state;
 
+        if (!boat && !skidoo && !quad)
         switch (hitType) {
             case TR::HIT_FALL : {
                 animation.setState(STATE_DEATH);
@@ -3128,6 +3134,8 @@ struct Lara : Character {
 
 
     bool checkInteraction(Controller *controller, const TR::Limits::Limit *limit, bool action, bool align = true) {
+        if (boat || skidoo || quad)
+            return false;
         // TR3: ducked or on all fours she picks up too (with the same box)
         bool ducked = limit == &TR::Limits::PICKUP && (state == STATE_DUCK || state == STATE_ALL4S);
         if ((state != STATE_STOP && state != STATE_TREAD && state != STATE_PUSH_PULL_READY && !ducked) || !action || !emptyHands())
@@ -4011,7 +4019,7 @@ struct Lara : Character {
 
     // a sphere of doom throws her out of it as from a fall start (as in the original)
     virtual void blastAway(const vec3 &center, float radius) {
-        if (health <= 0.0f || extraAnim || boat || skidoo)
+        if (health <= 0.0f || extraAnim || boat || skidoo || quad)
             return;
         float a = atan2f(pos.x - center.x, pos.z - center.z);
         angle   = vec3(0.0f, fabsf(clampAngle(angle.y - a)) < PIH ? a : a + PI, 0.0f);
@@ -4163,6 +4171,12 @@ struct Lara : Character {
             skidoo->pos.y = float(skidoo->y);
             return true;
         }
+        if (quad) {
+            quad->fallSpeed = -200;
+            quad->y -= 256;
+            quad->pos.y = float(quad->y);
+            return true;
+        }
         if (stand == STAND_AIR)
             return false; // on it once her feet are on it: it throws her the frame after she lands, as the original
 
@@ -4252,7 +4266,7 @@ struct Lara : Character {
             extraAnim = false;
             if (camera->mode == Camera::MODE_CUTSCENE) // the cinematic of the special animation ends with it (as in the original)
                 camera->mode = Camera::MODE_FOLLOW;
-            animation.setModel(getModel());
+            animation.setModel(animModel);
             animation.setAnim(ANIM_STAND);
             airlock = NULL;
             if (detonator) { // the key trigger goes off now, then the box is spent
@@ -4327,10 +4341,12 @@ struct Lara : Character {
         pos       = boat->pos + vec3(0.0f, float(BOAT_SHIFT_Y), 0.0f);
         angle     = vec3(0.0f, boat->angle.y, 0.0f);
         roomIndex = boat->getRoomIndex();
-        velocity  = vec3(0.0f);
-        speed     = 0.0f;
-        stand     = STAND_GROUND;
-        hitDir    = -1;
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
     }
 
     void dismountBoat() {
@@ -4341,7 +4357,7 @@ struct Lara : Character {
         boat->dismount();
         boat = NULL;
 
-        animation.setModel(getModel());
+        animation.setModel(animModel);
         animation.setAnim(ANIM_JUMP_FORWARD);
         stand    = STAND_AIR;
         angleExt = angle.y;
@@ -4459,10 +4475,12 @@ struct Lara : Character {
         pos       = skidoo->pos;
         angle     = vec3(0.0f, skidoo->angle.y, 0.0f);
         roomIndex = skidoo->getRoomIndex();
-        velocity  = vec3(0.0f);
-        speed     = 0.0f;
-        stand     = STAND_GROUND;
-        hitDir    = -1;
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
     }
 
     // she's back on her feet beside it
@@ -4475,7 +4493,7 @@ struct Lara : Character {
         skidoo->dismount();
         skidoo = NULL;
 
-        animation.setModel(getModel());
+        animation.setModel(animModel);
         animation.setAnim(ANIM_STAND);
         stand    = STAND_GROUND;
         velocity = vec3(0.0f);
@@ -4488,7 +4506,7 @@ struct Lara : Character {
         Snowmobile *s = skidoo;
         skidoo = NULL;
 
-        animation.setModel(getModel());
+        animation.setModel(animModel);
         animation.setAnim(ANIM_FREE_FALL);
         stand    = STAND_AIR;
         angle.x  = angle.z = 0.0f;
@@ -4691,6 +4709,208 @@ struct Lara : Character {
             dismountSkidoo();
         else if (letGo)
             letGoSkidoo();
+    }
+
+// TR3 quadbike
+    int quadGetOn(Quadbike *q) {
+        if (!(input & ACTION) || !emptyHands() || health <= 0.0f || q->driver || !q->isCollider())
+            return 0;
+        if ((stand != STAND_GROUND && stand != STAND_WADE) || isCrouchState() || onMonkey || isLadderState())
+            return 0;
+
+        TR::Level::FloorInfo info;
+        getFloorInfo(q->getRoomIndex(), q->pos, info);
+        if (info.floor == TR::NO_FLOOR * 256.0f)
+            return 0;
+
+        float rot = shortAngle(angle.y, q->angle.y); // quadbike - Lara
+        if (rot < -PI * 0.25f && rot > -PI * 0.75f)
+            return Quadbike::ANIM_GET_ON_L;
+        if (rot > PI * 0.25f && rot < PI * 0.75f)
+            return Quadbike::ANIM_GET_ON_R;
+        return 0;
+    }
+
+    void mountQuad(Quadbike *q, int anim) {
+        // TR3 shares slot 11 (LARA_UPV) for Lara's active level vehicle animations
+        const TR::Model *model = getLaraModel(TR::Entity::LARA_UPV);
+        if (!model) return;
+
+        quad = q;
+        quad->mount(this);
+
+        animation.setModel(model);
+        animation.setAnim(anim);
+
+        pos       = quad->pos;
+        angle     = vec3(0.0f, quad->angle.y, 0.0f);
+        roomIndex = quad->getRoomIndex();
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
+    }
+
+    void dismountQuad(bool waterBail = false) {
+        int s = animation.state;
+        angle.x = angle.z = 0.0f;
+        if (waterBail) {
+            pos       = quad->pos;
+            roomIndex = quad->getRoomIndex();
+        } else {
+            angle.y += (s == Quadbike::STATE_GET_OFF_L) ? PI * 0.5f : -PI * 0.5f;
+            pos -= vec3(sinf(angle.y), 0.0f, cosf(angle.y)) * float(QUAD_GET_OFF_DIST);
+        }
+
+        quad->dismount();
+        quad = NULL;
+
+        animation.setModel(animModel);
+        if (waterBail) {
+            animation.setAnim(ANIM_UNDERWATER);
+            stand = STAND_UNDERWATER;
+        } else {
+            animation.setAnim(ANIM_STAND);
+            stand = STAND_GROUND;
+        }
+        velocity = vec3(0.0f);
+        speed    = 0.0f;
+        updateRoom();
+    }
+
+    void updateQuad() {
+        lastInput = input;
+        input = getInput();
+        if (!quad) // fly cheat took her off in getInput
+            return;
+
+        Quadbike *q = quad;
+        if (q->isSubmerged()) {
+            dismountQuad(true);
+            return;
+        }
+
+        int  s        = animation.state;
+        bool mounting = animation.index == Quadbike::ANIM_GET_ON_L || animation.index == Quadbike::ANIM_GET_ON_R;
+        bool dismount = s == Quadbike::STATE_GET_OFF_L || s == Quadbike::STATE_GET_OFF_R;
+        bool dead     = health <= 0.0f || s == Quadbike::STATE_DEATH || s == Quadbike::STATE_FALLOFF || s == Quadbike::STATE_FALL_DEATH;
+        bool hitState = s >= Quadbike::STATE_HIT_L && s <= Quadbike::STATE_HIT_B;
+
+        q->control = !mounting && !dismount && !dead;
+
+        if (q->y < q->floor - 256 && q->fallSpeed > 0 && s != Quadbike::STATE_FALL && s != Quadbike::STATE_LAND && !dead) {
+            animation.setAnim(Quadbike::ANIM_FALL);
+            q->goal = Quadbike::STATE_FALL;
+        } else if (q->collide && !dead && !mounting && !dismount && s != Quadbike::STATE_FALL && s != Quadbike::STATE_LAND) {
+            if (!hitState) {
+                animation.setAnim(q->collide);
+                q->goal = q->collide;
+            }
+            q->collide = 0;
+        } else {
+            int &goal = q->goal;
+            bool gas   = (input & (ACTION | FORTH)) != 0;
+            bool brake = (input & (JUMP | BACK)) != 0;
+            bool roll  = (input & (FORTH | BACK)) == (FORTH | BACK);
+
+            switch (s) {
+                case Quadbike::STATE_DRIVE :
+                    if (dead)
+                        goal = Quadbike::STATE_DEATH;
+                    else if (q->speed == 0 && !gas && !brake && !(input & (LEFT | RIGHT | DASH)))
+                        goal = Quadbike::STATE_STILL;
+                    else if (q->speed < 0)
+                        goal = Quadbike::STATE_REVERSE;
+                    else if (input & LEFT)
+                        goal = Quadbike::STATE_LEFT;
+                    else if (input & RIGHT)
+                        goal = Quadbike::STATE_RIGHT;
+                    else
+                        goal = Quadbike::STATE_DRIVE;
+                    break;
+                case Quadbike::STATE_LEFT :
+                    if (!(input & LEFT))
+                        goal = (q->speed == 0) ? Quadbike::STATE_STILL : Quadbike::STATE_DRIVE;
+                    break;
+                case Quadbike::STATE_RIGHT :
+                    if (!(input & RIGHT))
+                        goal = (q->speed == 0) ? Quadbike::STATE_STILL : Quadbike::STATE_DRIVE;
+                    break;
+                case Quadbike::STATE_REVERSE :
+                    if (q->speed >= 0)
+                        goal = Quadbike::STATE_DRIVE;
+                    break;
+                case Quadbike::STATE_FALL :
+                    if (q->fallSpeed <= 0 || q->leftFall <= 0 || q->rightFall <= 0) {
+                        if (q->fallSpeed > QUAD_FATAL_FALL) {
+                            health = 0.0f;
+                            goal   = Quadbike::STATE_FALL_DEATH;
+                        } else {
+                            goal = Quadbike::STATE_LAND;
+                        }
+                    } else if (q->fallSpeed > QUAD_FATAL_FALL) {
+                        health = 0.0f;
+                        goal   = Quadbike::STATE_FALL_DEATH;
+                    }
+                    break;
+                case Quadbike::STATE_LAND :
+                    goal = (q->speed == 0) ? Quadbike::STATE_STILL : Quadbike::STATE_DRIVE;
+                    break;
+                case Quadbike::STATE_STILL :
+                    if (dead) {
+                        goal = Quadbike::STATE_DEATH;
+                        break;
+                    }
+                    goal = Quadbike::STATE_STILL;
+                    if ((input & JUMP) || roll) {
+                        if ((input & RIGHT) && q->canGetOff(false)) {
+                            goal       = Quadbike::STATE_GET_OFF_R;
+                            q->speed   = 0;
+                            q->control = false;
+                        } else if ((input & LEFT) && q->canGetOff(true)) {
+                            goal       = Quadbike::STATE_GET_OFF_L;
+                            q->speed   = 0;
+                            q->control = false;
+                        }
+                    } else if (gas || brake || q->speed != 0 || (input & (LEFT | RIGHT))) {
+                        goal = Quadbike::STATE_DRIVE;
+                    }
+                    break;
+                default :
+                    if (hitState)
+                        goal = Quadbike::STATE_DRIVE;
+                    break;
+            }
+            animation.setState(goal);
+        }
+
+        Controller::updateAnimation(true);
+
+        s = animation.state;
+        int  fr     = max(int(animation.anims[animation.index].frameRate), 1);
+        bool getOff = (s == Quadbike::STATE_GET_OFF_L || s == Quadbike::STATE_GET_OFF_R) && animation.frameIndex >= animation.framesCount - fr;
+
+        pos       = q->pos;
+        roomIndex = q->getRoomIndex();
+        if (mounting || dismount || s == Quadbike::STATE_FALLOFF)
+            angle = vec3(0.0f, q->angle.y, 0.0f);
+        else
+            angle = q->angle;
+        velocity = vec3(0.0f);
+
+        q->syncAnim(animation.index, animation.frameIndex);
+
+        checkTrigger(this, false);
+        game->checkTrigger(q, true);
+        updateLights();
+
+        if (camera->mode == ICamera::MODE_FOLLOW)
+            camera->setAngle(-20, 0);
+
+        if (getOff)
+            dismountQuad(false);
     }
 
     Zipline* getZipline() {
@@ -6592,6 +6812,8 @@ struct Lara : Character {
                 updateBoat();
             else if (skidoo)
                 updateSkidoo();
+            else if (quad)
+                updateQuad();
             else if (extraAnim)
                 updateExtra();
             else
@@ -6937,7 +7159,11 @@ struct Lara : Character {
 
         collisionOffset = vec3(0.0f);
 
-        if (checkCollisions() || (velocity + flowVelocity + collisionOffset).length2() >= 1.0f) { // TODO: stop & smash anim
+        bool hitWall = checkCollisions();
+        if (boat || skidoo || quad)
+            return;
+
+        if (hitWall || (velocity + flowVelocity + collisionOffset).length2() >= 1.0f) { // TODO: stop & smash anim
             vec3 oldPos = pos;
 
             move();
@@ -7056,10 +7282,18 @@ struct Lara : Character {
             controller->touchedBy(controller->collide(this, false));
 
 
-            if ((e.type == TR::Entity::VEHICLE_SNOWMOBILE_RED || e.type == TR::Entity::VEHICLE_SNOWMOBILE_BLACK) && !skidoo && !boat) {
+            if ((e.type == TR::Entity::VEHICLE_SNOWMOBILE_RED || e.type == TR::Entity::VEHICLE_SNOWMOBILE_BLACK) && !skidoo && !boat && !quad) {
                 int anim = skidooGetOn((Snowmobile*)controller);
                 if (anim) {
                     mountSkidoo((Snowmobile*)controller, anim);
+                    return false;
+                }
+            }
+
+            if (e.type == TR::Entity::VEHICLE_QUADBIKE && !quad && !skidoo && !boat) {
+                int anim = quadGetOn((Quadbike*)controller);
+                if (anim) {
+                    mountQuad((Quadbike*)controller, anim);
                     return false;
                 }
             }

@@ -1249,7 +1249,7 @@ struct Controller {
                     case TR::ANIM_CMD_JUMP   : ptr += 2;   break;      
                     case TR::ANIM_CMD_EMPTY  : cmdEmpty(); break;
                     case TR::ANIM_CMD_KILL   : 
-                        if (animation.isEnded)
+                        if (animation.isEnded && !getEntity().isLara())
                             deactivate();
                         break;
                     case TR::ANIM_CMD_SOUND  :

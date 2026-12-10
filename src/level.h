@@ -1539,7 +1539,8 @@ struct Level : IGame {
             case TR::Entity::ENEMY_TIGER            : return new Tiger(this, index);
             case TR::Entity::ENEMY_SPIDER           : return new Spider(this, index);
             case TR::Entity::ENEMY_CROW             :
-            case TR::Entity::ENEMY_EAGLE            : return new Crow(this, index); // as in the original
+            case TR::Entity::ENEMY_EAGLE            :
+            case TR::Entity::ENEMY_VULTURE          : return new Crow(this, index); // as in the original
             case TR::Entity::ENEMY_RAT              : return new Mouse(this, index);
             case TR::Entity::ENEMY_GOON_MASK_1      :
             case TR::Entity::ENEMY_GOON_MASK_2      :
@@ -1602,6 +1603,7 @@ struct Level : IGame {
             case TR::Entity::VEHICLE_BOAT           : return new SpeedBoat(this, index);
             case TR::Entity::VEHICLE_SNOWMOBILE_RED : return new Snowmobile(this, index);
             case TR::Entity::VEHICLE_SNOWMOBILE_BLACK : return new Snowmobile(this, index);
+            case TR::Entity::VEHICLE_QUADBIKE       : return new Quadbike(this, index);
             case TR::Entity::GONDOLA                : return new Gondola(this, index);
             case TR::Entity::TRAP_MINE              : return new TrapMine(this, index);
             case TR::Entity::SOUND_BIRD             :
