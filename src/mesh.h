@@ -836,7 +836,9 @@ struct MeshBuilder {
 
             if (yt > 0 && yb > 0) continue;
 
-            bool surface = isWaterSurface(yt, s.roomAbove, room.flags.water) || isWaterSurface(yb, s.roomBelow, room.flags.water);
+            // A water surface always has air above and water below: ceiling portal for a water room, floor portal for a dry room.
+            // Checking the opposite side (e.g. a dry room below a flooded room in JUNGLE R12->R9) removes floor faces and overwrites waterLevelSurface with the floor Y.
+            bool surface = room.flags.water ? isWaterSurface(yt, s.roomAbove, true) : isWaterSurface(yb, s.roomBelow, false);
             if (!surface) continue;
 
             if (level->isLavaFloor(int(&room - level->rooms), room.info.x + (int(a.x) + int(b.x) + int(c.x)) / 3, room.info.z + (int(a.z) + int(b.z) + int(c.z)) / 3)) {

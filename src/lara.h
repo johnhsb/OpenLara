@@ -6201,6 +6201,8 @@ struct Lara : Character {
         if (state == STATE_RUN || state == STATE_BACK || state == STATE_FAST_BACK || state == STATE_FORWARD_JUMP || state == STATE_UP_JUMP || state == STATE_BACK_JUMP || state == STATE_LEFT_JUMP || state == STATE_RIGHT_JUMP || state == STATE_FALL || state == STATE_REACH || state == STATE_SLIDE || state == STATE_SLIDE_BACK) {
             game->waterDrop(pos, 256.0f, 0.2f);
             waterSplash();
+            if (level->version & TR::VER_TR3)
+                game->playSound(TR::SND_WATER_SPLASH, vec3(pos.x, waterLevel, pos.z), Sound::PAN);
             pos.y += 100.0f;
             angle.x = -45.0f * DEG2RAD;
             velocity.y *= 1.5f;
@@ -6218,6 +6220,8 @@ struct Lara : Character {
             velocity.y *= 2.0f;
             game->waterDrop(pos, 128.0f, 0.2f);
             waterSplash();
+            if (level->version & TR::VER_TR3)
+                game->playSound(TR::SND_WATER_SPLASH, vec3(pos.x, waterLevel, pos.z), Sound::PAN);
             return STATE_DIVE;
         }
 

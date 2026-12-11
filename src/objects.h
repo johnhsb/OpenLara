@@ -1854,7 +1854,7 @@ struct Bullet : Controller {
         }
 
         if (directHit)
-            game->playSound(lara->stand == Character::STAND_UNDERWATER ? TR::SND_HIT_UNDERWATER : TR::SND_HIT, lara->pos, Sound::PAN);
+            game->playSound(lara->stand == Character::STAND_UNDERWATER ? ((level->version & TR::VER_TR3) ? 51 : TR::SND_HIT_UNDERWATER) : TR::SND_HIT, lara->pos, Sound::PAN);
 
         game->removeEntity(this);
     }

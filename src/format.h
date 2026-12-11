@@ -4021,7 +4021,7 @@ namespace TR {
                 } else {
                     uint8 v;
                     int8  p;
-                    stream.read(v); s.volume = float(v) / 0xFF;
+                    stream.read(v); s.volume = powf(float(v) / 0xFF, 0.65f); // compensate for quadratic VOL_CONV on quiet TR3/TR4 SFX (e.g. mud footsteps vol=38)
                     stream.read(v); s.range  = float(v) * 1024;
                     stream.read(v); s.chance = float(v) / 0xFF;
                     stream.read(p); s.pitch  = float(p) / 128.0f;

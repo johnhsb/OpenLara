@@ -1273,10 +1273,37 @@ struct Controller {
                                 }
                             } else {
                                 if (!(level->version & TR::VER_TR1)) {
-                                    if ((sfx & 0x8000) && waterDepth <= 0.0f)
+                                    bool inLiquid = (waterDepth > 0.0f) || ((level->version & TR::VER_TR3) && getRoom().flags.swamp);
+                                    if ((sfx & 0x8000) && !inLiquid)
                                         break;
-                                    if ((sfx & 0x4000) && waterDepth > 0.0f)
+                                    if ((sfx & 0x4000) && inLiquid)
                                         break;
+                                }
+                                if ((level->version & TR::VER_TR3) && fx == 0 && getEntity().isLara()) {
+                                    static const int16 TR3_FOOTSTEPS[14] = {
+                                        288, // 0: mud
+                                        289, // 1: snow
+                                        290, // 2: sand
+                                        291, // 3: gravel
+                                        292, // 4: ice
+                                         17, // 5: water puddle
+                                          0, // 6: stone
+                                        293, // 7: wood
+                                        294, // 8: metal
+                                          0, // 9: marble
+                                        290, // 10: grass
+                                          0, // 11: concrete
+                                        293, // 12: old wood
+                                        294, // 13: old metal
+                                    };
+                                    if (getRoom().flags.swamp) {
+                                        fx = 288; // mud
+                                    } else {
+                                        int16 footRoom = getRoomIndex();
+                                        TR::Room::Sector *footSec = level->getSector(footRoom, pos);
+                                        if (footSec && footSec->material < COUNT(TR3_FOOTSTEPS))
+                                            fx = TR3_FOOTSTEPS[footSec->material];
+                                    }
                                 }
                                 game->playSound(fx, pos, Sound::PAN);
                             }

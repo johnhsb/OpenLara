@@ -1081,7 +1081,7 @@ struct Level : IGame {
                     case 3 : if (!(level.version & TR::VER_TR1)) flags |= Sound::LOOP | Sound::UNIQUE; break;
                 }
             }
-            if (b.flags.gain) volume = max(0.0f, volume - randf() * 0.25f);
+            if (b.flags.gain) volume *= (1.0f - randf() * 0.25f);
             //if (b.flags.camera) flags &= ~Sound::PAN;
             bool rejected;
             Sound::Sample *ch = Sound::playAgain(&pos, volume, pitch, flags, id, rejected);
