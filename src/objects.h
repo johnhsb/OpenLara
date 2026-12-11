@@ -1652,6 +1652,10 @@ struct StoneItem : Controller {
     }
 
     virtual void update() {
+        if (flags.invisible) {
+            getRoom().removeDynLight(entity);
+            return;
+        }
         updateAnimation(false);
         
         angle.y += Core::deltaTime * 2.0f;

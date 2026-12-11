@@ -756,4 +756,542 @@ struct Shiva : Enemy {
     }
 };
 
+// TR3 India boss (Caves of Kaliya): Tony infused with the Infada Stone. Stands on the central rock until Lara enters
+// the cavern, rises into the air transforming the surrounding water pool into boiling lava via flipmap, then hovers
+// unleashing targeted fireballs, ceiling-bounce meteor showers, and expanding ground fire shockwaves. Explodes on
+// death, dropping the Infada Stone onto the central rock.
+#define TONY_HP                 100.0f
+#define TONY_RADIUS             150
+#define TONY_WAKE_DIST          (7.0f * 1024.0f)
+#define TONY_CLOSE_DIST         (2.5f * 1024.0f)
+#define TONY_TURN               (DEG2RAD * 5.0f * 30.0f)
+#define TONY_FIREBALL_DAMAGE    25.0f
+#define TONY_METEOR_DAMAGE      30.0f
+#define TONY_SPLASH_DAMAGE      12.0f
+#define TONY_RING_DAMAGE        25.0f
+#define TONY_LIGHT_RADIUS       4096.0f
+#define TONY_MAX_FIREBALLS      8
+#define TONY_MAX_PUFFS          64
+#define TONY_RING_SEGMENTS      32
+#define TONY_JOINT_CHEST        7
+#define TONY_JOINT_HAND_L       10
+#define TONY_JOINT_HAND_R       13
+#define TONY_JOINT_HEAD         14
+
+struct Tony : Enemy {
+
+    enum {
+        ANIM_WAIT     = 0,
+        ANIM_RISE     = 1,
+        ANIM_FLOAT    = 2,
+        ANIM_ATTACK_1 = 3,
+        ANIM_ATTACK_2 = 4,
+        ANIM_ATTACK_3 = 5,
+        ANIM_DEATH    = 6,
+    };
+
+    enum {
+        STATE_WAIT     = 0,
+        STATE_RISE     = 1,
+        STATE_FLOAT    = 2,
+        STATE_ATTACK_1 = 3,
+        STATE_ATTACK_2 = 4,
+        STATE_ATTACK_3 = 5,
+        STATE_DEATH    = 6,
+    };
+
+    enum {
+        BALL_DIRECT  = 1,
+        BALL_CEILING = 2,
+        BALL_METEOR  = 3,
+    };
+
+    struct Fireball {
+        int   kind;
+        vec3  pos, prev, vel, aim;
+        float size;
+        int   life;
+    } fireballs[TONY_MAX_FIREBALLS];
+
+    struct Puff {
+        vec3  pos, prev, vel;
+        vec3  colorA, colorB;
+        float sizeStart, sizeEnd;
+        int   life, lifeMax;
+    } puffs[TONY_MAX_PUFFS];
+
+    struct Ring {
+        bool  active;
+        bool  harmful;
+        bool  hitLara;
+        vec3  origin;
+        float radius;
+        float maxRadius;
+        float speed;
+    } ring;
+
+    int         spriteSeq;
+    bool        flipped;
+    bool        exploded;
+    bool        fired;
+    float       attackTimer;
+    float       burnCooldown;
+    float       fxTick;
+    int         fxFrame;
+    EffectLight light;
+
+    Tony(IGame *game, int entity) : Enemy(game, entity, TONY_HP, TONY_RADIUS, 0.0f, 1.0f),
+        spriteSeq(-1), flipped(false), exploded(false), fired(false), attackTimer(0.8f), burnCooldown(0.0f), fxTick(0.0f), fxFrame(0) {
+        memset(fireballs, 0, sizeof(fireballs));
+        memset(puffs, 0, sizeof(puffs));
+        memset(&ring, 0, sizeof(ring));
+        ai         = AI_FIXED;
+        jointChest = TONY_JOINT_CHEST;
+        jointHead  = TONY_JOINT_HEAD;
+        flags.invisible = false; // visibly stands on the central pedestal before triggering
+        animation.setAnim(ANIM_WAIT);
+
+        int16 m = level->getModelIndex(TR::Entity::MISC_SPRITES);
+        if (m < 0)
+            spriteSeq = -(m + 1);
+    }
+
+    virtual ~Tony() {
+        light.off(level, entity);
+    }
+
+    bool hasEffects() const {
+        if (ring.active)
+            return true;
+        for (int i = 0; i < TONY_MAX_FIREBALLS; i++)
+            if (fireballs[i].kind)
+                return true;
+        for (int i = 0; i < TONY_MAX_PUFFS; i++)
+            if (puffs[i].life > 0)
+                return true;
+        return false;
+    }
+
+    virtual bool isActiveTarget() {
+        return health > 0.0f && state != STATE_WAIT && state != STATE_RISE && !exploded && Enemy::isActiveTarget();
+    }
+
+    virtual void deactivate(bool removeFromList = false) {
+        if (exploded && hasEffects() && !removeFromList)
+            return; // allow death explosion clouds to finish dissipating
+        light.off(level, entity);
+        memset(fireballs, 0, sizeof(fireballs));
+        memset(puffs, 0, sizeof(puffs));
+        ring.active = false;
+        if (exploded)
+            flags.invisible = true;
+        Enemy::deactivate(removeFromList);
+    }
+
+    virtual void setSaveData(const SaveEntity &data) {
+        Enemy::setSaveData(data);
+        memset(fireballs, 0, sizeof(fireballs));
+        memset(puffs, 0, sizeof(puffs));
+        ring.active = false;
+        flipped     = level->state.flags.flipped || state >= STATE_FLOAT;
+        exploded    = (health <= 0.0f && animation.frameIndex >= 120);
+        fired       = false;
+        visibleMask = exploded ? 0 : 0xFFFFFFFF;
+    }
+
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        if (state == STATE_WAIT || state == STATE_RISE || health <= 0.0f)
+            return;
+
+        // bypass Enemy::hit's immediate dropCarried() so the Infada Stone drops when Tony explodes at death frame 120
+        Character::hit(damage, enemy, hitType);
+        wound = true;
+
+        if (health <= 0.0f) {
+            memset(fireballs, 0, sizeof(fireballs));
+            ring.active = false;
+        }
+    }
+
+    void addPuff(const vec3 &p, const vec3 &v, float sStart, float sEnd, int life, const vec3 &cA, const vec3 &cB) {
+        int slot = -1;
+        int minLife = 0x7FFF;
+        for (int i = 0; i < TONY_MAX_PUFFS; i++) {
+            if (puffs[i].life <= 0) {
+                slot = i;
+                break;
+            }
+            if (puffs[i].life < minLife) {
+                minLife = puffs[i].life;
+                slot = i;
+            }
+        }
+        if (slot < 0)
+            return;
+        Puff &q = puffs[slot];
+        q.pos       = p;
+        q.prev      = p;
+        q.vel       = v;
+        q.colorA    = cA;
+        q.colorB    = cB;
+        q.sizeStart = sStart;
+        q.sizeEnd   = sEnd;
+        q.life      = q.lifeMax = life;
+    }
+
+    void spawnBurst(const vec3 &center, int count, float speed, float size) {
+        for (int i = 0; i < count; i++) {
+            float a = randf() * PI * 2.0f;
+            float e = (randf() - 0.35f) * PI;
+            float spd = speed * (0.4f + randf() * 0.8f);
+            vec3 v(cosf(e) * sinf(a) * spd, sinf(e) * spd - 12.0f, cosf(e) * cosf(a) * spd);
+            addPuff(center + vec3(randf() * 64.0f - 32.0f, randf() * 64.0f - 32.0f, randf() * 64.0f - 32.0f),
+                    v, size * 0.7f, size * 1.8f, 18 + (rand() & 15),
+                    vec3(255.0f, 224.0f, 112.0f), vec3(255.0f, 64.0f, 16.0f));
+        }
+    }
+
+    void spawnFireball(int kind, const vec3 &origin, const vec3 &vel, const vec3 &aim, float size) {
+        for (int i = 0; i < TONY_MAX_FIREBALLS; i++) {
+            if (fireballs[i].kind)
+                continue;
+            Fireball &b = fireballs[i];
+            b.kind = kind;
+            b.pos  = origin;
+            b.prev = origin;
+            b.vel  = vel;
+            b.aim  = aim;
+            b.size = size;
+            b.life = 180;
+            return;
+        }
+    }
+
+    void spawnRing(bool harmful, float maxRadius, float speed) {
+        ring.active    = true;
+        ring.harmful   = harmful;
+        ring.hitLara   = false;
+        ring.origin    = vec3(pos.x, pos.y - 64.0f, pos.z);
+        ring.radius    = 128.0f;
+        ring.maxRadius = maxRadius;
+        ring.speed     = speed;
+    }
+
+    void igniteLara(Character *lara) {
+        if (!lara || lara->health <= 0.0f || lara->burn || burnCooldown > 0.0f)
+            return;
+        if (lara->stand == Character::STAND_UNDERWATER || lara->stand == Character::STAND_ONWATER)
+            return;
+        Flame::add(game, lara, 0);
+        burnCooldown = 3.0f;
+    }
+
+    void explodeFireball(Fireball &b, Character *lara, bool directHit) {
+        spawnBurst(b.pos, 10, 32.0f, 128.0f);
+        if (directHit && lara) {
+            lara->hit(b.kind == BALL_METEOR ? TONY_METEOR_DAMAGE : TONY_FIREBALL_DAMAGE, this);
+            igniteLara(lara);
+        } else if (lara && lara->health > 0.0f) {
+            float d = (b.pos - (lara->pos - vec3(0.0f, 384.0f, 0.0f))).length();
+            if (d < 448.0f) {
+                lara->hit(TONY_SPLASH_DAMAGE * (1.0f - d / 448.0f), this);
+                if (d < 224.0f)
+                    igniteLara(lara);
+            }
+        }
+        b.kind = 0;
+    }
+
+    void stepEffects() {
+        Character *lara = target ? target : (Character*)game->getLara(pos);
+        fxFrame++;
+
+        // glowing fire aura on Tony's hands and chest while floating / attacking / dying
+        if (!exploded && state >= STATE_RISE) {
+            if (state == STATE_DEATH || !(fxFrame & 1)) {
+                int jL = TONY_JOINT_HAND_L;
+                int jR = TONY_JOINT_HAND_R;
+                vec3 pL = getJoint(jL).pos;
+                vec3 pR = getJoint(jR).pos;
+                addPuff(pL, vec3((randf() - 0.5f) * 14.0f, -18.0f - randf() * 14.0f, (randf() - 0.5f) * 14.0f),
+                        48.0f, 112.0f, 14 + (rand() & 7), vec3(255.0f, 200.0f, 72.0f), vec3(255.0f, 64.0f, 16.0f));
+                addPuff(pR, vec3((randf() - 0.5f) * 14.0f, -18.0f - randf() * 14.0f, (randf() - 0.5f) * 14.0f),
+                        48.0f, 112.0f, 14 + (rand() & 7), vec3(255.0f, 200.0f, 72.0f), vec3(255.0f, 64.0f, 16.0f));
+            }
+            if (state == STATE_DEATH) {
+                vec3 chest = getJoint(TONY_JOINT_CHEST).pos;
+                addPuff(chest + vec3(randf() * 160.0f - 80.0f, randf() * 200.0f - 100.0f, randf() * 160.0f - 80.0f),
+                        vec3((randf() - 0.5f) * 28.0f, -24.0f - randf() * 28.0f, (randf() - 0.5f) * 28.0f),
+                        64.0f, 176.0f, 18 + (rand() & 11), vec3(255.0f, 240.0f, 144.0f), vec3(255.0f, 80.0f, 16.0f));
+            }
+        }
+
+        // step active fireballs & ceiling meteors
+        for (int i = 0; i < TONY_MAX_FIREBALLS; i++) {
+            Fireball &b = fireballs[i];
+            if (!b.kind)
+                continue;
+            b.prev = b.pos;
+            if (b.kind == BALL_METEOR)
+                b.vel.y = min(140.0f, b.vel.y + 3.5f);
+            b.pos += b.vel;
+            if (--b.life <= 0) {
+                b.kind = 0;
+                continue;
+            }
+
+            // fire trail
+            addPuff(b.pos + vec3(randf() * 32.0f - 16.0f, randf() * 32.0f - 16.0f, randf() * 32.0f - 16.0f),
+                    -b.vel * 0.12f + vec3(0.0f, -8.0f, 0.0f),
+                    b.size * 0.7f, b.size * 1.4f, 10 + (rand() & 7),
+                    vec3(255.0f, 210.0f, 80.0f), vec3(255.0f, 64.0f, 16.0f));
+
+            int16 rIdx = getRoomIndex();
+            TR::Level::FloorInfo info;
+            getFloorInfo(rIdx, b.pos, info);
+
+            if (b.kind == BALL_CEILING) {
+                if (b.pos.y <= info.ceiling + 96.0f) {
+                    spawnBurst(vec3(b.pos.x, info.ceiling + 128.0f, b.pos.z), 12, 40.0f, 144.0f);
+                    // rain 3 falling meteors down toward Lara's recorded position
+                    for (int m = 0; m < 3; m++) {
+                        float ox = m == 0 ? 0.0f : (randf() * 512.0f - 256.0f);
+                        float oz = m == 0 ? 0.0f : (randf() * 512.0f - 256.0f);
+                        vec3 start(b.aim.x + ox, info.ceiling + 128.0f + float(m) * 96.0f, b.aim.z + oz);
+                        vec3 vel((randf() - 0.5f) * 6.0f, 72.0f + float(m) * 14.0f, (randf() - 0.5f) * 6.0f);
+                        spawnFireball(BALL_METEOR, start, vel, b.aim, 104.0f);
+                    }
+                    b.kind = 0;
+                }
+                continue;
+            }
+
+            if (lara && lara->health > 0.0f && lara->collide(Sphere(b.pos, 176.0f))) {
+                explodeFireball(b, lara, true);
+                continue;
+            }
+
+            if (b.pos.y >= info.floor || b.pos.y <= info.ceiling || !insideRoom(b.pos, rIdx))
+                explodeFireball(b, lara, false);
+        }
+
+        // step expanding shockwave ring
+        if (ring.active) {
+            ring.radius += ring.speed / 30.0f;
+            if (ring.harmful && !ring.hitLara && lara && lara->health > 0.0f) {
+                float dx = lara->pos.x - ring.origin.x;
+                float dz = lara->pos.z - ring.origin.z;
+                float d  = sqrtf(dx * dx + dz * dz);
+                if (fabsf(d - ring.radius) < 200.0f && lara->pos.y > ring.origin.y - 320.0f) {
+                    ring.hitLara = true;
+                    lara->hit(TONY_RING_DAMAGE, this);
+                    igniteLara(lara);
+                }
+            }
+            if (ring.radius >= ring.maxRadius)
+                ring.active = false;
+        }
+
+        // step fire/explosion puffs
+        for (int i = 0; i < TONY_MAX_PUFFS; i++) {
+            Puff &q = puffs[i];
+            if (q.life <= 0)
+                continue;
+            q.life--;
+            q.prev   = q.pos;
+            q.vel.x *= 0.92f;
+            q.vel.z *= 0.92f;
+            q.vel.y  = q.vel.y * 0.94f - 1.5f;
+            q.pos   += q.vel;
+        }
+    }
+
+    virtual void doCustomCommand(int curFrame, int prevFrame) {
+        Character *lara = target ? target : (Character*)game->getLara(pos);
+
+        if (state == STATE_RISE && !flipped && curFrame >= 27) {
+            flipped = true;
+            if (!level->state.flags.flipped)
+                game->flipMap();
+            game->shakeCamera(0.8f);
+            spawnRing(false, 5632.0f, 3200.0f);
+            spawnBurst(getJoint(TONY_JOINT_CHEST).pos, 16, 48.0f, 160.0f);
+        }
+
+        if (state == STATE_ATTACK_1 && !fired && curFrame >= 26) {
+            fired = true;
+            vec3 hand = getJoint(TONY_JOINT_HAND_R).pos;
+            vec3 aim  = lara ? (lara->pos - vec3(0.0f, 448.0f, 0.0f)) : (pos + getDir() * 2048.0f);
+            vec3 dir  = (aim - hand).normal();
+            spawnFireball(BALL_DIRECT, hand, dir * 135.0f, aim, 96.0f);
+            spawnBurst(hand, 6, 20.0f, 80.0f);
+        }
+
+        if (state == STATE_ATTACK_2 && !fired && curFrame >= 34) {
+            fired = true;
+            vec3 hands = (getJoint(TONY_JOINT_HAND_L).pos + getJoint(TONY_JOINT_HAND_R).pos) * 0.5f;
+            vec3 aim   = lara ? lara->pos : (pos + getDir() * 2048.0f);
+            spawnFireball(BALL_CEILING, hands, vec3(0.0f, -130.0f, 0.0f), aim, 112.0f);
+            spawnBurst(hands, 8, 24.0f, 96.0f);
+        }
+
+        if (state == STATE_ATTACK_3 && !fired && curFrame >= 53) {
+            fired = true;
+            game->shakeCamera(0.5f);
+            spawnRing(true, 5632.0f, 2400.0f);
+            spawnBurst(getJoint(TONY_JOINT_CHEST).pos, 12, 36.0f, 128.0f);
+        }
+
+        if (state == STATE_DEATH && !exploded && curFrame >= 120) {
+            exploded    = true;
+            visibleMask = 0;
+            game->shakeCamera(1.0f);
+            spawnBurst(getJoint(TONY_JOINT_CHEST).pos, 36, 72.0f, 224.0f);
+            spawnRing(false, 4608.0f, 3400.0f);
+            dropCarried();
+        }
+    }
+
+    virtual int getStateGround() {
+        if (!think(true))
+            return state;
+
+        switch (state) {
+            case STATE_WAIT :
+                if (target && target->health > 0.0f && targetDist < TONY_WAKE_DIST)
+                    return STATE_RISE;
+                break;
+
+            case STATE_RISE :
+                break;
+
+            case STATE_FLOAT :
+                fired = false;
+                if (!target || target->health <= 0.0f)
+                    break;
+                attackTimer -= 1.0f / 30.0f;
+                if (attackTimer <= 0.0f && fabsf(targetAngle) < PI * 0.35f) {
+                    attackTimer = 0.7f + randf() * 0.8f;
+                    int r = randControl();
+                    if (targetDist < TONY_CLOSE_DIST)
+                        return (r < 0x8000) ? STATE_ATTACK_3 : STATE_ATTACK_1;
+                    if (r < 0x8800)
+                        return STATE_ATTACK_2; // signature ceiling-bounce meteor shower
+                    if (r < 0xD800)
+                        return STATE_ATTACK_1; // direct targeted fireball
+                    return STATE_ATTACK_3;     // expanding fire shockwave ring
+                }
+                break;
+
+            case STATE_ATTACK_1 :
+            case STATE_ATTACK_2 :
+            case STATE_ATTACK_3 :
+                break;
+        }
+        return state;
+    }
+
+    virtual int getStateDeath() {
+        if (state == STATE_DEATH)
+            return state;
+        return animation.setAnim(ANIM_DEATH);
+    }
+
+    virtual void updatePosition() {
+        if (burnCooldown > 0.0f)
+            burnCooldown = max(0.0f, burnCooldown - Core::deltaTime);
+
+        // rotate smoothly in place to face Lara while hovering or attacking
+        if (state >= STATE_FLOAT && state <= STATE_ATTACK_3 && target && target->health > 0.0f) {
+            vec3 d = target->pos - pos;
+            float a = clampAngle(atan2f(d.x, d.z) - angle.y);
+            float w = TONY_TURN * Core::deltaTime;
+            angle.y += clamp(a, -w, w);
+        }
+
+        // step particles, fireballs, and shockwave ring at 30 Hz
+        fxTick += Core::deltaTime * 30.0f;
+        while (fxTick >= 1.0f) {
+            fxTick -= 1.0f;
+            stepEffects();
+        }
+
+        // dynamic boss fire light
+        if (exploded) {
+            if (ring.active) {
+                float k = 1.0f - clamp(ring.radius / ring.maxRadius, 0.0f, 1.0f);
+                light.set(level, entity, getRoomIndex(), ring.origin - vec3(0.0f, 512.0f, 0.0f), FIRE_LIGHT_COLOR * (2.0f * k), TONY_LIGHT_RADIUS * 1.5f);
+            } else
+                light.off(level, entity);
+            if (animation.isEnded && !hasEffects())
+                deactivate();
+        } else if (state >= STATE_RISE) {
+            float pulse = (state == STATE_DEATH ? 1.5f : 0.9f) + randf() * 0.35f;
+            light.set(level, entity, getRoomIndex(), getJoint(TONY_JOINT_CHEST).pos, FIRE_LIGHT_COLOR * pulse, TONY_LIGHT_RADIUS);
+        }
+
+        animation.overrideMask = 0;
+    }
+
+    void addSpritePuff(MeshBuilder *mesh, const TR::SpriteSequence &seq, const vec3 &p, float size, const vec3 &c) {
+        float m = max(c.x, max(c.y, c.z));
+        int   f = m < 16.0f ? 3 : (m < 64.0f ? 2 : (m < 96.0f ? 1 : 0));
+        vec3  v = p - Core::viewPos.xyz();
+        if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f)
+            return;
+        Color32 color(uint8(clamp(c.x * 0.5f, 0.0f, 255.0f)), uint8(clamp(c.y * 0.5f, 0.0f, 255.0f)), uint8(clamp(c.z * 0.5f, 0.0f, 255.0f)), 255);
+        mesh->addDynSpriteSized(seq.sStart + min(f, int(seq.sCount) - 1), short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(1.0f, size)), color);
+    }
+
+    void renderEffects(MeshBuilder *mesh) {
+        if (spriteSeq < 0)
+            return;
+        const TR::SpriteSequence &seq = level->spriteSequences[spriteSeq];
+
+        // fire & explosion puffs
+        for (int i = 0; i < TONY_MAX_PUFFS; i++) {
+            const Puff &q = puffs[i];
+            if (q.life <= 0)
+                continue;
+            float lived = float(q.lifeMax - q.life) + fxTick;
+            float k     = clamp(lived / float(q.lifeMax), 0.0f, 1.0f);
+            vec3  c     = k < 0.45f ? q.colorA.lerp(q.colorB, k / 0.45f)
+                                    : q.colorB.lerp(vec3(0.0f), (k - 0.45f) / 0.55f);
+            float s     = lerp(q.sizeStart, q.sizeEnd, k) * (k < 0.8f ? 1.0f : max(0.1f, (1.0f - k) / 0.2f));
+            addSpritePuff(mesh, seq, q.prev.lerp(q.pos, fxTick), s, c);
+        }
+
+        // fireball cores & glows
+        for (int i = 0; i < TONY_MAX_FIREBALLS; i++) {
+            const Fireball &b = fireballs[i];
+            if (!b.kind)
+                continue;
+            vec3 p = b.prev.lerp(b.pos, fxTick);
+            addSpritePuff(mesh, seq, p, b.size * 1.6f, vec3(255.0f, 96.0f, 16.0f));
+            addSpritePuff(mesh, seq, p, b.size,        vec3(255.0f, 240.0f, 160.0f));
+        }
+
+        // expanding fiery shockwave ring
+        if (ring.active) {
+            float k = clamp(1.0f - ring.radius / ring.maxRadius, 0.0f, 1.0f);
+            vec3  c = vec3(255.0f, 176.0f, 64.0f) * (0.35f + 0.65f * k);
+            float s = (128.0f + 96.0f * k);
+            for (int i = 0; i < TONY_RING_SEGMENTS; i++) {
+                float a = float(i) * (PI * 2.0f / float(TONY_RING_SEGMENTS)) + ring.radius * 0.0005f;
+                vec3  p = ring.origin + vec3(sinf(a) * ring.radius, -sinf(a * 3.0f + ring.radius * 0.01f) * 32.0f, cosf(a) * ring.radius);
+                addSpritePuff(mesh, seq, p, s, c);
+            }
+        }
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (type == Shader::SPRITE) {
+            renderEffects(mesh);
+            return;
+        }
+        if (visibleMask)
+            Enemy::render(frustum, mesh, type, caustics);
+    }
+};
+
 #endif

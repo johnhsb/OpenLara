@@ -2450,7 +2450,7 @@ namespace TR {
             return (type >= ENEMY_DOPPELGANGER && type <= ENEMY_GIANT_MUTANT) || type == SCION_TARGET ||
                    (type >= ENEMY_DOG && type <= ENEMY_DRAGON_BACK) ||
                    (type >= ENEMY_SHARK && type <= ENEMY_MONK_2 && type != VEHICLE_SNOWMOBILE_BLACK) ||
-                   type == ENEMY_MONKEY || type == ENEMY_COBRA || type == ENEMY_SHIVA || type == ENEMY_VULTURE; // TR3, as they get their controllers
+                   type == ENEMY_MONKEY || type == ENEMY_COBRA || type == ENEMY_SHIVA || type == ENEMY_VULTURE || type == ENEMY_TONY; // TR3, as they get their controllers
         }
 
         bool isBigEnemy() const {
@@ -2543,7 +2543,8 @@ namespace TR {
                 || type == INV_LEADBAR
                 || type == INV_SCION
                 || type == INV_QUEST_ITEM_1
-                || type == INV_QUEST_ITEM_2;
+                || type == INV_QUEST_ITEM_2
+                || (type >= INV_STONE_ITEM_1 && type <= INV_STONE_ITEM_4);
         }
 
         static bool isCrossLevelItem(Type type) {
@@ -2669,6 +2670,10 @@ namespace TR {
         INV_ITEM_PAIR(LEADBAR),
         INV_ITEM_PAIR(QUEST_ITEM_1),
         INV_ITEM_PAIR(QUEST_ITEM_2),
+        INV_ITEM_PAIR(STONE_ITEM_1),
+        INV_ITEM_PAIR(STONE_ITEM_2),
+        INV_ITEM_PAIR(STONE_ITEM_3),
+        INV_ITEM_PAIR(STONE_ITEM_4),
         { Entity::SCION_PICKUP_DROP,     Entity::INV_SCION },
         { Entity::SCION_PICKUP_QUALOPEC, Entity::INV_SCION },
     };
@@ -3243,6 +3248,7 @@ namespace TR {
                 int16 leadbar;
                 int16 scion;
                 int16 quest[2];
+                int16 stone[4];
             } inv;
         } extra;
 
@@ -5029,6 +5035,10 @@ namespace TR {
                     case Entity::INV_SCION           : extra.inv.scion       = i; break;
                     case Entity::INV_QUEST_ITEM_1    : extra.inv.quest[0]    = i; break;
                     case Entity::INV_QUEST_ITEM_2    : extra.inv.quest[1]    = i; break;
+                    case Entity::INV_STONE_ITEM_1    : extra.inv.stone[0]    = i; break;
+                    case Entity::INV_STONE_ITEM_2    : extra.inv.stone[1]    = i; break;
+                    case Entity::INV_STONE_ITEM_3    : extra.inv.stone[2]    = i; break;
+                    case Entity::INV_STONE_ITEM_4    : extra.inv.stone[3]    = i; break;
 
                     case Entity::SKY                 : extra.sky = i; break;
 

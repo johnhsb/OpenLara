@@ -6705,6 +6705,14 @@ struct Lara : Character {
 
                         UI::addPickup(item->getEntity().type, camera->cameraIndex, vec2(p.x, p.y));
                         saveStats.pickups++;
+
+                        // TR3 boss artifacts end their level upon collection (as in the original)
+                        if ((level->version & TR::VER_TR3) &&
+                            ((type == TR::Entity::STONE_ITEM_1 && level->id == TR::LVL_TR3_TONYBOSS) ||
+                             (type == TR::Entity::STONE_ITEM_2 && level->id == TR::LVL_TR3_AREA51)   ||
+                             (type == TR::Entity::STONE_ITEM_3 && level->id == TR::LVL_TR3_OFFICE)   ||
+                             (type == TR::Entity::STONE_ITEM_4 && level->id == TR::LVL_TR3_TRIBOSS)))
+                            game->loadNextLevel();
                     }
                     pickupListCount = 0;
                 }

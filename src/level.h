@@ -1578,6 +1578,7 @@ struct Level : IGame {
             case TR::Entity::ENEMY_MONKEY           : return new Monkey(this, index);
             case TR::Entity::ENEMY_COBRA            : return new Cobra(this, index);
             case TR::Entity::ENEMY_SHIVA            : return new Shiva(this, index);
+            case TR::Entity::ENEMY_TONY             : return new Tony(this, index);
 
             case TR::Entity::CRYSTAL_PICKUP         : return new CrystalPickup(this, index);
             case TR::Entity::STONE_ITEM_1           :
@@ -3095,6 +3096,12 @@ struct Level : IGame {
             return;
 
         bool isModel;
+
+        if (entity.type == TR::Entity::ENEMY_TONY && mesh->transparent == 2) {
+            if (Core::pass == Core::passCompose)
+                controller->render(camera->frustum, mesh, Shader::SPRITE, room.flags.water);
+            return;
+        }
 
         if (entity.type == TR::Entity::ENEMY_PIRANHAS) { // drawn by itself, blended
             if (mesh->transparent != 1)

@@ -232,6 +232,10 @@ enum StringID {
     , STR_TR3_PUZZLE_OCEANIC_MASK
     , STR_TR3_KEY_ULI
     , STR_TR3_KEY_VAULT
+    , STR_TR3_STONE_INFADA
+    , STR_TR3_STONE_ELEMENT_115
+    , STR_TR3_STONE_EYE_OF_ISIS
+    , STR_TR3_STONE_ORA_DAGGER
 // TR2 level statistics (the names of the original script)
     , STR_TR2_STATS_TIME
     , STR_TR2_STATS_SECRETS
@@ -540,7 +544,11 @@ enum StringID {
     , "Winch Starter" \
     , "Oceanic Mask" \
     , "Uli Key" \
-    , "Vault Key"
+    , "Vault Key" \
+    , "Infada Stone" \
+    , "Element 115" \
+    , "Eye of Isis" \
+    , "Ora Dagger"
 
 // TR2 level statistics (English, the other languages fall back to them)
 #define STR_TR2_STATS \

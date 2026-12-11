@@ -372,6 +372,10 @@ struct Inventory {
                 case TR::Entity::INV_SCION           : desc = Desc( STR_SCION,           PAGE_ITEMS,     level->extra.inv.scion           ); break;
                 case TR::Entity::INV_QUEST_ITEM_1    : desc = Desc( STR_PUZZLE,          PAGE_ITEMS,     level->extra.inv.quest[0]        ); break;
                 case TR::Entity::INV_QUEST_ITEM_2    : desc = Desc( STR_PUZZLE,          PAGE_ITEMS,     level->extra.inv.quest[1]        ); break;
+                case TR::Entity::INV_STONE_ITEM_1    : desc = Desc( STR_TR3_STONE_INFADA,      PAGE_ITEMS, level->extra.inv.stone[0]  ); break;
+                case TR::Entity::INV_STONE_ITEM_2    : desc = Desc( STR_TR3_STONE_ELEMENT_115, PAGE_ITEMS, level->extra.inv.stone[1]  ); break;
+                case TR::Entity::INV_STONE_ITEM_3    : desc = Desc( STR_TR3_STONE_EYE_OF_ISIS, PAGE_ITEMS, level->extra.inv.stone[2]  ); break;
+                case TR::Entity::INV_STONE_ITEM_4    : desc = Desc( STR_TR3_STONE_ORA_DAGGER,  PAGE_ITEMS, level->extra.inv.stone[3]  ); break;
                 default                              : desc = Desc( STR_UNKNOWN,         PAGE_ITEMS,     -1                               ); break;
             }
 
