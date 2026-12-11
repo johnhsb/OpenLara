@@ -81,6 +81,7 @@ struct Level : IGame {
     Array<vec4>  lavaSurfaces; // the middle of each sector of the surface over a pit of lava, w - the room under it
 
     Sound::Sample *sndTrack, *sndWater;
+    float volWaterBase;
     bool waitTrack;
 
     bool lastTitle;
@@ -113,6 +114,7 @@ struct Level : IGame {
 // IGame implementation ========
     virtual void loadLevel(TR::LevelID id) {
         sndWater = sndTrack = NULL;
+        volWaterBase = 1.0f;
         Sound::stopAll();
         nextLevel = id;
     }
@@ -1060,7 +1062,13 @@ struct Level : IGame {
         if (b.chance == 0 || randf() <= b.chance) {
             int   index  = b.index + rand() % b.flags.count;
             float volume = b.volume;
-            float pitch  = 1.0f + (b.flags.pitch ? ((randf() - 0.5f) * b.pitch) : 0.0f);
+            float pitch;
+            if (level.version & (TR::VER_TR1 | TR::VER_TR2)) {
+                pitch = 1.0f + (b.flags.pitch ? ((randf() - 0.5f) * b.pitch) : 0.0f);
+            } else {
+                pitch = 1.0f + b.pitch + (b.flags.pitch ? ((randf() - 0.5f) * 0.18f) : 0.0f);
+                pitch = clamp(pitch, 0.15f, 2.0f);
+            }
 
             if (level.version == TR::VER_TR2_PSX) // fix for 8 kHz VAG in PSX TR2
                 pitch *= 8000.0f / 11025.0f;
@@ -1247,6 +1255,7 @@ struct Level : IGame {
         effect  = TR::Effect::NONE;
 
         sndWater = sndTrack = NULL;
+        volWaterBase = 1.0f;
         UI::init(this);
 
         /*
@@ -1528,8 +1537,31 @@ struct Level : IGame {
             case TR::Entity::TRAP_LAVA_EMITTER     : return new TrapLavaEmitter(this, index);
             case TR::Entity::FLAME                 : return new Flame(this, index);
             case TR::Entity::TRAP_FLAME_EMITTER    : return new TrapFlameEmitter(this, index);
+            case TR::Entity::PARTICLE_FIRE_1       :
+            case TR::Entity::PARTICLE_FIRE_3       : return new FireEmitter(this, index);
             case TR::Entity::PARTICLE_FIRE_2       : return new TorchFlame(this, index);
             case TR::Entity::PARTICLE_FIRE_4       : return new SideFlame(this, index);
+            case TR::Entity::PARTICLE_SMOKE_1      :
+            case TR::Entity::PARTICLE_SMOKE_2      :
+            case TR::Entity::PARTICLE_SMOKE_3      :
+            case TR::Entity::PARTICLE_SMOKE_4      : return new SmokeEmitter(this, index);
+            case TR::Entity::LIGHT_1               :
+            case TR::Entity::LIGHT_2               :
+            case TR::Entity::LIGHT_3               :
+            case TR::Entity::LIGHT_4               :
+            case TR::Entity::LIGHT_5               :
+            case TR::Entity::LIGHT_6               :
+            case TR::Entity::LIGHT_7               :
+            case TR::Entity::LIGHT_8               :
+            case TR::Entity::LIGHT_9               :
+            case TR::Entity::LIGHT_10              :
+            case TR::Entity::LIGHT_11              : return new DynamicLight(this, index);
+            case TR::Entity::ANIMATING_1           :
+            case TR::Entity::ANIMATING_2           :
+            case TR::Entity::ANIMATING_3           :
+            case TR::Entity::ANIMATING_4           :
+            case TR::Entity::ANIMATING_5           :
+            case TR::Entity::ANIMATING_6           : return new AnimatingObject(this, index);
             case TR::Entity::ENEMY_PIRANHAS        : return new PiranhaShoal(this, index);
             case TR::Entity::BOAT                  : return new Boat(this, index);
             case TR::Entity::EARTHQUAKE            : return new Earthquake(this, index);
@@ -3108,7 +3140,9 @@ struct Level : IGame {
             if (mesh->transparent != 1)
                 return;
             isModel = false;
-        } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER && entity.type != TR::Entity::PARTICLE_FIRE_2 && entity.type != TR::Entity::PARTICLE_FIRE_4 && !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::FLAME || entity.type == TR::Entity::EXPLOSION))) {
+        } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER &&
+                   !(entity.type >= TR::Entity::PARTICLE_FIRE_1 && entity.type <= TR::Entity::PARTICLE_SMOKE_4) &&
+                   !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::FLAME || entity.type == TR::Entity::EXPLOSION))) {
             isModel = entity.modelIndex > 0;
             if (isModel) {
                 if (!mesh->models[controller->getModel()->index].geometry[mesh->transparent].count) return;
@@ -3426,16 +3460,19 @@ struct Level : IGame {
         // underwater ambient sound volume control
             if (camera->isUnderwater()) {
                 if (!sndWater && !level.isCutsceneLevel()) {
-                    sndWater = playSound(TR::SND_UNDERWATER, vec3(0.0f), Sound::LOOP | Sound::MUSIC);
-                    if (sndWater)
+                    int waterFlags = (level.version & (TR::VER_TR1 | TR::VER_TR2)) ? (Sound::LOOP | Sound::MUSIC) : Sound::LOOP;
+                    sndWater = playSound(TR::SND_UNDERWATER, vec3(0.0f), waterFlags);
+                    if (sndWater) {
+                        volWaterBase = (level.version & (TR::VER_TR1 | TR::VER_TR2)) ? 1.0f : sndWater->volume;
                         sndWater->volume = sndWater->volumeTarget = 0.0f;
+                    }
                 }
-                volWater = 1.0f;
+                volWater = volWaterBase;
             } else {
                 volWater = 0.0f;
             }
 
-            Sound::listener[0].underwater = (volWater == 1.0f);
+            Sound::listener[0].underwater = (volWater > 0.0f);
 
             volTrack = 1.0f;
         }

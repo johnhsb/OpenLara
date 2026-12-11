@@ -990,4 +990,343 @@ struct Quadbike : Vehicle {
     }
 };
 
+// TR3 vertical flame emitters:
+// - PARTICLE_FIRE_1: continuous tall bonfire / flame column, lights the room and burns/ignites Lara on contact
+// - PARTICLE_FIRE_3: periodic vertical fire jet (cycles ON/OFF every ~2s), shooting rising fire puffs that burn/ignite Lara
+#define FIRE_EMITTER_PUFFS          24
+#define FIRE_EMITTER_CYCLE          120     // 60 ticks ON + 60 ticks OFF at 30 Hz (PARTICLE_FIRE_3)
+#define FIRE_EMITTER_ON_TIME        60
+#define FIRE_EMITTER_LIGHT_RADIUS   4096.0f
+#define FIRE_EMITTER_HIT_RADIUS     256.0f
+
+struct FireEmitter : Controller {
+
+    struct Puff {
+        vec3  pos, prev, vel;
+        float sizeStart, sizeEnd;
+        int   life, lifeMax;
+    } puffs[FIRE_EMITTER_PUFFS];
+
+    bool        periodic;
+    bool        on;
+    int         cycle;
+    float       tick;
+    float       sleepTime;
+    EffectLight light;
+
+    FireEmitter(IGame *game, int entity) : Controller(game, entity), on(false), cycle(FIRE_EMITTER_CYCLE), tick(0.0f), sleepTime(0.0f) {
+        memset(puffs, 0, sizeof(puffs));
+        periodic = (getEntity().type == TR::Entity::PARTICLE_FIRE_3);
+    }
+
+    virtual ~FireEmitter() {
+        light.off(level, entity);
+        Sound::stop(TR::SND_FLAME, &pos);
+    }
+
+    void spawnPuff() {
+        for (int i = 0; i < FIRE_EMITTER_PUFFS; i++) {
+            Puff &p = puffs[i];
+            if (p.life > 0)
+                continue;
+            float spread = periodic ? 32.0f : 64.0f;
+            p.pos       = pos + vec3((randf() - 0.5f) * spread * 2.0f, -32.0f - randf() * 32.0f, (randf() - 0.5f) * spread * 2.0f);
+            p.prev      = p.pos;
+            p.vel       = vec3((randf() - 0.5f) * (periodic ? 12.0f : 16.0f),
+                               -(periodic ? (56.0f + randf() * 32.0f) : (24.0f + randf() * 20.0f)),
+                               (randf() - 0.5f) * (periodic ? 12.0f : 16.0f));
+            p.sizeStart = periodic ? (64.0f + randf() * 24.0f) : (80.0f + randf() * 32.0f);
+            p.sizeEnd   = periodic ? (160.0f + randf() * 48.0f) : (144.0f + randf() * 48.0f);
+            p.life      = p.lifeMax = periodic ? (18 + (rand() & 7)) : (24 + (rand() & 11));
+            return;
+        }
+    }
+
+    virtual void update() {
+        if (!isActive()) {
+            if (on) {
+                on = false;
+                memset(puffs, 0, sizeof(puffs));
+                light.off(level, entity);
+                Sound::stop(TR::SND_FLAME, &pos);
+            }
+            return;
+        }
+
+        if (sleepTime > 0.0f)
+            sleepTime = max(0.0f, sleepTime - Core::deltaTime);
+
+        bool wasOn = on;
+
+        tick += Core::deltaTime * 30.0f;
+        while (tick >= 1.0f) {
+            tick -= 1.0f;
+            if (periodic) {
+                if (--cycle <= 0)
+                    cycle = FIRE_EMITTER_CYCLE;
+                on = cycle > (FIRE_EMITTER_CYCLE - FIRE_EMITTER_ON_TIME);
+            } else
+                on = true;
+
+            if (on)
+                spawnPuff();
+
+            for (int i = 0; i < FIRE_EMITTER_PUFFS; i++) {
+                Puff &p = puffs[i];
+                if (p.life <= 0)
+                    continue;
+                p.life--;
+                p.prev   = p.pos;
+                p.vel.x *= 0.94f;
+                p.vel.z *= 0.94f;
+                p.vel.y  = p.vel.y * 0.96f - 1.2f;
+                p.pos   += p.vel;
+            }
+        }
+
+        if (on) {
+            game->playSound(TR::SND_FLAME, pos, Sound::PAN | Sound::UNIQUE);
+            light.set(level, entity, getRoomIndex(), pos - vec3(0.0f, 384.0f, 0.0f), FIRE_LIGHT_COLOR * (0.85f + randf() * 0.2f), FIRE_EMITTER_LIGHT_RADIUS);
+        } else if (wasOn) {
+            light.off(level, entity);
+            Sound::stop(TR::SND_FLAME, &pos);
+        }
+
+        Character *lara = (Character*)game->getLara(pos);
+        if (lara && lara->health > 0.0f) {
+            for (int i = 0; i < FIRE_EMITTER_PUFFS; i++) {
+                Puff &p = puffs[i];
+                if (p.life <= 4)
+                    continue;
+                if (lara->collide(Sphere(p.pos, FIRE_EMITTER_HIT_RADIUS))) {
+                    lara->hit(FLAME_HEAT_DAMAGE * Core::deltaTime, this);
+                    if (sleepTime == 0.0f && !lara->burn && lara->stand != Character::STAND_UNDERWATER && lara->stand != Character::STAND_ONWATER) {
+                        Flame::add(game, lara, 0);
+                        sleepTime = 3.0f;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (getEntity().modelIndex >= 0)
+            return;
+
+        const TR::SpriteSequence &seq = level->spriteSequences[-(getEntity().modelIndex + 1)];
+
+        for (int i = 0; i < FIRE_EMITTER_PUFFS; i++) {
+            Puff &p = puffs[i];
+            if (p.life <= 0)
+                continue;
+            float lived = float(p.lifeMax - p.life) + tick;
+            float k     = clamp(lived / float(p.lifeMax), 0.0f, 1.0f);
+            vec3  c     = k < 0.35f ? vec3(255.0f, 224.0f, 96.0f).lerp(vec3(255.0f, 104.0f, 20.0f), k / 0.35f)
+                                    : vec3(255.0f, 104.0f, 20.0f).lerp(vec3(0.0f), (k - 0.35f) / 0.65f);
+            float m = max(c.x, max(c.y, c.z));
+            int   f = m < 16.0f ? 3 : (m < 64.0f ? 2 : (m < 96.0f ? 1 : 0));
+            vec3  v = p.prev.lerp(p.pos, tick) - Core::viewPos.xyz();
+            if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f)
+                continue;
+            float s = lerp(p.sizeStart, p.sizeEnd, k) * (k < 0.8f ? 1.0f : max(0.1f, (1.0f - k) / 0.2f));
+            Color32 color(uint8(clamp(c.x * 0.5f, 0.0f, 255.0f)), uint8(clamp(c.y * 0.5f, 0.0f, 255.0f)), uint8(clamp(c.z * 0.5f, 0.0f, 255.0f)), 255);
+            mesh->addDynSpriteSized(seq.sStart + min(f, int(seq.sCount) - 1), short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(1.0f, s)), color);
+        }
+    }
+};
+
+// TR3 smoke & steam emitters:
+// - PARTICLE_SMOKE_1: white smoke plume
+// - PARTICLE_SMOKE_2: dark smoke plume (chimneys, engines, wreckage)
+// - PARTICLE_SMOKE_3: rising steam cloud
+// - PARTICLE_SMOKE_4: periodic high-pressure steam jet (shoots along -getDir())
+#define SMOKE_EMITTER_PUFFS 20
+#define SMOKE_EMITTER_CYCLE 120
+
+struct SmokeEmitter : Controller {
+
+    struct Puff {
+        vec3  pos, prev, vel;
+        float sizeStart, sizeEnd;
+        int   life, lifeMax;
+    } puffs[SMOKE_EMITTER_PUFFS];
+
+    vec3  dir;
+    bool  jet;
+    bool  dark;
+    int   cycle;
+    int   frame;
+    float tick;
+
+    SmokeEmitter(IGame *game, int entity) : Controller(game, entity), cycle(SMOKE_EMITTER_CYCLE), frame(rand() & 31), tick(0.0f) {
+        memset(puffs, 0, sizeof(puffs));
+        TR::Entity::Type t = getEntity().type;
+        jet  = (t == TR::Entity::PARTICLE_SMOKE_4);
+        dark = (t == TR::Entity::PARTICLE_SMOKE_2);
+        dir  = -getDir();
+    }
+
+    void spawnPuff() {
+        for (int i = 0; i < SMOKE_EMITTER_PUFFS; i++) {
+            Puff &p = puffs[i];
+            if (p.life > 0)
+                continue;
+            if (jet) {
+                vec3 side(-dir.z, 0.0f, dir.x);
+                p.pos       = pos + dir * 128.0f + vec3((randf() - 0.5f) * 32.0f, (randf() - 0.5f) * 32.0f, (randf() - 0.5f) * 32.0f);
+                p.vel       = dir * (64.0f + randf() * 32.0f) + side * ((randf() - 0.5f) * 16.0f) + vec3(0.0f, -4.0f - randf() * 6.0f, 0.0f);
+                p.sizeStart = 48.0f + randf() * 24.0f;
+                p.sizeEnd   = 192.0f + randf() * 64.0f;
+                p.life      = p.lifeMax = 24 + (rand() & 11);
+            } else {
+                p.pos       = pos + vec3((randf() - 0.5f) * 96.0f, -32.0f, (randf() - 0.5f) * 96.0f);
+                p.vel       = vec3((randf() - 0.5f) * 10.0f, -(14.0f + randf() * 14.0f), (randf() - 0.5f) * 10.0f);
+                p.sizeStart = 64.0f + randf() * 32.0f;
+                p.sizeEnd   = 240.0f + randf() * 96.0f;
+                p.life      = p.lifeMax = 40 + (rand() & 15);
+            }
+            p.prev = p.pos;
+            return;
+        }
+    }
+
+    virtual void update() {
+        if (!isActive()) {
+            memset(puffs, 0, sizeof(puffs));
+            return;
+        }
+
+        tick += Core::deltaTime * 30.0f;
+        while (tick >= 1.0f) {
+            tick -= 1.0f;
+            frame++;
+            if (jet) {
+                if (--cycle <= 0)
+                    cycle = SMOKE_EMITTER_CYCLE;
+                if (cycle > (SMOKE_EMITTER_CYCLE - 50) && (frame & 1))
+                    spawnPuff();
+            } else if (!(frame & 3))
+                spawnPuff();
+
+            for (int i = 0; i < SMOKE_EMITTER_PUFFS; i++) {
+                Puff &p = puffs[i];
+                if (p.life <= 0)
+                    continue;
+                p.life--;
+                p.prev   = p.pos;
+                p.vel.x *= 0.96f;
+                p.vel.z *= 0.96f;
+                p.vel.y  = p.vel.y * 0.98f - 0.4f;
+                p.pos   += p.vel;
+            }
+        }
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (getEntity().modelIndex >= 0)
+            return;
+
+        const TR::SpriteSequence &seq = level->spriteSequences[-(getEntity().modelIndex + 1)];
+        vec3 baseColor = dark ? vec3(76.0f, 76.0f, 84.0f) : vec3(156.0f, 164.0f, 176.0f);
+
+        for (int i = 0; i < SMOKE_EMITTER_PUFFS; i++) {
+            Puff &p = puffs[i];
+            if (p.life <= 0)
+                continue;
+            float lived = float(p.lifeMax - p.life) + tick;
+            float k     = clamp(lived / float(p.lifeMax), 0.0f, 1.0f);
+            float alpha = (k < 0.2f ? (k / 0.2f) : (1.0f - (k - 0.2f) / 0.8f));
+            vec3  c     = baseColor * alpha;
+            int   f     = clamp(int(k * 3.0f), 0, min(3, int(seq.sCount) - 1));
+            vec3  v     = p.prev.lerp(p.pos, tick) - Core::viewPos.xyz();
+            if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f)
+                continue;
+            float s = lerp(p.sizeStart, p.sizeEnd, k);
+            Color32 color(uint8(clamp(c.x * 0.5f, 0.0f, 255.0f)), uint8(clamp(c.y * 0.5f, 0.0f, 255.0f)), uint8(clamp(c.z * 0.5f, 0.0f, 255.0f)), 255);
+            mesh->addDynSpriteSized(seq.sStart + f, short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(1.0f, s)), color);
+        }
+    }
+};
+
+// TR3 dynamic room lights:
+// - LIGHT_1: strobe / rotating beacon flash
+// - LIGHT_2: smooth sinusoidal pulsing light
+// - LIGHT_3: steady toggleable light
+// - LIGHT_4: flickering electrical arc light (white-blue)
+// - LIGHT_5: pulsing red alarm / beacon light
+#define TR3_LIGHT_RADIUS 3584.0f
+
+struct DynamicLight : Controller {
+    float       phase;
+    EffectLight light;
+
+    DynamicLight(IGame *game, int entity) : Controller(game, entity), phase(randf() * PI * 2.0f) {}
+
+    virtual ~DynamicLight() {
+        light.off(level, entity);
+    }
+
+    virtual void update() {
+        if (!isActive()) {
+            light.off(level, entity);
+            return;
+        }
+
+        phase += Core::deltaTime;
+
+        vec3  color(0.9f, 0.85f, 0.75f);
+        float radius = TR3_LIGHT_RADIUS;
+        float intens = 1.0f;
+
+        switch (getEntity().type) {
+            case TR::Entity::LIGHT_1 : { // strobe flash
+                float s = sinf(phase * 6.0f);
+                intens  = s > 0.5f ? ((s - 0.5f) * 2.4f) : 0.0f;
+                color   = vec3(1.0f, 0.9f, 0.75f);
+                radius  = 4096.0f;
+                break;
+            }
+            case TR::Entity::LIGHT_2 : { // smooth pulse
+                intens  = 0.35f + (sinf(phase * 3.0f) * 0.5f + 0.5f) * 0.65f;
+                color   = vec3(0.85f, 0.9f, 1.0f);
+                break;
+            }
+            case TR::Entity::LIGHT_4 : { // electrical arc flicker
+                intens  = (randf() < 0.25f) ? (0.8f + randf() * 0.6f) : (0.15f + randf() * 0.2f);
+                color   = vec3(0.6f, 0.8f, 1.0f);
+                radius  = 4096.0f;
+                break;
+            }
+            case TR::Entity::LIGHT_5 : { // red warning beacon
+                intens  = 0.2f + (sinf(phase * 5.0f) * 0.5f + 0.5f) * 1.1f;
+                color   = vec3(1.0f, 0.14f, 0.08f);
+                radius  = 4096.0f;
+                break;
+            }
+            default :
+                break;
+        }
+
+        if (intens > 0.02f)
+            light.set(level, entity, getRoomIndex(), pos, color * intens, radius);
+        else
+            light.off(level, entity);
+    }
+};
+
+// TR3 generic triggered animated props (ANIMATING_1..6): flags, fans, machinery, shrine props
+struct AnimatingObject : Controller {
+    AnimatingObject(IGame *game, int entity) : Controller(game, entity) {}
+
+    virtual void update() {
+        if (isActive()) {
+            updateAnimation(true);
+            updateLights(true);
+        } else {
+            updateLights(false);
+        }
+    }
+};
+
 #endif

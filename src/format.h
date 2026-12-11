@@ -4020,10 +4020,11 @@ namespace TR {
                     s.pitch = 0.2f;
                 } else {
                     uint8 v;
+                    int8  p;
                     stream.read(v); s.volume = float(v) / 0xFF;
                     stream.read(v); s.range  = float(v) * 1024;
                     stream.read(v); s.chance = float(v) / 0xFF;
-                    stream.read(v); s.pitch  = float(v) / 0xFF;
+                    stream.read(p); s.pitch  = float(p) / 128.0f;
                 }
 
                 stream.read(s.flags.value);
@@ -6759,8 +6760,9 @@ namespace TR {
             if (!simpleItems)
                 type = convToInv(type);
 
-            if ((version & VER_TR3) && (type == Entity::PARTICLE_FIRE_2 || type == Entity::PARTICLE_FIRE_4 || type == Entity::ENEMY_PIRANHAS))
-                type = Entity::MISC_SPRITES; // the fire is made of the puffs of these, the fish wear a piece of them
+            if ((version & VER_TR3) &&
+                ((type >= Entity::PARTICLE_FIRE_1 && type <= Entity::PARTICLE_SMOKE_4) || type == Entity::ENEMY_PIRANHAS))
+                type = Entity::MISC_SPRITES; // the fire and smoke are made of the puffs of these, the fish wear a piece of them
 
         //#ifndef _DEBUG
             if ((type >= Entity::AI_GUARD && type <= Entity::AI_CHECK) || 

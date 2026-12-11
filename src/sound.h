@@ -1083,6 +1083,7 @@ namespace Sound {
 
     FrameHI *result;
     Frame   *buffer;
+    int      bufferSize;
 
     // TODO: per listener
     Filter::Reverberation reverb;
@@ -1094,6 +1095,7 @@ namespace Sound {
         channelsCount = 0;
         callback = NULL;
         buffer = NULL;
+        bufferSize = 0;
         result = NULL;
     #ifdef DECODE_MP3
         mp3_decode_init();
@@ -1110,16 +1112,21 @@ namespace Sound {
         mp3_decode_free();
     #endif
         delete[] buffer;
+        buffer = NULL;
+        bufferSize = 0;
         delete[] result;
+        result = NULL;
     }
 
     void renderChannels(FrameHI *result, int count, bool music)
     {
         PROFILE_CPU_TIMING(stats.render[music]);
 
-        int bufSize = count + count / 2 + 4;
-        if (!buffer) {
-            buffer = new Frame[bufSize]; // + 50% for pitch
+        int bufSize = count * 2 + 16;
+        if (bufSize > bufferSize) {
+            delete[] buffer;
+            buffer = new Frame[bufSize]; // up to 2x for pitch
+            bufferSize = bufSize;
         }
 
         for (int i = 0; i < channelsCount; i++)
@@ -1143,8 +1150,9 @@ namespace Sound {
                 continue;
             }
 
-            memset(buffer, 0, sizeof(Frame) * bufSize);
-            channels[i]->render(buffer, (int(count * channels[i]->pitch) + 3) / 4 * 4);
+            int renderCount = clamp((int(count * channels[i]->pitch) + 3) / 4 * 4, 4, bufSize);
+            memset(buffer, 0, sizeof(Frame) * renderCount);
+            channels[i]->render(buffer, renderCount);
 
             if (channels[i]->pitch == 1.0f) { // no pitch
 
@@ -1156,11 +1164,12 @@ namespace Sound {
 
             } else { // has pitch (interpolate values for smooth wave)
                 float t = 0.0f;
+                int maxIdx = renderCount - 1;
 
                 for (int j = 0; j < count; j++, t += channels[i]->pitch)
                 {
-                    int idxA = int(t);
-                    int idxB = (j == (count - 1)) ? idxA : (idxA + 1);
+                    int idxA = min(int(t), maxIdx);
+                    int idxB = (j == (count - 1)) ? idxA : min(idxA + 1, maxIdx);
                     int st = int((t - idxA) * DSP_SCALE);
                     Frame &a = buffer[idxA];
                     Frame &b = buffer[idxB];
