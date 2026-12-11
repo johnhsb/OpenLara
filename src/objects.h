@@ -1605,14 +1605,39 @@ struct Bubble : Sprite {
 };
 
 
+#define TR3_EXPLOSION_PUFFS 16
+
 struct Explosion : Sprite {
+    struct Puff {
+        vec3  pos, prev, vel;
+        float sizeStart, sizeEnd;
+        int   life, lifeMax;
+    } puffs[TR3_EXPLOSION_PUFFS];
+
     float volume; // of the explosion sound
     bool  sounded;
+    float tick;
 
     EffectLight light;
 
-    Explosion(IGame *game, int entity) : Sprite(game, entity, true, Sprite::FRAME_ANIMATED), volume(1.0f), sounded(false) {
-        level->spriteSequences[-(getEntity().modelIndex + 1)].transp = 2; // fix blending mode to additive
+    Explosion(IGame *game, int entity) : Sprite(game, entity, true, Sprite::FRAME_ANIMATED), volume(1.0f), sounded(false), tick(0.0f) {
+        memset(puffs, 0, sizeof(puffs));
+        if (getEntity().modelIndex < 0)
+            level->spriteSequences[-(getEntity().modelIndex + 1)].transp = 2; // fix blending mode to additive
+        if (level->version & TR::VER_TR3) {
+            for (int i = 0; i < TR3_EXPLOSION_PUFFS; i++) {
+                Puff &p = puffs[i];
+                float a = randf() * PI * 2.0f;
+                float e = (randf() - 0.3f) * PI;
+                float s = 18.0f + randf() * 44.0f;
+                p.pos       = pos + vec3(randf() * 64.0f - 32.0f, randf() * 64.0f - 32.0f, randf() * 64.0f - 32.0f);
+                p.prev      = p.pos;
+                p.vel       = vec3(cosf(e) * sinf(a) * s, sinf(e) * s - 10.0f, cosf(e) * cosf(a) * s);
+                p.sizeStart = 96.0f + randf() * 64.0f;
+                p.sizeEnd   = 224.0f + randf() * 128.0f;
+                p.life      = p.lifeMax = 18 + (rand() & 15);
+            }
+        }
     }
 
     virtual ~Explosion() {
@@ -1630,9 +1655,60 @@ struct Explosion : Sprite {
             if (sample)
                 sample->volume *= volume;
         }
+        if (level->version & TR::VER_TR3) {
+            time += Core::deltaTime;
+            float fade = 1.0f - clamp(time / 0.8f, 0.0f, 1.0f);
+            light.set(level, entity, getRoomIndex(), pos, FIRE_LIGHT_COLOR * 1.8f * fade, EXPLOSION_LIGHT_RADIUS);
+            bool alive = false;
+            tick += Core::deltaTime * 30.0f;
+            while (tick >= 1.0f) {
+                tick -= 1.0f;
+                for (int i = 0; i < TR3_EXPLOSION_PUFFS; i++) {
+                    Puff &p = puffs[i];
+                    if (p.life <= 0)
+                        continue;
+                    p.life--;
+                    p.prev   = p.pos;
+                    p.vel.x *= 0.90f;
+                    p.vel.z *= 0.90f;
+                    p.vel.y  = p.vel.y * 0.92f - 1.5f;
+                    p.pos   += p.vel;
+                }
+            }
+            for (int i = 0; i < TR3_EXPLOSION_PUFFS; i++)
+                if (puffs[i].life > 0) { alive = true; break; }
+            if (!alive)
+                game->removeEntity(this);
+            return;
+        }
         float fade = 1.0f - clamp(time * SPRITE_FPS / max(1, int(getSequence().sCount)), 0.0f, 1.0f); // it flashes and fades out
         light.set(level, entity, getRoomIndex(), pos, FIRE_LIGHT_COLOR * 1.5f * fade, EXPLOSION_LIGHT_RADIUS);
         Sprite::update();
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (!(level->version & TR::VER_TR3)) {
+            Sprite::render(frustum, mesh, type, caustics);
+            return;
+        }
+        if (getEntity().modelIndex >= 0)
+            return;
+        const TR::SpriteSequence &seq = level->spriteSequences[-(getEntity().modelIndex + 1)];
+        for (int i = 0; i < TR3_EXPLOSION_PUFFS; i++) {
+            const Puff &p = puffs[i];
+            if (p.life <= 0)
+                continue;
+            float lived = float(p.lifeMax - p.life) + tick;
+            float k     = clamp(lived / float(p.lifeMax), 0.0f, 1.0f);
+            vec3  c     = k < 0.4f ? vec3(255.0f, 240.0f, 144.0f).lerp(vec3(255.0f, 96.0f, 24.0f), k / 0.4f)
+                                   : vec3(255.0f, 96.0f, 24.0f).lerp(vec3(0.0f), (k - 0.4f) / 0.6f);
+            float m = max(c.x, max(c.y, c.z));
+            int   f = m < 16.0f ? 3 : (m < 64.0f ? 2 : (m < 96.0f ? 1 : 0));
+            vec3  v = p.prev.lerp(p.pos, tick) - Core::viewPos.xyz();
+            float s = lerp(p.sizeStart, p.sizeEnd, k) * (k < 0.8f ? 1.0f : max(0.1f, (1.0f - k) / 0.2f));
+            Color32 color(uint8(clamp(c.x * 0.5f, 0.0f, 255.0f)), uint8(clamp(c.y * 0.5f, 0.0f, 255.0f)), uint8(clamp(c.z * 0.5f, 0.0f, 255.0f)), 255);
+            mesh->addDynSpriteSized(seq.sStart + min(f, int(seq.sCount) - 1), short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(1.0f, s)), color);
+        }
     }
 };
 

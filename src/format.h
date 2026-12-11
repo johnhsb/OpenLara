@@ -8,7 +8,7 @@
 #define MAX_RESERVED_ENTITIES 128
 #define MAX_TRIGGER_COMMANDS  32
 #define MAX_MESHES            1024
-#define MAX_WEAPONS           8
+#define MAX_WEAPONS           11
 #define MAX_JOINTS            32
 
 // Lara's height in units / height in meters
@@ -2399,6 +2399,8 @@ namespace TR {
                 REMAP_3( VIEW_TARGET          );
                 REMAP_3( WATERFALL            );
                 REMAP_3( HARPOON_WTF          );
+                case Entity::BULLET_HARPOON : return Entity::HARPOON_BULLET;
+                case Entity::BULLET_GRENADE : return Entity::GRENADE_BULLET;
                 REMAP_3( SMOKE                );
                 REMAP_3( SKY                  );
                 REMAP_3( GLYPHS               );
@@ -2521,13 +2523,19 @@ namespace TR {
                 || type == INV_AMMO_MAGNUMS
                 || type == INV_AMMO_UZIS
                 || type == INV_AUTOPISTOLS
+                || type == INV_DESERT_EAGLE
                 || type == INV_HARPOON
                 || type == INV_M16
+                || type == INV_MP5
                 || type == INV_GRENADE
+                || type == INV_ROCKET
                 || type == INV_AMMO_AUTOPISTOLS
+                || type == INV_AMMO_DESERT_EAGLE
                 || type == INV_AMMO_HARPOON
                 || type == INV_AMMO_M16
+                || type == INV_AMMO_MP5
                 || type == INV_AMMO_GRENADE
+                || type == INV_AMMO_ROCKET
                 || type == INV_FLARES
                 || type == INV_EXPLOSIVE
                 || type == INV_MEDIKIT_SMALL
@@ -2640,18 +2648,24 @@ namespace TR {
         INV_ITEM_PAIR(MAGNUMS),
         INV_ITEM_PAIR(UZIS),
         INV_ITEM_PAIR(AUTOPISTOLS),
+        INV_ITEM_PAIR(DESERT_EAGLE),
         INV_ITEM_PAIR(HARPOON),
         INV_ITEM_PAIR(M16),
+        INV_ITEM_PAIR(MP5),
         INV_ITEM_PAIR(GRENADE),
+        INV_ITEM_PAIR(ROCKET),
     // ammo
         INV_ITEM_PAIR(AMMO_PISTOLS),
         INV_ITEM_PAIR(AMMO_SHOTGUN),
         INV_ITEM_PAIR(AMMO_MAGNUMS),
         INV_ITEM_PAIR(AMMO_UZIS),
         INV_ITEM_PAIR(AMMO_AUTOPISTOLS),
+        INV_ITEM_PAIR(AMMO_DESERT_EAGLE),
         INV_ITEM_PAIR(AMMO_HARPOON),
         INV_ITEM_PAIR(AMMO_M16),
+        INV_ITEM_PAIR(AMMO_MP5),
         INV_ITEM_PAIR(AMMO_GRENADE),
+        INV_ITEM_PAIR(AMMO_ROCKET),
     // items
         INV_ITEM_PAIR(MEDIKIT_BIG),
         INV_ITEM_PAIR(MEDIKIT_SMALL),
@@ -3134,7 +3148,7 @@ namespace TR {
         struct Extra {
 
             static int getWeaponIndex(Entity::Type type) {
-                #if MAX_WEAPONS != 8
+                #if MAX_WEAPONS != 11
                     #error update this func first
                 #endif
 
@@ -3187,6 +3201,24 @@ namespace TR {
                     case Entity::INV_AMMO_GRENADE  :
                     case Entity::AMMO_GRENADE      :
                     case Entity::GRENADE           : return  7;
+                // TR3 desert eagle
+                    case Entity::LARA_DESERT_EAGLE     :
+                    case Entity::INV_DESERT_EAGLE      :
+                    case Entity::INV_AMMO_DESERT_EAGLE :
+                    case Entity::AMMO_DESERT_EAGLE     :
+                    case Entity::DESERT_EAGLE          : return  8;
+                // TR3 MP5
+                    case Entity::LARA_MP5          :
+                    case Entity::INV_MP5           :
+                    case Entity::INV_AMMO_MP5      :
+                    case Entity::AMMO_MP5          :
+                    case Entity::MP5               : return  9;
+                // TR3 rocket launcher
+                    case Entity::LARA_ROCKET       :
+                    case Entity::INV_ROCKET        :
+                    case Entity::INV_AMMO_ROCKET   :
+                    case Entity::AMMO_ROCKET       :
+                    case Entity::ROCKET            : return 10;
 
                     default : ASSERT(false);
                 }
@@ -4993,27 +5025,36 @@ namespace TR {
                     case Entity::LARA_MAGNUMS        :
                     case Entity::LARA_UZIS           :
                     case Entity::LARA_AUTOPISTOLS    :
+                    case Entity::LARA_DESERT_EAGLE   :
                     case Entity::LARA_HARPOON        :
                     case Entity::LARA_M16            :
-                    case Entity::LARA_GRENADE        : extra.weapons[type]     = i; break;
+                    case Entity::LARA_MP5            :
+                    case Entity::LARA_GRENADE        :
+                    case Entity::LARA_ROCKET         : extra.weapons[type]     = i; break;
 
                     case Entity::INV_PISTOLS         :
                     case Entity::INV_SHOTGUN         :
                     case Entity::INV_MAGNUMS         :
                     case Entity::INV_UZIS            :
                     case Entity::INV_AUTOPISTOLS     :
+                    case Entity::INV_DESERT_EAGLE    :
                     case Entity::INV_HARPOON         :
                     case Entity::INV_M16             :
-                    case Entity::INV_GRENADE         : extra.inv.weapons[type] = i; break;
+                    case Entity::INV_MP5             :
+                    case Entity::INV_GRENADE         :
+                    case Entity::INV_ROCKET          : extra.inv.weapons[type] = i; break;
 
                     case Entity::INV_AMMO_PISTOLS    :
                     case Entity::INV_AMMO_SHOTGUN    :
                     case Entity::INV_AMMO_MAGNUMS    :
                     case Entity::INV_AMMO_UZIS       :
                     case Entity::INV_AMMO_AUTOPISTOLS:
+                    case Entity::INV_AMMO_DESERT_EAGLE:
                     case Entity::INV_AMMO_HARPOON    :
                     case Entity::INV_AMMO_M16        :
-                    case Entity::INV_AMMO_GRENADE    : extra.inv.ammo[type]  = i; break;
+                    case Entity::INV_AMMO_MP5        :
+                    case Entity::INV_AMMO_GRENADE    :
+                    case Entity::INV_AMMO_ROCKET     : extra.inv.ammo[type]  = i; break;
 
                     case Entity::INV_FLARES          : extra.inv.flares      = i; break;
                     case Entity::LARA_FLARE          : extra.laraFlare       = i; break;
@@ -6731,7 +6772,7 @@ namespace TR {
             if (type == Entity::ENEMY_MUTANT_2 || type == Entity::ENEMY_MUTANT_3)
                 type = Entity::ENEMY_MUTANT_1; // hardcoded mutant models remapping
             
-            if (((version & VER_TR3)) && (type == Entity::RICOCHET || type == Entity::WATER_SPLASH || type == Entity::BLOOD || type == Entity::FLAME)) {
+            if (((version & VER_TR3)) && (type == Entity::RICOCHET || type == Entity::WATER_SPLASH || type == Entity::BLOOD || type == Entity::FLAME || type == Entity::EXPLOSION)) {
                 type = Entity::MISC_SPRITES; // TODO TR3
             }
 

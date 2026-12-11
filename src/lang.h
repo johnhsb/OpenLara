@@ -236,6 +236,12 @@ enum StringID {
     , STR_TR3_STONE_ELEMENT_115
     , STR_TR3_STONE_EYE_OF_ISIS
     , STR_TR3_STONE_ORA_DAGGER
+    , STR_DESERT_EAGLE
+    , STR_MP5
+    , STR_ROCKET
+    , STR_AMMO_DESERT_EAGLE
+    , STR_AMMO_MP5
+    , STR_AMMO_ROCKET
 // TR2 level statistics (the names of the original script)
     , STR_TR2_STATS_TIME
     , STR_TR2_STATS_SECRETS
@@ -548,7 +554,13 @@ enum StringID {
     , "Infada Stone" \
     , "Element 115" \
     , "Eye of Isis" \
-    , "Ora Dagger"
+    , "Ora Dagger" \
+    , "Desert Eagle" \
+    , "MP5" \
+    , "Rocket Launcher" \
+    , "Desert Eagle Clips" \
+    , "MP5 Clips" \
+    , "Rockets"
 
 // TR2 level statistics (English, the other languages fall back to them)
 #define STR_TR2_STATS \

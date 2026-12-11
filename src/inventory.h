@@ -341,18 +341,24 @@ struct Inventory {
                 case TR::Entity::INV_MAGNUMS         : desc = Desc( STR_MAGNUMS,         PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                 case TR::Entity::INV_UZIS            : desc = Desc( STR_UZIS,            PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                 case TR::Entity::INV_AUTOPISTOLS     : desc = Desc( STR_AUTOPISTOLS,     PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
+                case TR::Entity::INV_DESERT_EAGLE    : desc = Desc( STR_DESERT_EAGLE,    PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                 case TR::Entity::INV_HARPOON         : desc = Desc( STR_HARPOON,         PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                 case TR::Entity::INV_M16             : desc = Desc( STR_M16,             PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
+                case TR::Entity::INV_MP5             : desc = Desc( STR_MP5,             PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                 case TR::Entity::INV_GRENADE         : desc = Desc( STR_GRENADE,         PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
+                case TR::Entity::INV_ROCKET          : desc = Desc( STR_ROCKET,          PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                                                                                    
                 case TR::Entity::INV_AMMO_PISTOLS    : desc = Desc( STR_AMMO_PISTOLS,    PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_SHOTGUN    : desc = Desc( STR_AMMO_SHOTGUN,    PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_MAGNUMS    : desc = Desc( STR_AMMO_MAGNUMS,    PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_UZIS       : desc = Desc( STR_AMMO_UZIS,       PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_AUTOPISTOLS: desc = Desc( STR_AMMO_AUTOPISTOLS,PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
+                case TR::Entity::INV_AMMO_DESERT_EAGLE:desc = Desc( STR_AMMO_DESERT_EAGLE,PAGE_INVENTORY,level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_HARPOON    : desc = Desc( STR_AMMO_HARPOON,    PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_M16        : desc = Desc( STR_AMMO_M16,        PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
+                case TR::Entity::INV_AMMO_MP5        : desc = Desc( STR_AMMO_MP5,        PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_GRENADE    : desc = Desc( STR_AMMO_GRENADE,    PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
+                case TR::Entity::INV_AMMO_ROCKET     : desc = Desc( STR_AMMO_ROCKET,     PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_FLARES          : desc = Desc( STR_FLARES,          PAGE_INVENTORY, level->extra.inv.flares          ); break;
 
                 case TR::Entity::INV_MEDIKIT_SMALL   : desc = Desc( STR_MEDI_SMALL,      PAGE_INVENTORY, level->extra.inv.medikit[0]      ); break;
@@ -870,9 +876,10 @@ struct Inventory {
         return -1;
     }
 
-    void addAmmo(TR::Entity::Type &type, int &count, int clip, TR::Entity::Type wpnType, TR::Entity::Type ammoType) {
+    void addAmmo(TR::Entity::Type &type, int &count, int clip, TR::Entity::Type wpnType, TR::Entity::Type ammoType, bool smart) {
         if (type == wpnType) {
-            count *= clip;
+            if (smart)
+                count *= clip;
             int index = contains(ammoType);
             if (index > -1) {
                 count += items[index]->count * clip;
@@ -881,7 +888,8 @@ struct Inventory {
         } else {
             if (contains(wpnType) > -1) {
                 type = wpnType;
-                count *= clip;
+                if (smart)
+                    count *= clip;
             }
         }
     }
@@ -889,47 +897,58 @@ struct Inventory {
     void add(TR::Entity::Type type, int count = 1, bool smart = true) {
         type = TR::Level::convToInv(type);
 
-        if (smart) {
-            switch (type) {
-                case TR::Entity::INV_PISTOLS      :
-                case TR::Entity::INV_AMMO_PISTOLS :
-                    count = UNLIMITED_AMMO; // pistols always has unlimited ammo
-                    addAmmo(type, count, 10, TR::Entity::INV_PISTOLS, TR::Entity::INV_AMMO_PISTOLS);
-                    break;
-                case TR::Entity::INV_SHOTGUN      :
-                case TR::Entity::INV_AMMO_SHOTGUN :
-                    addAmmo(type, count,  2, TR::Entity::INV_SHOTGUN, TR::Entity::INV_AMMO_SHOTGUN);
-                    break;
-                case TR::Entity::INV_MAGNUMS      :
-                case TR::Entity::INV_AMMO_MAGNUMS :
-                    addAmmo(type, count, 25, TR::Entity::INV_MAGNUMS, TR::Entity::INV_AMMO_MAGNUMS);
-                    break;
-                case TR::Entity::INV_UZIS         :
-                case TR::Entity::INV_AMMO_UZIS    :
-                    addAmmo(type, count, 50, TR::Entity::INV_UZIS, TR::Entity::INV_AMMO_UZIS);
-                    break;
-            // TR2+
-                case TR::Entity::INV_AUTOPISTOLS      :
-                case TR::Entity::INV_AMMO_AUTOPISTOLS :
-                    addAmmo(type, count, 40, TR::Entity::INV_AUTOPISTOLS, TR::Entity::INV_AMMO_AUTOPISTOLS);
-                    break;
-                case TR::Entity::INV_HARPOON      :
-                case TR::Entity::INV_AMMO_HARPOON :
-                    addAmmo(type, count,  3, TR::Entity::INV_HARPOON, TR::Entity::INV_AMMO_HARPOON);
-                    break;
-                case TR::Entity::INV_M16          :
-                case TR::Entity::INV_AMMO_M16     :
-                    addAmmo(type, count, 40, TR::Entity::INV_M16, TR::Entity::INV_AMMO_M16);
-                    break;
-                case TR::Entity::INV_GRENADE      :
-                case TR::Entity::INV_AMMO_GRENADE :
-                    addAmmo(type, count,  2, TR::Entity::INV_GRENADE, TR::Entity::INV_AMMO_GRENADE);
-                    break;
-                case TR::Entity::INV_FLARES       :
-                    count *= 6;
-                    break;
-                default : ;
-            }
+        switch (type) {
+            case TR::Entity::INV_PISTOLS      :
+            case TR::Entity::INV_AMMO_PISTOLS :
+                count = UNLIMITED_AMMO; // pistols always has unlimited ammo
+                addAmmo(type, count, 10, TR::Entity::INV_PISTOLS, TR::Entity::INV_AMMO_PISTOLS, smart);
+                break;
+            case TR::Entity::INV_SHOTGUN      :
+            case TR::Entity::INV_AMMO_SHOTGUN :
+                addAmmo(type, count,  2, TR::Entity::INV_SHOTGUN, TR::Entity::INV_AMMO_SHOTGUN, smart);
+                break;
+            case TR::Entity::INV_MAGNUMS      :
+            case TR::Entity::INV_AMMO_MAGNUMS :
+                addAmmo(type, count, 25, TR::Entity::INV_MAGNUMS, TR::Entity::INV_AMMO_MAGNUMS, smart);
+                break;
+            case TR::Entity::INV_UZIS         :
+            case TR::Entity::INV_AMMO_UZIS    :
+                addAmmo(type, count, 50, TR::Entity::INV_UZIS, TR::Entity::INV_AMMO_UZIS, smart);
+                break;
+        // TR2+
+            case TR::Entity::INV_AUTOPISTOLS      :
+            case TR::Entity::INV_AMMO_AUTOPISTOLS :
+                addAmmo(type, count, 40, TR::Entity::INV_AUTOPISTOLS, TR::Entity::INV_AMMO_AUTOPISTOLS, smart);
+                break;
+            case TR::Entity::INV_HARPOON      :
+            case TR::Entity::INV_AMMO_HARPOON :
+                addAmmo(type, count,  3, TR::Entity::INV_HARPOON, TR::Entity::INV_AMMO_HARPOON, smart);
+                break;
+            case TR::Entity::INV_M16          :
+            case TR::Entity::INV_AMMO_M16     :
+                addAmmo(type, count, 40, TR::Entity::INV_M16, TR::Entity::INV_AMMO_M16, smart);
+                break;
+            case TR::Entity::INV_GRENADE      :
+            case TR::Entity::INV_AMMO_GRENADE :
+                addAmmo(type, count,  2, TR::Entity::INV_GRENADE, TR::Entity::INV_AMMO_GRENADE, smart);
+                break;
+        // TR3
+            case TR::Entity::INV_DESERT_EAGLE      :
+            case TR::Entity::INV_AMMO_DESERT_EAGLE :
+                addAmmo(type, count, 10, TR::Entity::INV_DESERT_EAGLE, TR::Entity::INV_AMMO_DESERT_EAGLE, smart);
+                break;
+            case TR::Entity::INV_MP5          :
+            case TR::Entity::INV_AMMO_MP5     :
+                addAmmo(type, count, 60, TR::Entity::INV_MP5, TR::Entity::INV_AMMO_MP5, smart);
+                break;
+            case TR::Entity::INV_ROCKET       :
+            case TR::Entity::INV_AMMO_ROCKET  :
+                addAmmo(type, count,  1, TR::Entity::INV_ROCKET, TR::Entity::INV_AMMO_ROCKET, smart);
+                break;
+            case TR::Entity::INV_FLARES       :
+                if (smart) count *= 6;
+                break;
+            default : ;
         }
 
         int i = contains(type);
@@ -1513,9 +1532,12 @@ struct Inventory {
                 case TR::Entity::INV_AMMO_MAGNUMS    :
                 case TR::Entity::INV_AMMO_UZIS       :
                 case TR::Entity::INV_AMMO_AUTOPISTOLS:
+                case TR::Entity::INV_AMMO_DESERT_EAGLE:
                 case TR::Entity::INV_AMMO_HARPOON    :
                 case TR::Entity::INV_AMMO_M16        :
-                case TR::Entity::INV_AMMO_GRENADE    : break;
+                case TR::Entity::INV_AMMO_MP5        :
+                case TR::Entity::INV_AMMO_GRENADE    :
+                case TR::Entity::INV_AMMO_ROCKET     : break;
                 default :
                     game->invUse(playerIndex, type);
                     toggle();
@@ -1540,9 +1562,12 @@ struct Inventory {
             case TR::Entity::INV_MAGNUMS  :
             case TR::Entity::INV_UZIS     :
             case TR::Entity::INV_AUTOPISTOLS :
+            case TR::Entity::INV_DESERT_EAGLE:
             case TR::Entity::INV_HARPOON  :
             case TR::Entity::INV_M16      :
-            case TR::Entity::INV_GRENADE  : game->playSound(TR::SND_INV_WEAPON);    break;
+            case TR::Entity::INV_MP5      :
+            case TR::Entity::INV_GRENADE  :
+            case TR::Entity::INV_ROCKET   : game->playSound(TR::SND_INV_WEAPON);    break;
             default                       : game->playSound(TR::SND_INV_SHOW);      break;
         }
         item->choose();
@@ -1662,7 +1687,13 @@ struct Inventory {
             default                      : spec = 0;
         }
 
-        if ((item->count > 1 || spec) && item->count < UNLIMITED_AMMO) {
+        bool isWeaponAmmo = spec != 0 ||
+            item->type == TR::Entity::INV_AUTOPISTOLS || item->type == TR::Entity::INV_DESERT_EAGLE ||
+            item->type == TR::Entity::INV_HARPOON     || item->type == TR::Entity::INV_M16          ||
+            item->type == TR::Entity::INV_MP5         || item->type == TR::Entity::INV_GRENADE      ||
+            item->type == TR::Entity::INV_ROCKET;
+
+        if ((item->count > 1 || isWeaponAmmo) && item->count < UNLIMITED_AMMO) {
             char buf[16];
             sprintf(buf, "%d %c", item->count, spec);
             for (int i = 0; buf[i] != ' '; i++)

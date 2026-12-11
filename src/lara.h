@@ -53,12 +53,15 @@ static const struct LaraItemName { const char *name; TR::Entity::Type type; } la
     { "LEADBAR",    TR::Entity::LEADBAR    },
 // weapons with a clip of ammo (several names of one give more), the medikits and the flares
     { "SHOTGUN",     TR::Entity::SHOTGUN     }, { "MAGNUMS", TR::Entity::MAGNUMS }, { "UZIS", TR::Entity::UZIS },
-    { "AUTOPISTOLS", TR::Entity::AUTOPISTOLS }, { "HARPOON", TR::Entity::HARPOON },
-    { "M16",         TR::Entity::M16         }, { "GRENADE", TR::Entity::GRENADE },
+    { "AUTOPISTOLS", TR::Entity::AUTOPISTOLS }, { "DESERT_EAGLE", TR::Entity::DESERT_EAGLE },
+    { "HARPOON",     TR::Entity::HARPOON     }, { "M16",          TR::Entity::M16          },
+    { "MP5",         TR::Entity::MP5         }, { "GRENADE",      TR::Entity::GRENADE      },
+    { "ROCKET",      TR::Entity::ROCKET      },
     { "SHOTGUN_AMMO",     TR::Entity::AMMO_SHOTGUN     }, { "MAGNUMS_AMMO", TR::Entity::AMMO_MAGNUMS },
     { "UZIS_AMMO",        TR::Entity::AMMO_UZIS        }, { "AUTOPISTOLS_AMMO", TR::Entity::AMMO_AUTOPISTOLS },
-    { "HARPOON_AMMO",     TR::Entity::AMMO_HARPOON     }, { "M16_AMMO", TR::Entity::AMMO_M16 },
-    { "GRENADE_AMMO",     TR::Entity::AMMO_GRENADE     },
+    { "DESERT_EAGLE_AMMO",TR::Entity::AMMO_DESERT_EAGLE}, { "HARPOON_AMMO", TR::Entity::AMMO_HARPOON },
+    { "M16_AMMO",         TR::Entity::AMMO_M16         }, { "MP5_AMMO",     TR::Entity::AMMO_MP5     },
+    { "GRENADE_AMMO",     TR::Entity::AMMO_GRENADE     }, { "ROCKET_AMMO",  TR::Entity::AMMO_ROCKET  },
     { "MEDIKIT_SMALL", TR::Entity::MEDIKIT_SMALL }, { "MEDIKIT_BIG", TR::Entity::MEDIKIT_BIG },
     { "FLARES",      TR::Entity::FLARES      },
 };
@@ -148,9 +151,10 @@ static void laraStartGive(const char *arg) {
 #define CLIMB_LADDER_JUMP   -116.0f // up jump speed to reach a high ladder
 
 // TR2+ weapons
-#define SND_TR2_AUTOPISTOLS 21
-#define SND_TR2_M16_FIRE    78
-#define SND_TR2_M16_STOP    104
+#define SND_TR2_AUTOPISTOLS  21
+#define SND_TR3_DESERT_EAGLE 121
+#define SND_TR2_M16_FIRE     78
+#define SND_TR2_M16_STOP     104
 #define HARPOON_RELOAD      4       // harpoon gun reloads after this count of shots
 
 // TR2 special animations of LARA_SPEC (their states, the levels have different sets of them)
@@ -1007,15 +1011,21 @@ struct Lara : Character {
 
     TR::Entity::Type getItemBack() {
         TR::Entity::Type back = wpnBack;
-        if (back == TR::Entity::NONE && game->invCount(TR::Entity::INV_SHOTGUN))
-            back = TR::Entity::SHOTGUN;
+        if (back == TR::Entity::NONE) {
+            if      (game->invCount(TR::Entity::INV_SHOTGUN)) back = TR::Entity::SHOTGUN;
+            else if (game->invCount(TR::Entity::INV_MP5))     back = TR::Entity::MP5;
+            else if (game->invCount(TR::Entity::INV_ROCKET))  back = TR::Entity::ROCKET;
+            else if (game->invCount(TR::Entity::INV_GRENADE)) back = TR::Entity::GRENADE;
+            else if (game->invCount(TR::Entity::INV_HARPOON)) back = TR::Entity::HARPOON;
+        }
         if (back != TR::Entity::NONE && (wpnCurrent != back || wpnState == Weapon::IS_HIDDEN))
             return back;
         return TR::Entity::NONE;
     }
 
     static bool isRifle(TR::Entity::Type wType) {
-        return wType == TR::Entity::SHOTGUN || wType == TR::Entity::M16 || wType == TR::Entity::GRENADE || wType == TR::Entity::HARPOON;
+        return wType == TR::Entity::SHOTGUN || wType == TR::Entity::M16 || wType == TR::Entity::MP5 ||
+               wType == TR::Entity::GRENADE || wType == TR::Entity::ROCKET || wType == TR::Entity::HARPOON;
     }
 
     bool wpnIsRifle() const {
@@ -1263,8 +1273,8 @@ struct Lara : Character {
 
         wpnReload = wpnAuto = false;
 
-    // pistol-like weapons share the pistols animations
-        int model = level->extra.weapons[isRifle(wType) ? wType : TR::Entity::PISTOLS];
+    // pistol-like weapons share the pistols animations (TR3 Desert Eagle has its own two-handed animations)
+        int model = level->extra.weapons[(isRifle(wType) || wType == TR::Entity::DESERT_EAGLE) ? wType : TR::Entity::PISTOLS];
         if (model < 0)
             model = isRifle(wType) ? TR::MODEL_SHOTGUN : TR::MODEL_PISTOLS;
         arms[0].animation = arms[1].animation = Animation(level, &level->models[model]);
@@ -1298,10 +1308,13 @@ struct Lara : Character {
             case TR::Entity::SHOTGUN : return 3;
             case TR::Entity::MAGNUMS : return 2;
             case TR::Entity::UZIS    : return 1;
-            case TR::Entity::AUTOPISTOLS : return 2;
-            case TR::Entity::M16     : return 3;
-            case TR::Entity::HARPOON : return 4;
-            case TR::Entity::GRENADE : return 30;
+            case TR::Entity::AUTOPISTOLS  : return 2;
+            case TR::Entity::DESERT_EAGLE : return 21;
+            case TR::Entity::M16          :
+            case TR::Entity::MP5          : return 3;
+            case TR::Entity::HARPOON      : return 4;
+            case TR::Entity::GRENADE      : return 30;
+            case TR::Entity::ROCKET       : return 35;
             default : ;
         }
         return 0;
@@ -1322,9 +1335,18 @@ struct Lara : Character {
                     case Weapon::IS_FIRING : mask = JOINT_MASK_ARM_L3 | JOINT_MASK_ARM_R3 | JOINT_MASK_HEAD;  break;
                 }
                 break;
+            case TR::Entity::DESERT_EAGLE :
+                switch (wState) {
+                    case Weapon::IS_HIDDEN : mask = JOINT_MASK_LEG_L1 | JOINT_MASK_LEG_R1;              break;
+                    case Weapon::IS_ARMED  : mask = JOINT_MASK_ARM_R3;                                  break;
+                    case Weapon::IS_FIRING : mask = JOINT_MASK_ARM_R3 | JOINT_MASK_HEAD;                break;
+                }
+                break;
             case TR::Entity::SHOTGUN :
             case TR::Entity::M16     :
+            case TR::Entity::MP5     :
             case TR::Entity::GRENADE :
+            case TR::Entity::ROCKET  :
             case TR::Entity::HARPOON :
                 switch (wState) {
                     case Weapon::IS_HIDDEN : mask = JOINT_MASK_CHEST;                             break;
@@ -1551,7 +1573,8 @@ struct Lara : Character {
             case TR::Entity::SHOTGUN : return TR::SND_SHOTGUN_SHOT;
             case TR::Entity::MAGNUMS : return TR::SND_MAGNUMS_SHOT;
             case TR::Entity::UZIS    : return TR::SND_UZIS_SHOT;
-            case TR::Entity::AUTOPISTOLS : return SND_TR2_AUTOPISTOLS;
+            case TR::Entity::AUTOPISTOLS  : return SND_TR2_AUTOPISTOLS;
+            case TR::Entity::DESERT_EAGLE : return SND_TR3_DESERT_EAGLE;
             default                  : return TR::SND_NO;
         }
     }
@@ -1579,7 +1602,7 @@ struct Lara : Character {
             }
             arm.animation.framePrev = arm.animation.frameIndex;
 
-            if (wpnCurrent == TR::Entity::SHOTGUN) break;
+            if (wpnCurrent == TR::Entity::SHOTGUN || wpnCurrent == TR::Entity::DESERT_EAGLE) break;
         }
 
         if (armShot[0] || armShot[1])
@@ -1600,7 +1623,8 @@ struct Lara : Character {
         if (wpnAmmo && *wpnAmmo != UNLIMITED_AMMO && *wpnAmmo <= 0) // check for no ammo
             wpnOutOfAmmo();
 
-        int count = wpnCurrent == TR::Entity::SHOTGUN ? 6 : (wpnIsRifle() ? 1 : 2);
+        bool singlePistol = wpnCurrent == TR::Entity::DESERT_EAGLE;
+        int count = wpnCurrent == TR::Entity::SHOTGUN ? 6 : ((wpnIsRifle() || singlePistol) ? 1 : 2);
         float nearDist = 32.0f * 1024.0f;
         vec3  nearPos;
         int   shots = 0, hits = 0;
@@ -1680,7 +1704,7 @@ struct Lara : Character {
         }
 
         if (shots) {
-            saveStats.ammoUsed += (wpnIsRifle() ? 1 : 2);
+            saveStats.ammoUsed += ((wpnIsRifle() || singlePistol) ? 1 : 2);
 
             if (!wpnUseStates()) // TR2+ rifles play their sounds by animation commands
                 game->playSound(wpnGetSound(), pos, Sound::PAN);
@@ -1722,6 +1746,7 @@ struct Lara : Character {
 
         if (!emptyHands()) {
             bool isRifle = wpnIsRifle();
+            bool single  = isRifle || wpnCurrent == TR::Entity::DESERT_EAGLE;
 
             for (int i = 0; i < 2; i++) {
                 Arm &arm = arms[i];
@@ -1733,7 +1758,7 @@ struct Lara : Character {
                     if (arm.anim == Weapon::Anim::AIM)
                         arm.animation.dir = -1.0f;
 
-                if (isRifle) break;
+                if (single) break;
             }
 
             for (int i = 0; i < 2; i++)
@@ -1752,7 +1777,10 @@ struct Lara : Character {
         for (int i = 0; i < 2; i++) {
             Arm &arm = arms[i];
 
-            if (!arm.animation.isEnded) continue;
+            if (!arm.animation.isEnded) {
+                if (wpnCurrent == TR::Entity::DESERT_EAGLE) break;
+                continue;
+            }
 
             if (arm.animation.dir >= 0.0f)
                 switch (arm.anim) {
@@ -1775,6 +1803,8 @@ struct Lara : Character {
                     case Weapon::Anim::AIM       : wpnSetAnim(arm, Weapon::IS_ARMED,  Weapon::Anim::HOLD,    0.0f, 1.0f, false);    break;
                     default : ;
                 };
+
+            if (wpnCurrent == TR::Entity::DESERT_EAGLE) break;
         }
     }
 
@@ -1827,14 +1857,14 @@ struct Lara : Character {
     }
 
     bool wpnCanFireMoving() {
-        return wpnCurrent == TR::Entity::M16 || wpnCurrent == TR::Entity::HARPOON;
+        return wpnCurrent == TR::Entity::M16 || wpnCurrent == TR::Entity::MP5 || wpnCurrent == TR::Entity::HARPOON;
     }
 
-    // the weapon is held low for the shots while moving (M16) or swimming (harpoon)
+    // the weapon is held low for the shots while moving (M16/MP5) or swimming (harpoon)
     bool wpnRifleLow() {
         if (stand == STAND_UNDERWATER)
             return true;
-        return wpnCurrent == TR::Entity::M16 && (velocity.x != 0.0f || velocity.z != 0.0f);
+        return (wpnCurrent == TR::Entity::M16 || wpnCurrent == TR::Entity::MP5) && (velocity.x != 0.0f || velocity.z != 0.0f);
     }
 
     void wpnRifleDraw(bool instant) {
@@ -1864,7 +1894,7 @@ struct Lara : Character {
         if (!uzis)
             Sound::stop(TR::SND_UZIS_SHOT);
 
-        if (wpnAuto && (wpnCurrent != TR::Entity::M16 || emptyHands()))
+        if (wpnAuto && ((wpnCurrent != TR::Entity::M16 && wpnCurrent != TR::Entity::MP5) || emptyHands()))
             wpnRifleStopAuto();
         else if (!wpnAuto)
             Sound::stop(SND_TR2_M16_FIRE);
@@ -1883,6 +1913,7 @@ struct Lara : Character {
                 doShot(true, false);
                 break;
             case TR::Entity::M16 :
+            case TR::Entity::MP5 :
                 doShot(true, false);
                 game->playSound(SND_TR2_M16_FIRE, pos, Sound::PAN);
                 wpnAuto = true;
@@ -1890,6 +1921,10 @@ struct Lara : Character {
             case TR::Entity::GRENADE :
                 if (low) return false;
                 wpnFireProjectile(TR::Entity::GRENADE_BULLET);
+                break;
+            case TR::Entity::ROCKET :
+                if (low) return false;
+                wpnFireProjectile(TR::Entity::BULLET_ROCKET);
                 break;
             case TR::Entity::HARPOON :
                 wpnFireProjectile(TR::Entity::HARPOON_BULLET);
@@ -2094,9 +2129,9 @@ struct Lara : Character {
 
         // arms
         if (!emptyHands() && wpnUseStates()) {
-            // TR2+ two-handed weapons animate the arms relative to the torso, M16 animates the torso too while it's held high
+            // TR2+ two-handed weapons animate the arms relative to the torso, M16/MP5 animate the torso too while held high
             Animation &wa = arms[0].animation;
-            if (wpnCurrent == TR::Entity::M16 && (wa.state == Weapon::RIFLE_AIM || wa.state == Weapon::RIFLE_RECOIL))
+            if ((wpnCurrent == TR::Entity::M16 || wpnCurrent == TR::Entity::MP5) && (wa.state == Weapon::RIFLE_AIM || wa.state == Weapon::RIFLE_RECOIL))
                 animation.overrides[JOINT_CHEST] = wa.getJointRot(JOINT_CHEST);
             for (int j = JOINT_ARM_R1; j <= JOINT_ARM_L3; j++)
                 animation.overrides[j] = wa.getJointRot(j);
@@ -2108,7 +2143,7 @@ struct Lara : Character {
             animation.overrides[JOINT_ARM_R2] = arm->animation.getJointRot(JOINT_ARM_R2);
             animation.overrides[JOINT_ARM_R3] = arm->animation.getJointRot(JOINT_ARM_R3);
             // left arm
-            if (!wpnIsRifle()) arm = &arms[1];
+            if (!wpnIsRifle() && wpnCurrent != TR::Entity::DESERT_EAGLE) arm = &arms[1];
 
             animation.overrides[JOINT_ARM_L1] = animation.overrides[JOINT_CHEST].inverse() * animation.overrides[JOINT_HIPS].inverse() * arm->animation.getJointRot(JOINT_ARM_L1);
             animation.overrides[JOINT_ARM_L2] = arm->animation.getJointRot(JOINT_ARM_L2);
@@ -2374,7 +2409,7 @@ struct Lara : Character {
         if (wpnReady() && !emptyHands()) {
             if (wpnUseStates())
                 aimRifle();
-            else if (wpnIsRifle())
+            else if (wpnIsRifle() || wpnCurrent == TR::Entity::DESERT_EAGLE)
                 aimShotgun();
             else
                 aimPistols();
@@ -2479,7 +2514,7 @@ struct Lara : Character {
                 }
         }
 
-        int count = !wpnIsRifle() ? 2 : 1;
+        int count = (!wpnIsRifle() && wpnCurrent != TR::Entity::DESERT_EAGLE) ? 2 : 1;
         if (!(input & ACTION) || retarget) {
             getTargets(arms[0].tracking, arms[1].tracking);
             if (count == 1)
@@ -2827,10 +2862,13 @@ struct Lara : Character {
             case TR::Entity::INV_SHOTGUN       : wpnChange(TR::Entity::SHOTGUN); break;
             case TR::Entity::INV_MAGNUMS       : wpnChange(TR::Entity::MAGNUMS); break;
             case TR::Entity::INV_UZIS          : wpnChange(TR::Entity::UZIS);    break;
-            case TR::Entity::INV_AUTOPISTOLS   : wpnChange(TR::Entity::AUTOPISTOLS); break;
-            case TR::Entity::INV_HARPOON       : wpnChange(TR::Entity::HARPOON); break;
-            case TR::Entity::INV_M16           : wpnChange(TR::Entity::M16);     break;
-            case TR::Entity::INV_GRENADE       : wpnChange(TR::Entity::GRENADE); break;
+            case TR::Entity::INV_AUTOPISTOLS   : wpnChange(TR::Entity::AUTOPISTOLS);  break;
+            case TR::Entity::INV_DESERT_EAGLE  : wpnChange(TR::Entity::DESERT_EAGLE); break;
+            case TR::Entity::INV_HARPOON       : wpnChange(TR::Entity::HARPOON);      break;
+            case TR::Entity::INV_M16           : wpnChange(TR::Entity::M16);          break;
+            case TR::Entity::INV_MP5           : wpnChange(TR::Entity::MP5);          break;
+            case TR::Entity::INV_GRENADE       : wpnChange(TR::Entity::GRENADE);      break;
+            case TR::Entity::INV_ROCKET        : wpnChange(TR::Entity::ROCKET);       break;
             case TR::Entity::INV_FLARES        : return flareUse();
             case TR::Entity::INV_MEDIKIT_SMALL :
             case TR::Entity::INV_MEDIKIT_BIG   :
@@ -6759,6 +6797,24 @@ struct Lara : Character {
             TR::Entity::Type type = TR::Entity::Type(laraStartPos.give[i]);
             int n = laraStartPos.giveCount[i];
             if (n > 0) { // NAME:N, the count as it is in the inventory (the F11 info of a run)
+                // if an ammo item is given with :N while its weapon is already owned, top up the weapon's rounds directly
+                TR::Entity::Type wpn = TR::Entity::NONE;
+                switch (type) {
+                    case TR::Entity::AMMO_SHOTGUN      : wpn = TR::Entity::SHOTGUN;      break;
+                    case TR::Entity::AMMO_MAGNUMS      : wpn = TR::Entity::MAGNUMS;      break;
+                    case TR::Entity::AMMO_UZIS         : wpn = TR::Entity::UZIS;         break;
+                    case TR::Entity::AMMO_AUTOPISTOLS  : wpn = TR::Entity::AUTOPISTOLS;  break;
+                    case TR::Entity::AMMO_DESERT_EAGLE : wpn = TR::Entity::DESERT_EAGLE; break;
+                    case TR::Entity::AMMO_HARPOON      : wpn = TR::Entity::HARPOON;      break;
+                    case TR::Entity::AMMO_M16          : wpn = TR::Entity::M16;          break;
+                    case TR::Entity::AMMO_MP5          : wpn = TR::Entity::MP5;          break;
+                    case TR::Entity::AMMO_GRENADE      : wpn = TR::Entity::GRENADE;      break;
+                    case TR::Entity::AMMO_ROCKET       : wpn = TR::Entity::ROCKET;       break;
+                    default : ;
+                }
+                if (wpn != TR::Entity::NONE && game->invCount(wpn))
+                    type = wpn;
+
                 int *have = game->invCount(type);
                 if (n > (have ? *have : 0))
                     game->invAdd(type, n - (have ? *have : 0), false);
@@ -7706,6 +7762,22 @@ struct Lara : Character {
             }
             Core::setBasis(joints, model->mCount);
             mesh->renderModel(level->extra.laraJoints, caustics); 
+        }
+
+        // TR3: back-mounted two-handed weapon is stored in slot JOINT_HEAD (14) of the weapon model
+        if ((level->version & TR::VER_TR3) && (visibleMask & JOINT_MASK_CHEST)) {
+            TR::Entity::Type back = getItemBack();
+            int backModel = back != TR::Entity::NONE ? level->extra.weapons[back] : -1;
+            if (backModel > -1 && level->models[backModel].mCount > JOINT_HEAD &&
+                level->meshOffsets[level->models[backModel].mStart + JOINT_HEAD] != 0) {
+                Basis backJoints[JOINT_MAX];
+                memset(backJoints, 0, sizeof(backJoints));
+                backJoints[JOINT_HEAD].rot = joints[JOINT_CHEST].rot;
+                backJoints[JOINT_HEAD].pos = joints[JOINT_HEAD].pos;
+                backJoints[JOINT_HEAD].w   = 1.0f;
+                Core::setBasis(backJoints, JOINT_MAX);
+                mesh->renderModel(backModel, caustics);
+            }
         }
 
         visibleMask = visMask;

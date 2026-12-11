@@ -2795,14 +2795,27 @@ struct FlareItem : Controller {
 #define GRENADE_RADIUS      512.0f
 #define HARPOON_SPEED       150.0f
 
+#define ROCKET_SPEED_MIN    64.0f
+#define ROCKET_SPEED_MAX    512.0f
+#define ROCKET_ACCEL        32.0f
+#define ROCKET_RADIUS       1536.0f
+#define SND_TR3_ROCKET_LOOP 79
+
 struct Projectile : Controller {
     Controller *owner;
     float      speed;
     float      fallSpeed;
     float      damage;
+    EffectLight light;
 
     Projectile(IGame *game, int entity) : Controller(game, entity), owner(NULL), speed(0.0f), fallSpeed(0.0f), damage(0.0f) {
         activate();
+    }
+
+    virtual ~Projectile() {
+        light.off(level, entity);
+        if (isRocket())
+            Sound::stop(SND_TR3_ROCKET_LOOP, &pos);
     }
 
     virtual bool getSaveData(SaveEntity &data) {
@@ -2813,12 +2826,19 @@ struct Projectile : Controller {
         return getEntity().type == TR::Entity::GRENADE_BULLET;
     }
 
+    bool isRocket() {
+        return getEntity().type == TR::Entity::BULLET_ROCKET;
+    }
+
     void launch(Controller *owner, const vec3 &dir, float damage) {
         this->owner  = owner;
         this->damage = damage;
         angle = vec3(-asinf(clamp(dir.y, -1.0f, 1.0f)), atan2f(dir.x, dir.z), 0.0f);
         if (isGrenade()) {
             speed     = GRENADE_SPEED;
+            fallSpeed = 0.0f;
+        } else if (isRocket()) {
+            speed     = ROCKET_SPEED_MIN;
             fallSpeed = 0.0f;
         } else {
             speed     = HARPOON_SPEED * cosf(angle.x);
@@ -2844,14 +2864,18 @@ struct Projectile : Controller {
     }
 
     void explode(const vec3 &p) {
+        float radius = isRocket() ? ROCKET_RADIUS : GRENADE_RADIUS;
         Controller *c = Controller::first;
         while (c) {
             if (c != owner && c->getEntity().isEnemy() && ((Character*)c)->isActiveTarget()) {
-                if (c->getBoundingBox().intersect(Sphere(p, GRENADE_RADIUS)))
+                if (c->getBoundingBox().intersect(Sphere(p, radius)))
                     ((Character*)c)->hit(damage, owner);
             }
             c = c->next;
         }
+
+        if (isRocket())
+            game->shakeCamera(0.7f);
 
         game->addEntity(TR::Entity::EXPLOSION, getRoomIndex(), p);
         game->removeEntity(this);
@@ -2865,6 +2889,12 @@ struct Projectile : Controller {
             speed = max(0.0f, speed - k);
             if (speed < GRENADE_FALL_SPEED)
                 fallSpeed += k;
+        } else if (isRocket()) {
+            speed = min(ROCKET_SPEED_MAX, speed + ROCKET_ACCEL * k);
+            game->playSound(SND_TR3_ROCKET_LOOP, pos, Sound::PAN | Sound::UNIQUE);
+            light.set(level, entity, getRoomIndex(), pos, FIRE_LIGHT_COLOR * 1.2f, 2560.0f);
+            if (randf() < 0.6f)
+                game->addEntity(underwater ? TR::Entity::BUBBLE : TR::Entity::SMOKE, getRoomIndex(), pos - getDir() * 64.0f);
         } else {
             if (!underwater)
                 fallSpeed += GRAVITY * 0.5f * k;
@@ -2881,8 +2911,8 @@ struct Projectile : Controller {
 
         Character *target = getTarget(opos, pos, 0.0f);
 
-        if (isGrenade()) {
-            if (target || pos.y >= floor || pos.y <= ceiling)
+        if (isGrenade() || isRocket()) {
+            if (target || pos.y >= floor || pos.y <= ceiling || !insideRoom(pos, roomIndex))
                 explode(opos);
             return;
         }

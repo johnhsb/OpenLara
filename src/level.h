@@ -1513,7 +1513,8 @@ struct Level : IGame {
             case TR::Entity::BUBBLE                : return new Bubble(this, index);
             case TR::Entity::EXPLOSION             : return new Explosion(this, index);
             case TR::Entity::GRENADE_BULLET        :
-            case TR::Entity::HARPOON_BULLET        : return new Projectile(this, index);
+            case TR::Entity::HARPOON_BULLET        :
+            case TR::Entity::BULLET_ROCKET         : return new Projectile(this, index);
             case TR::Entity::BLOOD                 : if (level.version & TR::VER_TR3) return new BloodSpray(this, index); // fall through
             case TR::Entity::WATER_SPLASH          :
             case TR::Entity::SMOKE                 :
@@ -3107,7 +3108,7 @@ struct Level : IGame {
             if (mesh->transparent != 1)
                 return;
             isModel = false;
-        } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER && entity.type != TR::Entity::PARTICLE_FIRE_2 && entity.type != TR::Entity::PARTICLE_FIRE_4 && !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::FLAME))) {
+        } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER && entity.type != TR::Entity::PARTICLE_FIRE_2 && entity.type != TR::Entity::PARTICLE_FIRE_4 && !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::FLAME || entity.type == TR::Entity::EXPLOSION))) {
             isModel = entity.modelIndex > 0;
             if (isModel) {
                 if (!mesh->models[controller->getModel()->index].geometry[mesh->transparent].count) return;
