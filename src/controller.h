@@ -233,7 +233,7 @@ struct Controller {
         return false;
     }
 
-    void getFloorInfo(int roomIndex, const vec3 &pos, TR::Level::FloorInfo &info) const {
+    void getFloorInfo(int roomIndex, const vec3 &pos, TR::Level::FloorInfo &info, int prevRoom = TR::NO_ROOM, int depth = 0) const {
         int x = int(pos.x);
         int y = int(pos.y);
         int z = int(pos.z);
@@ -282,10 +282,14 @@ struct Controller {
                 parseFloorData(tmpInfo, sAbove->floorIndex, dx, dz);
                 info.ceiling = tmpInfo.ceiling;
             }
-        } else {
+        } else if (info.roomNext != prevRoom && depth < 8) {
             int tmp = info.roomNext;
-            getFloorInfo(tmp, pos, info);
-            info.roomNext = tmp;
+            getFloorInfo(tmp, pos, info, roomIndex, depth + 1);
+            if (info.roomNext == TR::NO_ROOM)
+                info.roomNext = tmp;
+            return;
+        } else {
+            info.roomNext = TR::NO_ROOM;
         }
 
     // entities collide
