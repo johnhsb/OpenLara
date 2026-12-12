@@ -3125,7 +3125,17 @@ struct Level : IGame {
         if (controller->flags.invisible)
             return;
 
-        if (!entity.isLara() && !entity.isActor() && !room.flags.visible)
+        bool roomVisible = room.flags.visible;
+        if (!roomVisible && entity.type == TR::Entity::ENEMY_PIRANHAS) {
+            for (int i = 0; i < room.portalsCount; i++) {
+                const TR::Room &adj = level.rooms[room.portals[i].roomIndex];
+                if (adj.flags.water && adj.flags.visible) {
+                    roomVisible = true;
+                    break;
+                }
+            }
+        }
+        if (!entity.isLara() && !entity.isActor() && !roomVisible)
             return;
 
         bool isModel;

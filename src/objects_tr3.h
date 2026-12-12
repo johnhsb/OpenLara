@@ -298,11 +298,51 @@ struct PiranhaShoal : Controller {
     PiranhaShoal(IGame *game, int entity) : Controller(game, entity), on(false), hitWait(0), tick(0.0f) {
         anchor     = pos;
         anchorRoom = getRoomIndex();
-        // the range comes with the level in the original (a quarter of a sector each)
-        range = vec3(1.0f, 1.0f, 1.0f);
-        if (level->id == TR::LVL_TR3_JUNGLE)
-            range = vec3(10.0f, 3.0f, 22.0f);
-        range = range * 256.0f;
+        // the range comes with the level in the original (SetupShoal); for other TR3 levels derive it from the water pool bounds
+        if (level->id == TR::LVL_TR3_JUNGLE) {
+            range = vec3(10.0f, 3.0f, 22.0f) * 256.0f;
+        } else {
+            const TR::Room &r = level->rooms[anchorRoom];
+            float minX = float(r.info.x + 1024);
+            float maxX = float(r.info.x + (r.xSectors - 1) * 1024);
+            float minZ = float(r.info.z + 1024);
+            float maxZ = float(r.info.z + (r.zSectors - 1) * 1024);
+            for (int i = 0; i < r.portalsCount; i++) {
+                const TR::Room &adj = level->rooms[r.portals[i].roomIndex];
+                if (!adj.flags.water)
+                    continue;
+                float aMinX = float(adj.info.x + 1024);
+                float aMaxX = float(adj.info.x + (adj.xSectors - 1) * 1024);
+                float aMinZ = float(adj.info.z + 1024);
+                float aMaxZ = float(adj.info.z + (adj.zSectors - 1) * 1024);
+                if (anchor.z >= aMinZ && anchor.z <= aMaxZ) {
+                    minX = min(minX, aMinX);
+                    maxX = max(maxX, aMaxX);
+                }
+                if (anchor.x >= aMinX && anchor.x <= aMaxX) {
+                    minZ = min(minZ, aMinZ);
+                    maxZ = max(maxZ, aMaxZ);
+                }
+            }
+            float rx = clamp(min(anchor.x - minX, maxX - anchor.x), 256.0f, 4096.0f);
+            float rz = clamp(min(anchor.z - minZ, maxZ - anchor.z), 256.0f, 4096.0f);
+            float ry = clamp((float(r.info.yBottom) - anchor.y) * 0.5f, 256.0f, 1024.0f);
+            range = vec3(rx, ry, rz);
+        }
+    }
+
+    bool inShoalWater(Character *lara) const {
+        if (!lara || lara->health <= 0.0f)
+            return false;
+        int16 r = lara->getRoomIndex();
+        if (!level->rooms[r].flags.water) {
+            if (lara->stand != Character::STAND_ONWATER && lara->stand != Character::STAND_UNDERWATER)
+                return false;
+            level->getSector(r, lara->pos + vec3(0.0f, 64.0f, 0.0f));
+            if (!level->rooms[r].flags.water)
+                return false;
+        }
+        return isNearRoom(anchorRoom, r);
     }
 
     static int rnd(int mask) {
@@ -372,7 +412,7 @@ struct PiranhaShoal : Controller {
 
     void step() {
         Character *lara = (Character*)game->getLara(anchor);
-        bool attack = lara && lara->health > 0.0f && lara->getRoomIndex() == anchorRoom;
+        bool attack = inShoalWater(lara);
 
         if (hitWait)
             hitWait--;
@@ -482,7 +522,8 @@ struct PiranhaShoal : Controller {
     }
 
     virtual void update() {
-        if (!isActive()) {
+        // TR3 uses the trigger timer (0..7) as the shoal index in SetupShoal, not a deactivation countdown
+        if ((flags.active == TR::ACTIVE) == bool(flags.reverse)) {
             on = false;
             return;
         }
