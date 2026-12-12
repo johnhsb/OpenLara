@@ -232,6 +232,7 @@ const char *STR_JA[] = { "日本語"
     /* 56 */ , ""
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "ララの家"
     , "洞窟"
@@ -567,6 +568,7 @@ const char *STR_JA[] = { "\x11\x02\x70\x01\x97\x01\xD6\xFF\xFF"
     /* 56 */ , ""
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "\x11\x01\x18\x01\x18\x01\x01\x01\x4C\xFF\xFF"
     , "\x11\x02\x15\x02\x13\xFF\xFF"

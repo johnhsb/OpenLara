@@ -301,6 +301,7 @@ const char *STR_SV[] = { ""
     /* 56 */ , "Du skjuter p^a mig?@Du skjuter p^a mig?@Det finns ingen annan h~ar, s^a du m^aste skjuta p^a mig!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Lara's Hem"
     , "Grottan"

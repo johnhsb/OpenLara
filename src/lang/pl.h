@@ -301,6 +301,7 @@ const char *STR_PL[] = { ""
     /* 56 */ , "Strzelasz do mnie? Czy ty do mnie strzelasz?@Nie ma tu nikogo innego,@wi|ec to ty musisz do mnie strzela)c!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Posiad}lo)s)c Lary"
     , "G)orskie jaskinie"

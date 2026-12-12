@@ -111,7 +111,7 @@ pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-ra
 <div class="wrap">
   <header>
     <h1>컷씬 자막 싱크 편집기</h1>
-    <p class="sub">OpenLara TR2 컷씬 자막의 시작 시각을 음성에 맞춰 고치고, <span class="mono">lang</span> 소스에 붙여 넣을 코드를 만듭니다.</p>
+    <p class="sub">OpenLara TR2·TR3 컷씬 자막의 시작 시각을 음성에 맞춰 고치고, <span class="mono">lang</span> 소스에 붙여 넣을 코드를 만듭니다.</p>
   </header>
 
   <section class="panel row" aria-label="불러오기">
@@ -122,7 +122,7 @@ pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-ra
     <label class="file" for="src"><span class="label">자막 소스</span>
       <input id="src" type="file" accept=".h"></label>
     <label class="file" for="audio"><span class="label">음성 파일</span>
-      <input id="audio" type="file" accept="audio/*,.ogg"></label>
+      <input id="audio" type="file" accept="audio/*,.ogg,.wav"></label>
     <span class="status" id="audioHint"></span>
     <span class="status" id="srcInfo">내장된 자막을 쓰는 중입니다. 최신 소스는 자막 소스로 여세요.</span>
   </section>
@@ -169,6 +169,7 @@ pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-ra
         <label class="row" for="shift"><span class="label">선택 이후 전체 이동 (ms)</span>
           <input id="shift" type="number" step="10" value="0" style="width:90px"></label>
         <button id="applyShift">적용</button>
+        <button id="addCue" title="선택한 대사 뒤, 재생 위치에 새 대사를 넣습니다">대사 추가</button>
         <button id="reset">원본으로 되돌리기</button>
       </div>
     </div>
@@ -197,12 +198,19 @@ pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-ra
 </div>
 
 <script>
-let SUBS = {"ko": [{"name": "CUT1", "raw": "[10980]실례지만, 방금 그건 저를 위해@문을 열어 보려던 거였길 바라요.[15200]글쎄, 그 열쇠는 내 열쇠고리에@들어가게 될지도 모르지.[18940]이젠 아니겠지만요. 그러니 먼저 가시죠.[21260]어째서인지 당신은 수도회의 피를@물려받은 사람처럼 행동하지 않는군.[25900]그 '어째서인지'가 제게@유리한 뜻이라는 건 알겠네요.[29395]그러니 단검에 대해 좀 더 이야기해 주시죠.@당신 목숨을 건 빚을 진 셈이니까요.[34600]이 문들은 정당한 주인과 정당한@때가 오기를 기다리고 있다.[39686]그리고 그때가 되면, 단검의 날은 믿는@자들의 마음을 영광스럽게 할 것이다.[46106]그러니 당신도 충성을 맹세하지 않는 한...[49660][50000]그 충성이란 게 누구를 향한 건가요?[52340][53740]마르코 바르톨리의 죄악과 부를 향한 것이다![59580][60300]그렇다면 아직은 때가 아닌가 보네요.[62600][77460]아하, 지안니 바르톨리,@베네치아 카라벨리 거리.[84980]"}, {"name": "CUT2", "raw": "[36420]...내 말을 믿게나. 하지만@지금은 예전 같지 않지 않은가?[39990][40160]언젠가 그 입버릇 때문에 속도위반@딱지라도 떼이겠군, 파비오.[43420]어, 그저 거기서 찾는 게 틀렸을지도@모른다는 직감일 뿐일세...[49150][50500]자네의 믿음이 그렇게나 허약한가?@편히 있게, 숨을 깊이 쉬어.[61370]파비오, 직감이란 그저 드러나고@사라지는 것 이상의 방향성이 없다네.[71170]내가 어릴 적 아버지가 떠나실@때, 충동이 아닌 마음의 깊은[73520]울림을 통해 깨달음을@얻었다고 내게 털어놓으셨지.[80900]아버지는 세라프를 소유하고 계셨다네.[83360]하지만 아버지는 이 원대한 계획@안에서 한 명의 제자에 불과했고,[86890]그의 죽음은 더 낮은 자에 의해@단축될 길을 마련한 셈이었지.[90830]바로 그의 아들에게 말이야,@무슨 말인지 알겠나?[93710]직감 따위에 흔들리지@말고 믿음을 갖게, 파비오.[97480]우리는 올바른 곳을 수색하고 있는 거야.[100180]알고 있네. 믿고말고, 마르코.[102410][102560]좋아. 에로스, 난간은... 벌써 다 고쳤나?[112110]예.[112670]"}, {"name": "CUT3", "raw": "[3448]아... 당신은 그 패거리들@중 하나가 아니군요.[5593]하지만 당신은 수도사군요.[7007]첸 바르캉 형제라 부르시오.@나를 찾아오셨군요![11438]내 주변으로 환한 빛들이 보였소...[13694]그건 총격이었어요. 그 총격에 쓸려@나간 건 그쪽 사람들이었던 것 같네요.[17397]하지만 당신은 나의 안내자이자, 다음@환생으로 가는 길을 터주는 존재요.[21911]내 이승에서의 시간은 다한@것이겠지요, 그렇지 않소?[24544]여기서 뭘 하고 계셨던@건가요? 마르코 바르톨리는요?[27107][27200]아무것도 아니오![28540]난 정의로운 삶을 살아왔소, 오직 '필요악'에@뿌리를 둔 이유로 여기에 있었던 것이라오.[33460]내 아버지께서 지안니의 선박을 이 깊은@바닷속으로 폭파시켰을 때처럼 말이오.[39040]그리고 지금 내가 그 아들이 세라프를@인양하는 것을 막으려 여기에 있는...[44910]있었던 것이오.[45050]세라프라고요?[46070][46200]내 평생의 과업을 잘 모르는 모양이구려.[48660]당신, 정말 저자들을 위해@여기 온 게 아니란 말이오?[50980]그들의 '자카누리' 시절은 진작에 끝났어요.[54850]저들은 티베트에 있는@우리 사원에 봉인된 악한[56670]보물을 열기 위해 세라프를 노리고 있소.[60650]수세기 전 어리석은 방랑자들에게 빼앗긴@이후, 우리는 그것을 열 열쇠가 없었다오.[66340]오직 정화의 기도에만 의지해@그 악을 억누르고 있었지.[70860]그러다 오컬트교도인 지안니가 그것을@다시 손에 넣었소. 재앙의 시작이었지.[75460]그는 고대 신앙에 다시@생명을 불어넣었고, 그건[80590]아무리 고개를 숙여 기도한들@막을 수 없는 것이었소.[83140]그리고 지금 또다시 광기에@물든 마르코가 나타난 것이오.[88190]그는 폭력적인 심성을 가졌으나,@아직 그것을 채울 힘은 얻지 못했소.[92430]그러니 우리는 다시 한번@무기를 들 수밖에...[95680][96070]악에 대한 진정한 정화군요.[98140][98730]나를 어디로 이끄는 것이오? 이번이@내게 찾아온 큰 기회라 생각했거늘.[103310]변화 역시 휴식만큼이나 좋은@법이겠지. 아, 휴식이 필요하구려...[108960]"}], "en": [{"name": "CUT1", "raw": "[10980]Pardon me, if that was just your@way of trying the doors for me.[15200]Well, that tour may@go on my keyring.[18940]Though not anymore. So, after you.[21260]Somehow, you don't behave@like you got a monk's blood.[25900]I understand that@'somehow' is in my favor.[29429]So indulge me about the dagger.@I'd be indebted with your life.[34600]These doors are waiting for the@right one, the right time to arrive.[40196]And then, the dagger's blade will[42912]honor the hearts of@those who believe.[46039]So unless you pledge@your loyalty as well...[49660][50000]And which one is that?[52340][53740]To the sins and fortunes@of Marco Bartoli![59580][60300]Perhaps not just yet then.[62600][77460]Aha, Gianni Bartoli,@Via Caravelli, Venice.[84980]"}, {"name": "CUT2", "raw": "[18640]...Believe me, but it's not@quite the same now, is it?[21960][34200]Someday you'll get a speeding@ticket for that tongue, Fabio.[43900]Eh, it's just a gut feeling that@maybe you are wrong to look there...[55140][56400]Is your belief so fragile?@Relax, breathe deep.[60253]The gut, Fabio, has no more[62466]direction than a@simple through-and-out.[65745]When my father left when I was a@boy, he confided to me that he was[71236]enlightened, echo of his heart's@inclination rather than impulse.[76564]He possessed the Seraph.[78532]But he was just a disciple@in this design, his death[82794]plotting a path to be short by the@lower one. His son, you understand?[88532]Have faith, Fabio, not gut rot.@We are searching the right place.[93860]I know it. I believe it, Marco.[98160][99140]Good. Eros, have you...@fixed that rail yet?[104380]Si.[105660]"}, {"name": "CUT3", "raw": "[22120]Ah... You are not one of them.[24440]But you are a monk.[26960]Brother Chen Barkhang.@You have come for me![30769]I saw bright lights around me...[33600]That was gunfire. I think it was@them who got taken away by it.[40340]But you are my guide, my@path-beater to the next incarnation.[45610]I have done my time here, haven't I?[48920]What are you doing@here? And Marco Bartoli?[53300][54440]Nothing! I led a@righteous life, here for[57391]reasons rooted only@in necessary evil.[60125]As my father was before@me, when he bombed[63148]Gianni's vessel deep@into these waters.[65954]Now I'm here, was here, to prevent@his son from salvaging the Seraph.[70920]The Seraph?[73040][75500]You not know my life's work well.@You sure you're not here for them?[80840]Their Jackaknoori@days are well over.[84200]They want the Seraph@to unlock a malignant[86460]treasure we contain in@our monastery in Tibet.[88935]Since being stolen by@imbecile vagabonds centuries[91625]ago, we've been without key@to it, relying solely on[94423]cleansing of our prayers@to keep it subdued.[96790]Then the occultist@Gianni re-acquired it.[98996]Trouble we knew: he breathed@life back into ancient belief,[102170]one not to be stopped by@any amount of head-bowing.[104914]And now again, it is here:@Marco, infected with madness.[107927]He has violent mind, but not@yet the power to satiate it.[110994]So, we reach for our@weapons once more...[113200][114100]The true detox of evil.[118460][121400]Where can you be taking me?@Thought this was my big break.[128434]Guess changes are as good@as rest. Oh, I need one...[134740]"}]};
+let SUBS = {"ko": [{"name": "TR2:CUT1", "raw": "[10980]실례지만, 방금 그건 저를 위해@문을 열어 보려던 거였길 바라요.[15200]글쎄, 그 열쇠는 내 열쇠고리에@들어가게 될지도 모르지.[18940]이젠 아니겠지만요. 그러니 먼저 가시죠.[21860]어째서인지 당신은 수도회의 피를@물려받은 사람처럼 행동하지 않는군.[26540]그 '어째서인지'가 제게@유리한 뜻이라는 건 알겠네요.[29395]그러니 단검에 대해 좀 더 이야기해 주시죠.@당신 목숨을 건 빚을 진 셈이니까요.[33800]이 문들은 정당한 주인과 정당한@때가 오기를 기다리고 있다.[39070]그리고 그때가 되면, 단검의 날은 믿는@자들의 마음을 영광스럽게 할 것이다.[46760]그러니 당신도 충성을 맹세하지 않는 한...[49660][50000]그 충성이란 게 누구를 향한 건가요?[52460][52680]마르코 바르톨리의 죄악과 부를 향한 것이다![57680][65800]그렇다면 아직은 때가 아닌가 보네요.[68220][77460]아하, 지안니 바르톨리,@베네치아 카라벨리 거리.[82110]"}, {"name": "TR2:CUT2", "raw": "[36420]...믿어 주게. 하지만 지금은@예전 같지가 않잖나?[39990][40160]그렇게 입을 놀리다간 언젠가@과속 딱지를 떼겠군, 파비오.[43420]아니, 그냥 촉이 그렇다는 걸세.@엉뚱한 데를 뒤지는 것 같다고...[49150][50500]자네 믿음이 그리도 약한가?@진정하게. 숨을 크게 들이쉬고.[61370]파비오, 촉이란 건 그저 왔다가@사라질 뿐 길을 알려 주진 않네.[71170]내가 어렸을 때 아버지는 떠나시며@내게 털어놓으셨지. 충동이 아니라[73520]마음이 이끄는 대로 따라@깨달음을 얻으셨다고.[80900]아버지는 세라프를 손에 넣으셨지.[83360]하지만 아버지는 이 원대한 계획@안에서 한 명의 제자에 불과했고,[86890]그분의 죽음은 뒤를 이을 자가@걸어갈 길을 닦아 놓은 것이었네.[90830]바로 그 아들, 날세.@알겠나?[93710]괜한 촉 말고@믿음을 갖게, 파비오.[97480]우린 제대로 된 곳을 찾고 있는 걸세.[100180]알고 있네. 믿고말고, 마르코.[102410][102560]좋아. 에로스, 난간은... 벌써 다 고쳤나?[112110]예.[112670]"}, {"name": "TR2:CUT3", "raw": "[3448]아... 그대는 저 패거리가@아니구려.[5593]그런데... 스님이시네요.[7007]바르캉 사원의 첸이라 하오.@나를 데리러 왔구려![11438]내 주변으로 환한 빛들이 보였소...[13694]그건 총격이었어요.@저세상으로 간 건 저 사람들이고요.[17397]하지만 그대는 내 길잡이요.@다음 생으로 가는 길을 열어 줄.[21911]이승에서 내 시간은@다한 것 아니오?[24544]여기서 뭘 하고 계셨죠?@마르코 바르톨리와는 무슨 관계예요?[27107][27200]아무 관계도 없소![28540]난 바르게 살아왔소. 여기 온 것도@피할 수 없는 일 때문이었을 뿐이오.[33460]내 아버지도 그러셨소. 지안니의 배를@폭파해 이 깊은 바다에 가라앉히셨을 때.[39040]그리고 이제 내가 여기 있소. 그 아들이@세라프를 건져 내지 못하게 하려고...[44910]아니, 있었지.[45050]세라프라고요?[46070][46200]내 평생의 사명도 모르다니...[48660]정말 저자들 편으로@온 게 아니오?[50980]저 사람들, 이제 다시는@물놀이 못 할 거예요.[54850]저들은 티베트의 우리 사원에@봉인해 둔 사악한 보물을[56670]열려고 세라프를 노리는 것이오.[60650]수백 년 전 어리석은 떠돌이들이@세라프를 훔쳐 간 뒤로 열쇠를 잃은 우리는[66340]오직 정화의 기도에만 기대어@그것을 잠재워 왔소.[70860]그러다 오컬트 신봉자 지안니가@그것을 다시 손에 넣었소. 재앙의 시작이었지.[75460]그는 고대 신앙에 다시@생명을 불어넣었고, 그건[80590]아무리 고개를 숙여 기도한들@막을 수 없는 것이었소.[83140]그리고 지금 또다시 광기에@물든 마르코가 나타난 것이오.[88190]그자는 난폭한 마음을 품었지만,@아직 그걸 채울 힘은 없소.[92430]그러니 우리는 다시 한번@무기를 들 수밖에...[95680][96070]악을 해독하는 확실한 방법이네요.[98140][98730]날 어디로 데려가려는 게요?@이번에야말로 해탈하는 줄 알았거늘.[103310]바뀌는 것도 쉬는 것만큼 좋다지만...@아, 난 좀 쉬어야겠소...[108960]"}, {"name": "TR3:CUT3", "raw": ""}, {"name": "TR3:CUT5", "raw": ""}, {"name": "TR3:CUT6", "raw": ""}, {"name": "TR3:CUT4", "raw": ""}, {"name": "TR3:CUT12", "raw": ""}, {"name": "TR3:CUT2", "raw": ""}, {"name": "TR3:CUT1", "raw": ""}, {"name": "TR3:CUT9", "raw": ""}, {"name": "TR3:CUT8", "raw": ""}, {"name": "TR3:CUT11", "raw": ""}, {"name": "TR3:CUT7", "raw": ""}], "en": [{"name": "TR2:CUT1", "raw": "[10980]Pardon me, if that was just your@way of trying the doors for me.[15200]Well, that tour may@go on my keyring.[18940]Though not anymore. So, after you.[21260]Somehow, you don't behave@like you got a monk's blood.[25900]I understand that@'somehow' is in my favor.[29429]So indulge me about the dagger.@I'd be indebted with your life.[34600]These doors are waiting for the@right one, the right time to arrive.[40196]And then, the dagger's blade will[42912]honor the hearts of@those who believe.[46039]So unless you pledge@your loyalty as well...[49660][50000]And which one is that?[52340][53740]To the sins and fortunes@of Marco Bartoli![59580][60300]Perhaps not just yet then.[62600][77460]Aha, Gianni Bartoli,@Via Caravelli, Venice.[84980]"}, {"name": "TR2:CUT2", "raw": "[18640]...Believe me, but it's not@quite the same now, is it?[21960][34200]Someday you'll get a speeding@ticket for that tongue, Fabio.[43900]Eh, it's just a gut feeling that@maybe you are wrong to look there...[55140][56400]Is your belief so fragile?@Relax, breathe deep.[60253]The gut, Fabio, has no more[62466]direction than a@simple through-and-out.[65745]When my father left when I was a@boy, he confided to me that he was[71236]enlightened, echo of his heart's@inclination rather than impulse.[76564]He possessed the Seraph.[78532]But he was just a disciple@in this design, his death[82794]plotting a path to be short by the@lower one. His son, you understand?[88532]Have faith, Fabio, not gut rot.@We are searching the right place.[93860]I know it. I believe it, Marco.[98160][99140]Good. Eros, have you...@fixed that rail yet?[104380]Si.[105660]"}, {"name": "TR2:CUT3", "raw": "[22120]Ah... You are not one of them.[24440]But you are a monk.[26960]Brother Chen Barkhang.@You have come for me![30769]I saw bright lights around me...[33600]That was gunfire. I think it was@them who got taken away by it.[40340]But you are my guide, my@path-beater to the next incarnation.[45610]I have done my time here, haven't I?[48920]What are you doing@here? And Marco Bartoli?[53300][54440]Nothing! I led a@righteous life, here for[57391]reasons rooted only@in necessary evil.[60125]As my father was before@me, when he bombed[63148]Gianni's vessel deep@into these waters.[65954]Now I'm here, was here, to prevent@his son from salvaging the Seraph.[70920]The Seraph?[73040][75500]You not know my life's work well.@You sure you're not here for them?[80840]Their Jackaknoori@days are well over.[84200]They want the Seraph@to unlock a malignant[86460]treasure we contain in@our monastery in Tibet.[88935]Since being stolen by@imbecile vagabonds centuries[91625]ago, we've been without key@to it, relying solely on[94423]cleansing of our prayers@to keep it subdued.[96790]Then the occultist@Gianni re-acquired it.[98996]Trouble we knew: he breathed@life back into ancient belief,[102170]one not to be stopped by@any amount of head-bowing.[104914]And now again, it is here:@Marco, infected with madness.[107927]He has violent mind, but not@yet the power to satiate it.[110994]So, we reach for our@weapons once more...[113200][114100]The true detox of evil.[118460][121400]Where can you be taking me?@Thought this was my big break.[128434]Guess changes are as good@as rest. Oh, I need one...[134740]"}, {"name": "TR3:CUT3", "raw": "[1040]Oh, aye, come in.@Make yourself at home.[3820]I won't be a minute.[4720]At home? I've just met a man who@may as well have been Brundlefly.[8840]Fascinating, isn't it?[10320]He was your own employee.[12000]He was a molecular biologist.[14140]He'd have been@intrigued with himself.[16160]Thanks to this material, his@Hox genes were multiplied.[19340]Do that, and the complexities@of our bodies increase@beyond our comprehension.[24340]But this is just the fringe of its@possibilities we're seeing here.[27560]My pal's exposure came from@the material impregnated@into the meteorite crater.[31740]The real capacities lie in its core,[34220]which these artefacts you're so@attached to will let me access.[37500]But you've no control over this.[39040]This is not just about@avidly spawning mutants.[42320]It's an entirely natural@acceleration of evolution.[45320]A real live laboratory@of spurred-on life.[48240]Not everyone here wants to be guinea@pigs, multi-appendaged or not.[52180]Well, that's unfortunate.[54300]It's been hit and miss@here for too long.[56540]Now the timing's spot on.[57820]I can't leave it.[59120]The Polynesians fled@in their ignorance.[61140]Darwin's half-wit sailor's the same.[62800]Ironically, making Darwin himself@miss this angle on evolution.[66760]But now, I'm here.[68580]I have the access, the@knowledge, the artefacts.[72020]Yes, but you bumped into me in India@and sent me to find them for you.[75660]Bringing me here.[76820]Listen to this gibberish.[78580]Your perception of@good timing is bad.[81340]I don't know about that.[83200]"}, {"name": "TR3:CUT5", "raw": "[19400]So, you must be after@Miss Leigh, then?[22080]Business, not pleasure.[23560]Though obviously not@for revenge, man.[25880]You've hardly got the face for that.[27740]And you have?[29820][30300]How moronic a question is that, eh?[32980]I don't even have a face, man.[36220]I came down here looking for work.[38160]And what do I get, eh?[39240]But Miss Leigh's cosmetic company@and her lab assistant job.[43400]No experience necessary.[45620]Good wage.[47060]Accommodation with it.[48820]Aye, locked in a flotation tank for@days on end in some fetid syrup.[53700]And when we come out, 'cause@lots of it was applied, like,[56880]no face or flesh, man.[59540]And a booting down the@waste disposal chute here.[62280]Presumed dead.[63560]Some kind of failed@experiment, then?[65340]Oh, ta, very much.[67700]But aye, and for added insult,[70940]when I tried to take me own life,[73160]I found it just didn't work.[74940]You mean Sophia's testing some@sort of immortality power?[78360]Along with her own@brand of facelift.[80100]Why aye, man, everlasting beauty.[82720]She's obviously not@fully worked it out yet,[84820]but she takes the best@results for herself.[87240]See, I don't care what@your business with her is.[90560]You can't be any more@shiftless than what she is.[93600]So I'm going to go out@of my way to help you.[96300]That is, after you've done@something for us here, like.[100380]Very generous of you.[101880]What do you want?[103020]A bottle of that mummy@preservation stuff from@the Natural History Museum.[107520]Embalming fluid?[108800]Aye, for rotten flesh@you cannae whack it, man.[111560]The museum's pretty@interesting, I'm told.[113600]You'll like it.[114360]So why don't you go yourself?[116160]One of them Egyptian lassies@there is a bit pissed@off like that she didn't[119600]get immortality the@way she wanted it.[121980]And seeing as we've done better@than her in that department,[124920]I didn't care to imagine@what curse we could get@given any worse than what[128480]we've got already like.[130520]You'll be fine though, pet.[132120]You die easily.[133980]Thanks.[135240]"}, {"name": "TR3:CUT6", "raw": "[14500]10-4 to 5, do you read me 10-5?[18760]Tony, ye loon, I know you're there![20880]Woo-hoo![22660]Hello?[24320]Hello?[25420]What?[26280]What do you want from me now?[29000]Nothing that taxing.[30480]Are you alright?[31540]Well, if you'd all stop,@I might be just fine.[35620]Just a hundred percent.[37500]Just...[38800][39600]If you'd all stop, who@are you talking about?[42240]All you. Hundreds of you.[44720]Talking and chattering@and breaking my brain up.[48620][49060]Well, I'm not quite sure@where you're coming from,@but I just want to know[51920]about the Infada artifact.[53460]In the temple up there.[54280]There. Voodoo magic and all, huh?[56920]I don't touch this stuff myself.[58560]It's not voodoo.[60240]Look, is there anyone@else here with you?[62980]Yeah. Randy and Rory.[65020]Tch.[66180]Randy and Rory? Where?[68220]What are you all doing here?[69820]Well, they're staying put.[71880]In that temple.[73600]I told them not to.[75340]I warned them first.[77440]Not doing much now, I doubt,@under half a ton of mudslide.[81280]Me.[82780]I'm leaving.[84160]Next bus out, this jungle has@rooted enough rot into me.[88660]I'd offer the same advice@to you, but you don't seem@like the type to take it.[93780]To care if I said you're@gonna die in there.[97680][100320]Yeah, die![102180]"}, {"name": "TR3:CUT4", "raw": "[24820]Is well for you me fasting this day.@You make plenty good flesh pot.[31460]You forget. I might be@quite hungry myself.[34520]Famished, actually.[36420][37520]Why did your ancestors flee@from Antarctica so suddenly?[41220]Koma-Koma, bad place.[44120]Plenty flesh. But for the price@of evil, mutilation, the sixth[50320]leader, Mauki, was@born without a face.[54080]Terrible storms. Men afraid, run![57660]Set curse of Mauki[58940]on the land. No one go there now.[61280]But you still worship it?[63280]White fella later come here[65260]with magic Koma-Koma stone.[67800]In a day, we[69280]celebrate the death of him.[71620]The feast of Smythe.[73880]One of Darwin's sailors, poor fool.[77560]Where's the stone now?[79400][87020]He lucky fella[88360]that kill you.[90080]A 'plenty Mary' like you.[92320]I'll be sure to point@that out to him.[94880]"}, {"name": "TR3:CUT12", "raw": ""}, {"name": "TR3:CUT2", "raw": "[30200]Who are you working for?[31720]What?[32300]You heard me.[32900]I didn't, honest.[34000]What did you say?[34740]I said, who employs you?[36520]Ah![37800]Miss Sophia Leigh.[40540][44080]Who's she?[45280]What does she do?[46740]I dunno.[48560]Really, I don't.[50480]I just shoot people for her.[52740]A commendable work ethic, I guess.[55500]Yeah.[56540]I put my hours into it, as me father@did and his father did before.[60480]How old is this Miss Leigh?[61920]I don't know. Late 20s?[64240]Early 30s?[65680]Right.[66740]Yeah. For some people, like@yourself, we get a special bonus.[71940]I'm flattered.[72740]I mean, I could even@be retiring from you.[76800]Then you might like@to mind the bell.[80640][83500]Happy retirement.[85240]"}, {"name": "TR3:CUT1", "raw": "[4480]Not interrupting, am I?[6100]Not bleeding, are you?[7580]Not about to use this@place as a dunny.[9860]No, and no.[11540]Good.[12680]Good, just don't want any@fly-carrying visitors in here.[15780]Right, I understand.[17620]What happened?[18360]Woke up in the jungle with@one of those little blokes@snacking on my leg, didn't I?[22240]A tribesman?[23400]It isn't usual for them to eat@right off the bone like that.[25960]Well, it was dark and I never got@the bugger, so I can't be sure.[30120]Something spooky is in that jungle.[33020][33720]Our air carrier crashed@up in the mountains.[36560]Every night some of my men@would vanish without trace.[39820]Others fled in fear.[41940]Then this happened.[43640]I pulled the men down@ashore for safety.[46560]Only for us all to be@captured by this greedy mob.[49660]Some sort of sacrifice to their@god who lives up in the hills.[54280]Though it seems I've not@been invited to the barbie.[57700]Maybe you're the dessert.[59260]Ripe flesh can be a bit@of a delicacy around here.[61900]For real?[63560][63900]Listen, we'd better@get you out of here.[65800]Do you know how the tribe@cross the swamp down there?[67800]Which stones they tread on?[69720]Yeah, but I'm staying put.[72320]With this wound, I'd be like@a fill-up station to every@diseased bug in the bush.[77760]I'd rather be the main@course of the real feast.[81560]Hey, if you see any of@my men alive in there,[84820]direct them to the@north shore, will you?[86420]Away from here.[88420]Of course.[89980]"}, {"name": "TR3:CUT9", "raw": ""}, {"name": "TR3:CUT8", "raw": "[27860]Okay, see ya.[30080]"}, {"name": "TR3:CUT11", "raw": "[7900]Ah, Miss Croft. I take it@you're ready to sign on.[12100]To what?[13280]Well, my books. You see,@with your lifestyle, you'd@be the perfect campaign[17760]for my products.[19340]Just think, you wouldn't be needing@those unsightly weapons anymore.[23900]No, but I'll probably have@an unsightly face judging@by your past experiments.[27800]My what?[28840]Oh yes, they're all still alive.[31200]Very much so, in fact.[32760]All I want is the artifact.[35040][35980]Right. In your next life.[38880]We'll see.[40460]"}, {"name": "TR3:CUT7", "raw": "[13700]You crazy geek freak.[15720]What kind of stunt is that to pull?[18000]Let's take her in.[18980]She don't look much@like one of them.[20860]Maybe she's an@eco-terrorist or something.[22980]And they wear hot pants, huh?[25520]"}]};
 // engine track number of each cutscene and the music pack file it plays (gameflow.h TRACK_TR2_CUT_n, remapTrack)
-const AUDIO = { CUT1: "Track02.ogg", CUT2: "Track03.ogg", CUT3: "Track04.ogg" };
+const AUDIO = { "TR2:CUT1": "Track02.ogg", "TR2:CUT2": "Track03.ogg", "TR2:CUT3": "Track04.ogg" };
+// TR3: the track of audio/cdaudio.wad (gameflow.h TRACK_TR3_CUT_n), serve.py decodes it
+const TR3_TRACKS = { CUT3: 62, CUT5: 63, CUT6: 64, CUT4: 65, CUT12: 66, CUT2: 67, CUT1: 68, CUT9: 69, CUT8: 70, CUT11: 71, CUT7: 72 };
 const PLACES = {
-  CUT1: "더 그레이트 월 이후 (CUT1)", CUT2: "오페라 극장 이후 (CUT2)", CUT3: "다이빙 구역 마지막, 죽어가는 수도승 (CUT3)"
+  "TR2:CUT1": "TR2 · 더 그레이트 월 이후 (CUT1)", "TR2:CUT2": "TR2 · 오페라 극장 이후 (CUT2)", "TR2:CUT3": "TR2 · 다이빙 구역 마지막, 죽어가는 수도승 (CUT3)",
+  "TR3:CUT6": "TR3 · 정글 캠프 (CUT6)", "TR3:CUT9": "TR3 · 사원 출구 (CUT9)", "TR3:CUT1": "TR3 · 나무 오두막 (CUT1)",
+  "TR3:CUT4": "TR3 · 숭배의 방 (CUT4)", "TR3:CUT2": "TR3 · 옥상 (CUT2)", "TR3:CUT5": "TR3 · 동굴 하수도 (CUT5)",
+  "TR3:CUT11": "TR3 · 펜트하우스 (CUT11)", "TR3:CUT7": "TR3 · 협곡 (CUT7)", "TR3:CUT8": "TR3 · 배달 트럭 (CUT8)",
+  "TR3:CUT3": "TR3 · 스콧의 오두막 (CUT3)", "TR3:CUT12": "TR3 · 동굴 (CUT12)"
 };
+const ORDER = ["TR2:CUT1", "TR2:CUT2", "TR2:CUT3", "TR3:CUT6", "TR3:CUT9", "TR3:CUT1", "TR3:CUT4", "TR3:CUT2", "TR3:CUT5", "TR3:CUT11", "TR3:CUT7", "TR3:CUT8", "TR3:CUT3", "TR3:CUT12"]; // the order of the games' stories
 
 const $ = (id) => document.getElementById(id);
 const audio = new Audio();
@@ -222,41 +230,53 @@ function parse(raw) {
   return out;
 }
 function key() { return "subsync:" + $("lang").value + ":" + $("cut").value; }
-// the TR2 cutscene subtitles of src/lang.h (STR_TR2_SUBS) or of the UTF-8 strings of src/lang/ko.h (the "#if 0" part)
+// the cutscene subtitles of src/lang.h (STR_TR2_SUBS, STR_TR3_SUBS) or of the UTF-8 strings of src/lang/ko.h
+// (the "#if 0" part, "// TR2 subtitles" and "// TR3 subtitles")
 function extract(text) {
-  let lang, seg;
+  text = text.replace(/\r\n/g, "\n");
+  let lang;
+  const segs = {};
   if (text.includes("#define STR_TR2_SUBS")) {
     lang = "en";
-    seg = text.slice(text.indexOf("#define STR_TR2_SUBS"));
-    const end = seg.search(/\n\s*\n/); if (end > 0) seg = seg.slice(0, end);
+    for (const game of ["TR2", "TR3"]) {
+      const a = text.indexOf("#define STR_" + game + "_SUBS"); if (a < 0) continue;
+      let seg = text.slice(a);
+      const end = seg.search(/\n\s*\n/); if (end > 0) seg = seg.slice(0, end);
+      segs[game] = seg;
+    }
   } else if (text.includes("STR_KO") && text.includes("#if 0")) {
     lang = "ko";
     const a = text.indexOf("#if 0"), b = text.indexOf("#endif", a);
-    seg = text.slice(a, b);
-    const s = seg.indexOf("// TR2 subtit"); if (s < 0) return null;
-    seg = seg.slice(s);
+    const block = text.slice(a, b);
+    for (const game of ["TR2", "TR3"]) {
+      const s = block.indexOf("// " + game + " subtit"); if (s < 0) continue;
+      let seg = block.slice(s);
+      const e = seg.indexOf("\n// "); if (e > 0) seg = seg.slice(0, e);
+      segs[game] = seg;
+    }
   } else return null;
-  const e = seg.indexOf("// TR1 levels"); if (e > 0) seg = seg.slice(0, e);
-  const parts = seg.split(/\/\*\s*(CUT\d+)\s*\*\//);
   const out = [];
-  for (let k = 1; k < parts.length; k += 2) {
-    const strs = parts[k + 1].match(/"((?:[^"\\]|\\.)*)"/g) || [];
-    out.push({ name: parts[k], raw: strs.map((x) => x.slice(1, -1)).join("") });
+  for (const game in segs) {
+    const parts = segs[game].split(/\/\*\s*(CUT\d+)\s*\*\//);
+    for (let k = 1; k < parts.length; k += 2) {
+      const strs = parts[k + 1].match(/"((?:[^"\\]|\\.)*)"/g) || [];
+      out.push({ name: game + ":" + parts[k], raw: strs.map((x) => x.slice(1, -1).replace(/\\(.)/g, "$1")).join("") }); // undo the C escapes, escapeC writes them again
+    }
   }
   return out.length ? { lang, blocks: out } : null;
 }
 $("src").addEventListener("change", async () => {
   const f = $("src").files[0]; if (!f) return;
   const r = extract(await f.text());
-  if (!r) { $("srcInfo").textContent = f.name + "에서 TR2 컷씬 자막을 찾지 못했습니다"; return; }
-  SUBS[r.lang] = r.blocks;
+  if (!r) { $("srcInfo").textContent = f.name + "에서 컷씬 자막을 찾지 못했습니다"; return; }
+  SUBS[r.lang] = SUBS[r.lang].filter((b) => !r.blocks.some((x) => x.name === b.name)).concat(r.blocks);
   $("lang").value = r.lang;
   try { localStorage.removeItem("subsync:" + r.lang + ":" + $("cut").value); } catch (e) {}
   $("srcInfo").textContent = f.name + "에서 읽음 (" + r.blocks.map((b) => b.name).join(", ") + ")";
   load();
 });
 
-function original() { return parse(SUBS[$("lang").value].find((b) => b.name === $("cut").value).raw); }
+function original() { const b = SUBS[$("lang").value].find((b) => b.name === $("cut").value); return b ? parse(b.raw) : []; }
 function load() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(key()) || "null"); } catch (e) { saved = null; }
@@ -299,6 +319,7 @@ function render() {
         '<button data-a="m100">−0.1</button><button data-a="p100">+0.1</button>' +
         '<button data-a="here" title="현재 재생 위치로">지금</button>' +
         '<button data-a="play" title="이 대사 0.5초 전부터 재생">▶</button>' +
+        '<button data-a="del" title="이 줄을 지웁니다">✕</button>' +
       "</div></td>";
     tb.appendChild(tr);
   });
@@ -314,12 +335,13 @@ function renderCode() {
   const ko = $("lang").value === "ko";
   const tail = ko ? "" : " \\";   // lang.h keeps the subtitles in a macro, ko.h in a plain array
   const lines = cues.map((c) => '    "[' + c.t + "]" + escapeC(c.text) + '"' + tail);
-  const cut = $("cut").value;
+  if (!lines.length) lines.push('    ""' + tail); // no lines: an empty string keeps the slot of the cutscene
+  const [game, cut] = $("cut").value.split(":");
   const head = "    /* " + cut + " */ ," + tail;
   $("code").textContent = head + "\n" + lines.join("\n");
   $("where").textContent = ko
-    ? "src/lang/ko.h 의 #if 0 원문 쪽 \"// TR2 subtitles\" 아래 /* " + cut + " */ 블록을 이 내용으로 바꾼 다음, src/tools/glyphs/ko_glyphs.py 를 실행해 빌드되는 글리프 블록을 다시 만듭니다."
-    : "src/lang.h 의 #define STR_TR2_SUBS 안 /* " + cut + " */ 블록을 이 내용으로 바꿉니다.";
+    ? "src/lang/ko.h 의 #if 0 원문 쪽 \"// " + game + " subtitles\" 아래 /* " + cut + " */ 블록을 이 내용으로 바꾼 다음, src/tools/glyphs/ko_glyphs.py 를 실행해 빌드되는 글리프 블록을 다시 만듭니다."
+    : "src/lang.h 의 #define STR_" + game + "_SUBS 안 /* " + cut + " */ 블록을 이 내용으로 바꿉니다 (매크로의 마지막 블록이면 마지막 줄의 \\ 는 뺍니다).";
 }
 
 function updatePreview() {
@@ -428,7 +450,8 @@ $("rows").addEventListener("click", (e) => {
   if (a === "p100") cues[i].t += 100;
   if (a === "here") cues[i].t = Math.round(nowMs());
   if (a === "play") { audio.currentTime = Math.max(0, cues[i].t / 1000 - 0.5); audio.play(); }
-  if (a === "m100" || a === "p100" || a === "here") { save(); render(); } else { draw(); updatePreview(); }
+  if (a === "del") { cues.splice(i, 1); selected = Math.min(i, cues.length - 1); tapIndex = Math.min(tapIndex, cues.length); }
+  if (a === "m100" || a === "p100" || a === "here" || a === "del") { save(); render(); } else { draw(); updatePreview(); }
 });
 
 // transport
@@ -497,12 +520,24 @@ $("audio").addEventListener("change", () => {
   if (f) loadAudio(f, f.name);
 });
 async function serveAudio() {
-  const name = AUDIO[$("cut").value];
-  if (!served || !served.music || !name) return;
+  const [game, cut] = $("cut").value.split(":");
+  if (!served) return;
+  let url, name;
+  if (game === "TR3") {
+    if (!served.wad) return;
+    url = "/tr3audio/" + cut; name = "cdaudio.wad #" + TR3_TRACKS[cut];
+    $("dur").textContent = "음성을 변환하는 중…";
+  } else {
+    name = AUDIO[$("cut").value];
+    if (!served.music || !name) return;
+    url = "/audio/" + name;
+  }
+  const want = $("cut").value;
   try {
-    const r = await fetch("/audio/" + name);
+    const r = await fetch(url);
+    if ($("cut").value !== want) return; // another cutscene was picked meanwhile
     if (r.ok) loadAudio(await r.blob(), name);
-    else $("dur").textContent = "music/" + name + " 을 찾지 못했습니다";
+    else $("dur").textContent = game === "TR3" ? "TR3 음성을 읽지 못했습니다: " + ((await r.json()).error || r.status) : "music/" + name + " 을 찾지 못했습니다";
   } catch (e) {}
 }
 
@@ -541,13 +576,28 @@ $("apply").onclick = async () => {
 
 // misc controls
 function fillCuts() {
-  $("cut").innerHTML = SUBS.ko.map((b) => '<option value="' + b.name + '">' + (PLACES[b.name] || b.name) + "</option>").join("");
-  $("cut").value = "CUT3";
+  const names = SUBS.ko.map((b) => b.name).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+  $("cut").innerHTML = names.map((n) => '<option value="' + n + '">' + (PLACES[n] || n) + "</option>").join("");
+  $("cut").value = names.includes("TR2:CUT3") ? "TR2:CUT3" : names[0];
 }
-function updateHint() { $("audioHint").textContent = "이 컷씬의 음성: music/" + (AUDIO[$("cut").value] || "?"); }
+function updateHint() {
+  const [game, cut] = $("cut").value.split(":");
+  $("audioHint").textContent = "이 컷씬의 음성: " + (game === "TR3"
+    ? "audio/cdaudio.wad 의 " + TR3_TRACKS[cut] + "번 트랙 (serve.py --wad, 직접 열 때는 ffmpeg로 뽑은 파일)"
+    : "music/" + (AUDIO[$("cut").value] || "?"));
+}
 $("cut").onchange = () => { updateHint(); load(); serveAudio(); };
 $("lang").onchange = load;
 $("zoom").oninput = draw;
+$("addCue").onclick = () => {
+  const after = cues.length ? Math.min(selected, cues.length - 1) : -1;
+  const prev = after >= 0 ? cues[after].t : 0;
+  const t = Math.max(prev + (after >= 0 ? 10 : 0), Math.round(nowMs()));
+  cues.splice(after + 1, 0, { t, text: "새 대사" });
+  selected = after + 1;
+  save(); render();
+  const x = $("x" + selected); if (x) { x.focus(); x.select(); }
+};
 $("applyShift").onclick = () => {
   const d = parseInt($("shift").value || "0", 10);
   for (let i = selected; i < cues.length; i++) cues[i].t = Math.max(0, cues[i].t + d);

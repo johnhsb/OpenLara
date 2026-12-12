@@ -301,6 +301,7 @@ const char *STR_IT[] = { ""
     /* 56 */ , "Mi stai sparando?@Ehi, stai sparando a me?@Eh s$i, non c'$e nessun altro, stai proprio sparando a me!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Casa di Lara"
     , "Caverne"

@@ -300,6 +300,7 @@ const char *STR_DE[] = { ""
     /* 56 */ , "Du schie=t auf mich? Du schie=t auf mich, Puppe, he?@Hier ist kein anderer. Du musst auf mich schie=en!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Laras Haus"
     , "Die Kavernen"

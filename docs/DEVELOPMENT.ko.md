@@ -392,7 +392,8 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 - `src/lang.h`는 매크로라 줄 끝에 `\`가 붙고 **마지막 줄에는 없습니다.** 파일이 순수 UTF-8이 아니어서 Python 도구는 `surrogateescape`로 읽습니다.
 - `src/lang/ko.h`는 `#if 0` 안의 UTF-8 원문만 고치면 빌드에 반영되지 않습니다. `src/tools/glyphs/ko_glyphs.py`로 글리프 문자열과 `glyph_ko.*`를 다시 만들어야 합니다(`glyph_ko.txt`가 글리프 순서를 유지).
 - 새 문자열을 넣을 때 `ko.h`의 인코딩된 표(`#endif` 뒤)에 빠뜨리면 그 뒤 한국어 문자열이 모두 하나씩 밀립니다. `cn.h`·`ja.h`·`gr.h`도 표가 둘이니 둘 다 넣습니다. 이미 있는 글리프만 쓰는 문자열은 `ko_glyphs.py`의 `glyph_code` 공식으로 직접 인코딩해도 같습니다.
-- 자막 형식은 `"[ms]대사"`, `@`는 줄바꿈. 싱크 편집은 `src/tools/subtitles/serve.py`.
+- 자막 형식은 `"[ms]대사"`, `@`는 줄바꿈. 싱크 편집은 `src/tools/subtitles/serve.py`(TR2 음성 `--music`, TR3 음성 `--wad`).
+- TR3 컷씬 자막은 `STR_TR3_SUB_*` 11개로, `cdaudio.wad` 트랙 62~72 순서(CUT3, 5, 6, 4, 12, 2, 1, 9, 8, 11, 7)입니다. `getSubs`가 트랙 번호로 찾으므로 순서를 바꾸면 안 됩니다. 영어는 `lang.h`의 `STR_TR3_SUBS`, 한국어는 `ko.h`의 `// TR3 subtitles`에 있고, 대사가 없으면 `""`로 자리만 지킵니다(CUT9·CUT12). 영어 대사는 컷신 음성을 Whisper large-v3로 받아 적어 만들었습니다. 단어별 시각으로 문장 끝과 쉼에서 자막을 나누고, 말이 시작되기 0.5초 전에 띄우고 마지막 단어 0.6초 뒤에 지웁니다. 잘못 들은 말과 이름 철자는 손으로 고쳤고, 한 줄 36자 안팎에서 `@`로 나눴습니다(게임은 자막을 자동으로 줄바꿈하지 않음). 컷신 카메라 길이는 11개 모두 음성 트랙 길이와 같습니다.
 - 컷씬 레벨(`data/cut3.TR2` 등)을 직접 실행하면 끝날 때 자동 저장되어 체크포인트가 지워질 수 있습니다.
 
 ### 8.8 점프, 잡기, 미끄러짐 및 Look 카메라

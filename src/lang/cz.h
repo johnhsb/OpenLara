@@ -301,6 +301,7 @@ const char *STR_CZ[] = { ""
     /* 56 */ , "To st{r)il)i{s na m{e? To st{r)il)i{s na m{e, co? Nikdo jinej tady nen)i, ur{cit{e st{r)il)i{s na m{e!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "La{rin Domov"
     , "Jeskyn{e"

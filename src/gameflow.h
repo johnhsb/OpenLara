@@ -1270,7 +1270,9 @@ namespace TR {
         if ((version & VER_TR2) && (track >= TRACK_TR2_CUT_1 && track <= TRACK_TR2_CUT_3)) {
             return StringID(STR_TR2_SUB_CUT1 + (track - TRACK_TR2_CUT_1));
         }
-        // TR3 TODO
+        if ((version & VER_TR3) && (track >= TRACK_TR3_CUT_3 && track <= TRACK_TR3_CUT_7)) { // the tracks 62..72 of the cutscenes
+            return StringID(STR_TR3_SUB_CUT3 + (track - TRACK_TR3_CUT_3));
+        }
         return STR_EMPTY;
     }
 

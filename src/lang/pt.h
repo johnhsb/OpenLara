@@ -301,6 +301,7 @@ const char *STR_PT[] = { ""
     /* 56 */ , "Est)as a disparar em mim?@Est)as a disparar em mim, huh?@N+ao h)a mais ningu)em, portanto deves estar a atirar em mim!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Casa da Lara"
     , "Cavernas"

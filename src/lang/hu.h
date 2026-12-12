@@ -301,6 +301,7 @@ const char *STR_HU[] = { ""
     /* 56 */ , "R)am l\"osz?@R)am l\"osz, mi?@Nincs senki m)as itt, csak r)am l\"ohetsz!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Lara otthona"
     , "Barlangok"

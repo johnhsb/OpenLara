@@ -301,6 +301,7 @@ const char *STR_FI[] = { "Suomi"
     /* 56 */ , "Ammutko minua?@Sin~a ammut minua?@T~a~all~a ei ole muita, Joten sen t~aytyy olla sin~a!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Laran Koti"
     , "Luolasto"

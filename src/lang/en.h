@@ -301,6 +301,7 @@ const char *STR_EN[] = { ""
     /* 56 */ , "You firin' at me?@You firin' at me, huh?@Ain't nobody else here, you must be firin' at me!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Lara's Home"
     , "Caves"
