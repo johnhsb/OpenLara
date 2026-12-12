@@ -470,17 +470,25 @@ struct Monkey : Enemy {
     }
 };
 
-// TR3 cobra (India): coiled in place until Lara comes within 2.5 sectors, raises its hood and turns toward her,
-// striking within 1 sector to deal 80 damage and poison her (256 units, cured by a medipack or PC save crystal).
+// TR3 cobra (India/South Pacific/Nevada): starts coiled at ANIM_SLEEP frame 45 and untargetable (DONT_TARGET)
+// until Lara enters alert_radius (1.5 sectors in India/South Pacific, 1.25 sectors from London/Nevada onward).
+// Returns to sleep past forget_radius (3.0 / 2.5 sectors). Strikes when ahead within attack_radius (1.0 / 2/3
+// sector), when hit, or when Lara moves faster than walking (speed > 15), dealing 80 damage and 256 poison
+// (as in original InitialiseCobra / CobraControl).
 // Death anim [4] shares state 0 with wakeup, so death is tested by animation.index == ANIM_DEATH
-#define COBRA_DAMAGE        80.0f
-#define COBRA_POISON        256.0f
-#define COBRA_ALERT_RANGE   2560.0f
-#define COBRA_BITE_RANGE    1024.0f
-#define COBRA_BITE_ANGLE    (DEG2RAD * 30.0f)
-#define COBRA_TURN          (DEG2RAD * 3.0f * 30.0f)
-#define COBRA_HEAD_JOINT    13
-#define COBRA_TOUCH         0x3800
+#define COBRA_DAMAGE            80.0f
+#define COBRA_POISON            256.0f
+#define COBRA_ALERT_INDIA       1536.0f                     // sqrt(0x240000), 1.5 sectors
+#define COBRA_FORGET_INDIA      3072.0f                     // sqrt(0x900000), 3.0 sectors
+#define COBRA_ATTACK_INDIA      1024.0f                     // sqrt(0x100000), 1.0 sector
+#define COBRA_ALERT_LATE        1280.0f                     // sqrt(0x190000), 1.25 sectors
+#define COBRA_FORGET_LATE       2560.0f                     // sqrt(0x640000), 2.5 sectors
+#define COBRA_ATTACK_LATE       682.0f                      // sqrt(0x718E4), 2/3 sector
+#define COBRA_SLEEP_FRAME       45
+#define COBRA_ANGLE_OFFSET      (3072.0f * PI / 32768.0f)   // ~16.875 deg hood alignment offset
+#define COBRA_TURN              (1820.0f * PI / 32768.0f * 30.0f) // ~10 deg/tick (300 deg/s)
+#define COBRA_HEAD_JOINT        13
+#define COBRA_TOUCH             0x2000
 
 struct Cobra : Enemy {
 
@@ -502,24 +510,45 @@ struct Cobra : Enemy {
     Cobra(IGame *game, int entity) : Enemy(game, entity, 8, 102, 0.0f, 1.0f) {
         jointChest = -1;
         jointHead  = -1;
-        animation.setAnim(ANIM_SLEEP);
+        animation.setAnim(ANIM_SLEEP, -COBRA_SLEEP_FRAME);
+    }
+
+    // Coiled cobras have DONT_TARGET in original TR3 until they awaken (InitialiseCobra / CobraControl)
+    virtual bool isActiveTarget() {
+        return Enemy::isActiveTarget() && state != STATE_SLEEP && animation.index != ANIM_DEATH;
+    }
+
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        if (state == STATE_SLEEP || animation.index == ANIM_DEATH)
+            return;
+        Enemy::hit(damage, enemy, hitType);
     }
 
     virtual int getStateGround() {
-        target   = chooseTarget();
-        touchNow = touchBits;
+        target    = chooseTarget();
+        touchNow  = touchBits;
         touchBits = 0;
 
-        bool  alive = target && target->health > 0.0f;
-        vec3  d     = target ? (target->pos - pos) : vec3(0.0f);
-        float dist  = d.length();
-        float ang   = target ? shortAngle(angle.y, atan2f(d.x, d.z)) : 0.0f;
-        bool  clear = alive && !walledFrom(target);
+        bool  hitNow = wound;
+        wound        = false;
+
+        bool  india       = level->id < TR::LVL_TR3_ROOFS;
+        float alertRange  = india ? COBRA_ALERT_INDIA  : COBRA_ALERT_LATE;
+        float forgetRange = india ? COBRA_FORGET_INDIA : COBRA_FORGET_LATE;
+        float attackRange = india ? COBRA_ATTACK_INDIA : COBRA_ATTACK_LATE;
+
+        bool  alive     = target && target->health > 0.0f;
+        vec3  d         = target ? (target->pos - pos) : vec3(0.0f);
+        float dist      = sqrtf(d.x * d.x + d.z * d.z);
+        float ang       = target ? shortAngle(angle.y, atan2f(d.x, d.z)) : 0.0f;
+        bool  ahead     = fabsf(ang) < PI * 0.5f;
+        float laraSpeed = target ? sqrtf(SQR(target->velocity.x) + SQR(target->velocity.z)) : 0.0f;
+        bool  clear     = alive && !walledFrom(target);
 
         switch (state) {
             case STATE_SLEEP :
                 flags.unused = 0;
-                if (clear && dist < COBRA_ALERT_RANGE)
+                if (clear && dist < alertRange)
                     return STATE_WAKEUP;
                 break;
 
@@ -528,16 +557,16 @@ struct Cobra : Enemy {
 
             case STATE_AWAKE :
                 flags.unused = 0;
-                if (!alive || dist > COBRA_ALERT_RANGE)
+                if (!alive || dist > forgetRange)
                     return STATE_SLEEP;
-                if (clear && dist < COBRA_BITE_RANGE && fabsf(ang) < COBRA_BITE_ANGLE)
+                if (clear && ((ahead && dist < attackRange) || hitNow || laraSpeed > 15.0f))
                     return STATE_BITE;
                 break;
 
             case STATE_BITE :
                 if (!flags.unused && clear &&
                     ((touching() & COBRA_TOUCH) ||
-                     (animation.frameIndex >= 14 && animation.frameIndex <= 22 && dist < COBRA_BITE_RANGE && fabsf(ang) < COBRA_BITE_ANGLE))) {
+                     (animation.frameIndex >= 14 && animation.frameIndex <= 22 && dist < attackRange && ahead))) {
                     bite(COBRA_HEAD_JOINT, vec3(0.0f), COBRA_DAMAGE);
                     target->addPoison(COBRA_POISON);
                     flags.unused = 1;
@@ -558,7 +587,7 @@ struct Cobra : Enemy {
             return;
         if (target && target->health > 0.0f) {
             vec3  d   = target->pos - pos;
-            float ang = shortAngle(angle.y, atan2f(d.x, d.z));
+            float ang = shortAngle(angle.y, atan2f(d.x, d.z) + COBRA_ANGLE_OFFSET);
             float w   = COBRA_TURN * Core::deltaTime;
             angle.y   = clampAngle(angle.y + clamp(ang, -w, w));
         }
