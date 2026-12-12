@@ -1943,7 +1943,7 @@ namespace TR {
         Sector* getSector(int sx, int sz) {
             if (sz <= 0 || sz >= zSectors - 1) {
                 sz = clamp(sz, 0, zSectors - 1);
-                sx = clamp(sx, 1, xSectors - 2);
+                sx = (xSectors > 2) ? clamp(sx, 1, xSectors - 2) : clamp(sx, 0, xSectors - 1);
             } else
                 sx = clamp(sx, 0, xSectors - 1);
 
@@ -6946,7 +6946,7 @@ namespace TR {
             sx /= 1024;
             sz /= 1024;
 
-            return room.sectors[sx * room.zSectors + sz];
+            return *room.getSector(sx, sz);
         }
         
         Room::Sector& getSector(int roomIndex, int x, int z, int &sectorIndex) {
