@@ -637,10 +637,15 @@ struct Controller {
     }
 
     // since TR2 a creature never triggered lies in ambush out of sight, it shows up once its trigger activates it (as
-    // the original does)
+    // the original does); statues and bosses standing visibly in place before their trigger stay visible
     void hideAmbush() {
-        if (!(level->version & TR::VER_TR1) && getEntity().isEnemy() && flags.state != TR::Entity::asActive && flags.active == 0)
-            flags.invisible = true;
+        const TR::Entity &e = getEntity();
+        if ((level->version & TR::VER_TR1) || !e.isEnemy() || flags.state == TR::Entity::asActive || flags.active != 0)
+            return;
+        bool visibleBeforeTrigger = e.type == TR::Entity::ENEMY_GUARD_SPEAR || e.type == TR::Entity::ENEMY_GUARD_SWORD ||
+                                    e.type == TR::Entity::ENEMY_MARCO || e.type == TR::Entity::ENEMY_SHIVA ||
+                                    e.type == TR::Entity::ENEMY_TONY;
+        flags.invisible = !visibleBeforeTrigger;
     }
 
     bool isActive(bool timing = true) {
