@@ -69,7 +69,8 @@ struct Monkey : Enemy {
         BIT_FOLLOW = 16,
     };
 
-    bool   hurtByLara;  // it is at peace with her till then
+    bool   friendly;    // peaceful until hurt only in levels with tigers (Jungle), hostile on sight in Temple/Ganges (as in original MonkeyControl)
+    bool   hurtByLara;  // it is at peace with her till then when friendly
     int    aiBits;
     uint16 aiTag;       // the facing of its marker, the markers it goes to have the same
     bool   patrol2;     // on its way to the second patrol marker
@@ -78,8 +79,9 @@ struct Monkey : Enemy {
     int    goalB;
     int    held;        // the pickup it carries, -1 for none
 
-    Monkey(IGame *game, int entity) : Enemy(game, entity, 8, 102, 0.0f, 1.0f), hurtByLara(false), aiBits(0), aiTag(0), patrol2(false), goal(-1), goalB(TR::NO_BOX), held(-1) {
+    Monkey(IGame *game, int entity) : Enemy(game, entity, 8, 102, 0.0f, 1.0f), friendly(false), hurtByLara(false), aiBits(0), aiTag(0), patrol2(false), goal(-1), goalB(TR::NO_BOX), held(-1) {
         ai         = AI_FIXED; // it goes for what it is after wherever it can reach it
+        friendly   = level->getModelIndex(TR::Entity::ENEMY_TIGER) > 0; // original TR3: objects[TIGER].loaded (Jungle only)
         stepHeight =  1024;
         dropHeight = -1024;
         jointChest = -1;
@@ -181,11 +183,11 @@ struct Monkey : Enemy {
 
         if (aiBits & BIT_GUARD) {
             goal = -1;
-            if (hurtByLara)
+            if (isHostile())
                 aiBits &= ~BIT_GUARD;
         } else if (aiBits & BIT_PATROL) {
             TR::Entity::Type want = patrol2 ? TR::Entity::AI_PATROL_2 : TR::Entity::AI_PATROL_1;
-            if (hurtByLara) {
+            if (isHostile()) {
                 aiBits &= ~BIT_PATROL;
                 goal = -1;
             } else if (goalType() != want)
@@ -253,8 +255,18 @@ struct Monkey : Enemy {
         updateSwap();
     }
 
+    bool isHostile() const {
+        return hurtByLara || !friendly;
+    }
+
     virtual bool hasEnemy() {
-        return hurtByLara || goal >= 0;
+        return isHostile() || goal >= 0;
+    }
+
+    virtual Mood getMoodFixed() {
+        if (target && target->inVehicle())
+            return MOOD_ESCAPE; // flee from Lara on quadbike, as in original MonkeyControl
+        return Enemy::getMoodFixed();
     }
 
     virtual vec3 goalPos() {
@@ -311,10 +323,10 @@ struct Monkey : Enemy {
         if (!think(true))
             return state;
 
-        bool toLara  = goal < 0 && hurtByLara;
+        bool toLara  = goal < 0 && isHostile();
         bool bored   = !hasEnemy() || mood == MOOD_SLEEP;
-        bool escape  = toLara && mood == MOOD_ESCAPE;
-        bool canBite = toLara && targetCanAttack;
+        bool escape  = (toLara || (target && target->inVehicle())) && mood == MOOD_ESCAPE;
+        bool canBite = toLara && !escape && targetCanAttack;
         bool patrol  = (aiBits & BIT_PATROL) != 0;
         bool guard   = (aiBits & BIT_GUARD) != 0;
         // near enough to a pickup or an ambush marker to bend down for it

@@ -1037,6 +1037,10 @@ struct Lara : Character {
         return wpnIsRifle() && !(level->version & TR::VER_TR1);
     }
 
+    virtual bool inVehicle() const {
+        return boat || skidoo || quad;
+    }
+
     virtual bool getSaveData(SaveEntity &data) {
         if (camera->cameraIndex != 0) // only player1 can be saved
             return false;

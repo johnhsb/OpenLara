@@ -515,7 +515,7 @@ struct Enemy : Character {
         return getZones()[b];
     }
 
-    Mood getMoodFixed() {
+    virtual Mood getMoodFixed() {
         bool inZone = zone == targetZone();
 
         if (mood == MOOD_SLEEP || mood == MOOD_STALK)
