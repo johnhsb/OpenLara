@@ -240,7 +240,7 @@ struct Monkey : Enemy {
         if (held < 0)
             return;
         Controller *c = (Controller*)level->entities[held].controller;
-        if (c) {
+        if (c && c->flags.state != TR::Entity::asInactive) { // do not re-drop an item Lara already collected
             TR::Level::FloorInfo info;
             getFloorInfo(getRoomIndex(), pos, info);
             c->pos       = vec3(pos.x, info.floor, pos.z);

@@ -6717,6 +6717,8 @@ struct Lara : Character {
 
                         if (item->getEntity().type == TR::Entity::SCION_PICKUP_HOLDER)
                             continue;
+                        if (item->flags.invisible) // already taken (e.g. by a TR3 monkey during pickup anim), as in PickupCollision
+                            continue;
                         item->deactivate();
                         item->flags.invisible = true;
 
