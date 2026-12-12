@@ -3150,6 +3150,10 @@ struct Level : IGame {
             if (mesh->transparent != 1)
                 return;
             isModel = false;
+        } else if ((level.version & TR::VER_TR3) && entity.type == TR::Entity::DART) { // TR3 S_DrawDarts: procedural needle, skip placeholder disc mesh
+            if (mesh->transparent != 0 || Core::pass != Core::passCompose)
+                return;
+            isModel = false;
         } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER &&
                    !(entity.type >= TR::Entity::PARTICLE_FIRE_1 && entity.type <= TR::Entity::PARTICLE_SMOKE_4) &&
                    !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::FLAME || entity.type == TR::Entity::EXPLOSION))) {

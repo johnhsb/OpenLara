@@ -256,7 +256,12 @@ struct KeyItemInv : Controller {
     }
 };
 
-#define DART_DAMAGE 50
+#define DART_DAMAGE       50
+#define DART_DAMAGE_TR3   25
+#define DART_POISON_TR3   160.0f
+#define DART_SPEED_TR3    256.0f
+#define DART_RATE_TR3     (24.0f / 30.0f)
+#define SND_TR3_DART_BLOW 247
 
 struct Dart : Controller {
     vec3 velocity;
@@ -268,12 +273,24 @@ struct Dart : Controller {
         activate();
     }
 
+    virtual void setSaveData(const SaveEntity &data) {
+        Controller::setSaveData(data);
+        dir = vec3(sinf(angle.y), 0, cosf(angle.y));
+    }
+
     virtual void update() {
-        velocity = dir * animation.getSpeed();
+        float speed = (level->version & TR::VER_TR3) ? DART_SPEED_TR3 : animation.getSpeed();
+        velocity = dir * speed;
         pos = pos + velocity * (Core::deltaTime * 30.0f);
 
         Controller *lara = game->getLara(pos);
         if (armed && touchLara(this, lara)) {
+            if (level->version & TR::VER_TR3) { // TR3 DartsControl: 25 damage, +160 poison, and remove on hit
+                lara->hit(DART_DAMAGE_TR3, this, TR::HIT_DART);
+                ((Character*)lara)->addPoison(DART_POISON_TR3);
+                game->removeEntity(this);
+                return;
+            }
             lara->hit(DART_DAMAGE, this, TR::HIT_DART);
             armed = false;
         }
@@ -289,6 +306,37 @@ struct Dart : Controller {
             game->removeEntity(this);
         }
     }
+
+    static short3 toShort3(const vec3 &p) {
+        return short3(int16(clamp(p.x, -32767.0f, 32767.0f)),
+                      int16(clamp(p.y, -32767.0f, 32767.0f)),
+                      int16(clamp(p.z, -32767.0f, 32767.0f)));
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (level->version & TR::VER_TR3) { // TR3 S_DrawDarts: procedural 96-unit dart (black tip -> brown shaft 0x783C14)
+            vec3 head = pos - Core::viewPos.xyz();
+            vec3 tail = head - dir * 96.0f;
+            vec3 mid  = (head + tail) * 0.5f;
+            float dist = mid.length();
+            if (dist < 32.0f || dist > 30000.0f)
+                return;
+
+            vec3 side = (head - tail).cross(mid);
+            float len = side.length();
+            side = (len < 1e-3f) ? vec3(0.0f, 1.0f, 0.0f) : (side * (1.0f / len));
+            side = side * max(4.0f, dist * 0.0022f);
+
+            Color32 cTip(0, 0, 0, 255);
+            Color32 cTail(120, 60, 20, 255);
+            short3  v[4] = { toShort3(tail - side), toShort3(tail + side), toShort3(head + side), toShort3(head - side) };
+            Color32 c[4] = { cTail, cTail, cTip, cTip };
+            mesh->addDynQuadFX(v, c);
+            flags.rendered = true;
+            return;
+        }
+        Controller::render(frustum, mesh, type, caustics);
+    }
 };
 
 struct TrapDartEmitter : Controller {
@@ -297,9 +345,34 @@ struct TrapDartEmitter : Controller {
         STATE_FIRE
     };
 
-    TrapDartEmitter(IGame *game, int entity) : Controller(game, entity) {}
+    float fireTimer;
+
+    TrapDartEmitter(IGame *game, int entity) : Controller(game, entity), fireTimer(0.0f) {}
     
     void virtual update() {
+        if (level->version & TR::VER_TR3) { // TR3 DartEmitterControl: 24-tick timer, fires from wall face opposite angle.y
+            if (!isActive()) {
+                fireTimer = 0.0f;
+                return;
+            }
+
+            if (fireTimer > 0.0f) {
+                fireTimer -= Core::deltaTime;
+                return;
+            }
+
+            fireTimer = DART_RATE_TR3;
+
+            vec3 p = pos + vec3(sinf(angle.y) * 511.0f, -512.0f, cosf(angle.y) * 511.0f);
+            float dartAngle = normalizeAngle(angle.y + PI);
+
+            game->addEntity(TR::Entity::DART, getRoomIndex(), p, dartAngle);
+            if (level->extra.smoke != -1)
+                game->addEntity(TR::Entity::SMOKE, getRoomIndex(), p);
+            game->playSound(SND_TR3_DART_BLOW, p, Sound::PAN);
+            return;
+        }
+
         if (state == STATE_IDLE || state == STATE_FIRE)
             animation.setState(isActive() ? STATE_FIRE : STATE_IDLE);
         else
@@ -315,6 +388,12 @@ struct TrapDartEmitter : Controller {
         }
 
         updateAnimation(true);
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (level->version & TR::VER_TR3) // TR3 DART_EMITTER uses DrawDummyItem (model 91 is an editor-only placeholder)
+            return;
+        Controller::render(frustum, mesh, type, caustics);
     }
 };
 
