@@ -2747,7 +2747,7 @@ struct Lara : Character {
         hitTimer = LARA_VIBRATE_HIT_TIME;
 
         switch (hitType) {
-            case TR::HIT_DART      : addBlood(enemy->pos, vec3(0));
+            case TR::HIT_DART      : addBlood(enemy->pos, vec3(0)); break;
             case TR::HIT_BLADE     : addBloodBlade(); break;
             case TR::HIT_SPIKES    : addBloodSpikes(); break;
             case TR::HIT_SWORD     : addBloodBlade(); break;
