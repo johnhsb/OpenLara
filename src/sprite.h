@@ -57,18 +57,25 @@ struct Sprite : Controller {
     }
 };
 
-// blood of TR3 is a spray of small flat particles, the level has no sprite for it
-#define BLOOD_SPRAY_MAX   13
+// TR3 blood: soft mist + varied circular crimson droplets using MISC_SPRITES puffs (no dedicated blood sprite in TR3)
+#define BLOOD_SPRAY_MAX   8
+#define BLOOD_SPRAY_MIST  2
 #define BLOOD_SPRAY_LIFE  24
-#define BLOOD_SPRAY_FADE  8
-#define BLOOD_SPRAY_SIZE  8.0f
+#define BLOOD_SPRAY_FADE  10
 
 struct BloodSpray : Sprite {
 
     struct Particle {
         vec3  pos, prev, vel;
-        float gravity, sizeEnd;
+        float gravity, sizeStart, sizeEnd;
+        int   life, lifeMax;
     } particles[BLOOD_SPRAY_MAX];
+
+    struct Mist {
+        vec3  pos, vel;
+        float sizeStart, sizeEnd;
+        int   life, lifeMax;
+    } mists[BLOOD_SPRAY_MIST];
 
     int   count;
     int   life;
@@ -79,16 +86,31 @@ struct BloodSpray : Sprite {
     void init() {
         float angle = (velocity.x != 0.0f || velocity.z != 0.0f) ? atan2f(velocity.x, velocity.z) : (randf() * PI * 2.0f);
 
-        count = 6 + (rand() & 7);
+        for (int i = 0; i < BLOOD_SPRAY_MIST; i++) {
+            Mist &m = mists[i];
+            float a = angle + (randf() - 0.5f) * 1.8f;
+            float s = 4.0f + randf() * 8.0f;
+            m.pos       = pos + vec3((randf() - 0.5f) * 28.0f, (randf() - 0.5f) * 28.0f, (randf() - 0.5f) * 28.0f);
+            m.vel       = vec3(sinf(a) * s, -3.0f - randf() * 4.0f, cosf(a) * s);
+            m.sizeStart = 96.0f + randf() * 40.0f;
+            m.sizeEnd   = 190.0f + randf() * 70.0f;
+            m.lifeMax   = 15 + (rand() % 6);
+            m.life      = m.lifeMax;
+        }
+
+        count = 5 + (rand() % (BLOOD_SPRAY_MAX - 4));
         for (int i = 0; i < count; i++) {
             Particle &p = particles[i];
-            float a = angle + (randf() - 0.5f) * (PI * 2.0f * 32.0f / 4096.0f);
-            float d = float(rand() & 15) * 4.0f;
-            p.pos     = pos + vec3(float(rand() & 31) - 16.0f, float(rand() & 31) - 16.0f, float(rand() & 31) - 16.0f);
-            p.prev    = p.pos;
-            p.vel     = vec3(sinf(a) * d, -float(128 + (rand() & 255)) / 32.0f, cosf(a) * d);
-            p.gravity = float(31 + (rand() & 31)) / 32.0f;
-            p.sizeEnd = (rand() & 1) ? BLOOD_SPRAY_SIZE : (BLOOD_SPRAY_SIZE * 0.5f);
+            float a = angle + (randf() - 0.5f) * 1.4f;
+            float d = 14.0f + randf() * 32.0f;
+            p.pos       = pos + vec3((randf() - 0.5f) * 24.0f, (randf() - 0.5f) * 24.0f, (randf() - 0.5f) * 24.0f);
+            p.prev      = p.pos;
+            p.vel       = vec3(sinf(a) * d, -float(136 + (rand() & 223)) / 32.0f, cosf(a) * d);
+            p.gravity   = float(34 + (rand() & 31)) / 32.0f;
+            p.sizeStart = 46.0f + randf() * 26.0f;
+            p.sizeEnd   = 20.0f + randf() * 12.0f;
+            p.lifeMax   = 16 + (rand() % (BLOOD_SPRAY_LIFE - 15));
+            p.life      = p.lifeMax;
         }
     }
 
@@ -105,37 +127,73 @@ struct BloodSpray : Sprite {
                 return;
             }
 
+            for (int i = 0; i < BLOOD_SPRAY_MIST; i++) {
+                Mist &m = mists[i];
+                if (m.life <= 0)
+                    continue;
+                m.life--;
+                m.vel *= 0.88f;
+                m.pos += m.vel;
+            }
+
             for (int i = 0; i < count; i++) {
                 Particle &p = particles[i];
+                if (p.life <= 0)
+                    continue;
+                p.life--;
                 p.prev   = p.pos;
                 p.vel.y += p.gravity;
-                p.vel.x -= p.vel.x / 16.0f;
-                p.vel.z -= p.vel.z / 16.0f;
+                p.vel.x *= 0.92f;
+                p.vel.z *= 0.92f;
                 p.pos   += p.vel;
             }
         }
     }
 
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
-        if (!count) return;
+        if (!count || getEntity().modelIndex >= 0)
+            return;
 
-        float lived = float(BLOOD_SPRAY_LIFE - life) + tick;
-        float left  = float(life) - tick;
+        const TR::SpriteSequence &seq = getSequence();
+        int maxFrame = min(3, int(seq.sCount) - 1);
 
-        // 224, 0, 32 at the start, 192, 0, 24 later, black at the end (the sprite shader doubles the color)
-        float k = min(1.0f, lived / float(BLOOD_SPRAY_FADE));
-        vec3  c = vec3(112.0f, 0.0f, 16.0f).lerp(vec3(96.0f, 0.0f, 12.0f), k);
-        if (left < float(BLOOD_SPRAY_FADE))
-            c = c * max(0.0f, left / float(BLOOD_SPRAY_FADE));
-        Color32 color(uint8(c.x), uint8(c.y), uint8(c.z), 255);
+        // soft crimson mist puff at impact center
+        for (int i = 0; i < BLOOD_SPRAY_MIST; i++) {
+            Mist &m = mists[i];
+            if (m.life <= 0)
+                continue;
+            float lived = float(m.lifeMax - m.life) + tick;
+            float k     = clamp(lived / float(m.lifeMax), 0.0f, 1.0f);
+            float fade  = (k < 0.15f ? (k / 0.15f) : (1.0f - (k - 0.15f) / 0.85f));
+            vec3  c     = vec3(64.0f, 2.0f, 4.0f) * fade;
+            vec3  v     = m.pos - Core::viewPos.xyz();
+            if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f)
+                continue;
+            float s     = lerp(m.sizeStart, m.sizeEnd, k);
+            int   f     = clamp(int(k * float(maxFrame)), 0, maxFrame);
+            Color32 col(uint8(clamp(c.x, 0.0f, 255.0f)), uint8(clamp(c.y, 0.0f, 255.0f)), uint8(clamp(c.z, 0.0f, 255.0f)), 255);
+            mesh->addDynSpriteSized(seq.sStart + f, short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(2.0f, s)), col);
+        }
 
-        float t = min(1.0f, lived / float(BLOOD_SPRAY_LIFE));
-
+        // varied circular droplets
         for (int i = 0; i < count; i++) {
             Particle &p = particles[i];
-            vec3  v = p.prev.lerp(p.pos, tick) - Core::viewPos.xyz();
-            float s = BLOOD_SPRAY_SIZE + (p.sizeEnd - BLOOD_SPRAY_SIZE) * t;
-            mesh->addDynFlat(short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(1.0f, s)), color);
+            if (p.life <= 0)
+                continue;
+            float lived = float(p.lifeMax - p.life) + tick;
+            float left  = float(p.life) - tick;
+            float k     = clamp(lived / float(p.lifeMax), 0.0f, 1.0f);
+            float fade  = left < float(BLOOD_SPRAY_FADE) ? max(0.0f, left / float(BLOOD_SPRAY_FADE)) : 1.0f;
+
+            // deep dark crimson fading out cleanly (sprite shader doubles vertex color)
+            vec3 c = vec3(78.0f, 3.0f, 6.0f).lerp(vec3(42.0f, 1.0f, 3.0f), k) * fade;
+            vec3 v = p.prev.lerp(p.pos, tick) - Core::viewPos.xyz();
+            if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f)
+                continue;
+
+            float s = lerp(p.sizeStart, p.sizeEnd, k);
+            Color32 col(uint8(clamp(c.x, 0.0f, 255.0f)), uint8(clamp(c.y, 0.0f, 255.0f)), uint8(clamp(c.z, 0.0f, 255.0f)), 255);
+            mesh->addDynSpriteSized(seq.sStart, short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(2.0f, s)), col);
         }
     }
 };

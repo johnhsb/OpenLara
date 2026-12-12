@@ -3156,7 +3156,7 @@ struct Level : IGame {
             isModel = false;
         } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER &&
                    !(entity.type >= TR::Entity::PARTICLE_FIRE_1 && entity.type <= TR::Entity::PARTICLE_SMOKE_4) &&
-                   !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::FLAME || entity.type == TR::Entity::EXPLOSION))) {
+                   !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::BLOOD || entity.type == TR::Entity::FLAME || entity.type == TR::Entity::EXPLOSION))) {
             isModel = entity.modelIndex > 0;
             if (isModel) {
                 if (!mesh->models[controller->getModel()->index].geometry[mesh->transparent].count) return;
