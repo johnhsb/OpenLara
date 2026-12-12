@@ -369,4 +369,4 @@ OpenLara는 [XProger](https://github.com/XProger)가 만든 엔진입니다:
 [Discord](https://discord.gg/EF8JaQB) ·
 [Tomb Raider Forums](http://www.tombraiderforums.com/showthread.php?t=216618)
 
-원작 동작은 *Tomb Raider I–III Remastered*를 기준으로 만들었으며, 일부 게임 로직은 [TRX](https://github.com/LostArtefacts/TRX)의 동작을 참고해 확인했고 코드는 옮기지 않았습니다.
+원작 동작은 *Tomb Raider I–III Remastered*를 기준으로 만들었으며, 일부 게임 로직은 [tomb3](https://github.com/Trxyebeep/tomb3)(TR3)와 [TRX](https://github.com/LostArtefacts/TRX)의 동작을 참고해 확인했고 코드는 옮기지 않았습니다.

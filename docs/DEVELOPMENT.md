@@ -24,7 +24,7 @@ Reference notes for developing, testing, and verifying this OpenLara fork (TR1 &
 ## 1. Working Principles
 
 - **Branches**: `main` is for TR1 & TR2 bug fixes and releases. TR3-only new features are developed on the `tr3` branch. Shared bugs discovered during TR3 work are committed to `main` first and then merged into `tr3`. Merging is strictly one-way (`main` → `tr3`).
-- **Original behavior is the reference**: [TRX](https://github.com/LostArtefacts/TRX) (GPLv3) is consulted only to verify original behavior — code is never copied. Commit messages note "as in the original" and cite original function names (`Object_Collision`, `ItemPushLara`, `GetHeight`, etc.) as rationale.
+- **Original behavior is the reference**: [tomb3](https://github.com/Trxyebeep/tomb3) (for TR3) and [TRX](https://github.com/LostArtefacts/TRX) (GPLv3, for TR1/TR2) are consulted only to verify original behavior — code is never copied. Commit messages note "as in the original" and cite original function names (`Object_Collision`, `ItemPushLara`, `GetHeight`, `CobraControl`, etc.) as rationale.
 - **Version gating**: When TR1 and TR2 rules differ, gate by version (`level->version & TR::VER_TR1`). Never leak TR2-specific behavior into TR1 (e.g., ambush hiding is TR2+ only).
 - **Header separation**: Shared code belongs in `enemy.h`/`objects.h`; game-specific code belongs in `enemy_tr1.h`/`objects_tr1.h`, `enemy_tr2.h`/`objects_tr2.h`, and `enemy_tr3.h`/`objects_tr3.h`.
 - **Logical commits**: One commit describes one behavioral change and its cause. Commit messages are written in English.

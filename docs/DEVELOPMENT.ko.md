@@ -25,7 +25,7 @@ OpenLara 포크(TR1·TR2는 `main`, TR3는 `tr3` 진행 중)를 고치고 확인
 
 - **브랜치**: `main`은 TR1·TR2 버그 수정용이고 릴리즈는 여기서 냅니다. TR3 전용 신규 기능은 `tr3` 브랜치에서 구현합니다.
   TR3 작업 중 찾은 공용 버그는 `main`에 먼저 커밋한 뒤 `tr3`로 병합합니다. 병합은 `main` → `tr3` 한 방향입니다.
-- **원작 동작이 기준**입니다. [TRX](https://github.com/LostArtefacts/TRX)(GPLv3)는 동작을 확인하는 참고로만 보고 코드를 옮기지 않습니다. 커밋 메시지에 "as in the original"과 원작 함수명(`Object_Collision`, `ItemPushLara`, `GetHeight` 등)을 남겨 근거를 기록합니다.
+- **원작 동작이 기준**입니다. TR3는 [tomb3](https://github.com/Trxyebeep/tomb3), TR1·TR2는 [TRX](https://github.com/LostArtefacts/TRX)(GPLv3)를 동작을 확인하는 참고로만 보고 코드를 옮기지 않습니다. 커밋 메시지에 "as in the original"과 원작 함수명(`Object_Collision`, `ItemPushLara`, `GetHeight`, `CobraControl` 등)을 남겨 근거를 기록합니다.
 - **TR1과 TR2 규칙이 다르면 버전으로 분기**합니다 (`level->version & TR::VER_TR1`). TR1 원작과 다른 동작을 TR1에 퍼뜨리지 않습니다 (예: 매복 숨김은 TR2+만).
 - **공통 코드는 공통 헤더, 게임 전용은 전용 헤더**: `enemy.h`/`objects.h`는 공용, `enemy_tr1.h`/`objects_tr1.h`, `enemy_tr2.h`/`objects_tr2.h`, `enemy_tr3.h`/`objects_tr3.h`는 각 게임 전용.
 - **커밋은 논리 단위로 나눕니다.** 한 커밋은 한 가지 동작 변화와 그 원인을 설명합니다. 메시지는 영어입니다.

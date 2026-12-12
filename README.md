@@ -369,4 +369,4 @@ OpenLara was created by [XProger](https://github.com/XProger):
 [Discord](https://discord.gg/EF8JaQB) ·
 [Tomb Raider Forums](http://www.tombraiderforums.com/showthread.php?t=216618)
 
-Original gameplay behavior follows *Tomb Raider I–III Remastered*; select mechanics were cross-checked against [TRX](https://github.com/LostArtefacts/TRX) for behavioral reference only (no code was ported).
+Original gameplay behavior follows *Tomb Raider I–III Remastered*; select mechanics were cross-checked against [tomb3](https://github.com/Trxyebeep/tomb3) (TR3) and [TRX](https://github.com/LostArtefacts/TRX) for behavioral reference only (no code was ported).
