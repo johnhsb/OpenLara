@@ -3568,7 +3568,9 @@ struct Lara : Character {
                         break;
                     if (!(saveStats.secrets & (1 << cmd.args))) {
                         saveStats.secrets |= 1 << cmd.args;
-                        if (!game->playSound(TR::SND_SECRET, pos))
+                        if (level->version & TR::VER_TR3)
+                            game->playTrack(TR::TRACK_TR3_SECRET, true);
+                        else if (!game->playSound(TR::SND_SECRET, pos))
                             game->playTrack(TR::TRACK_TR1_SECRET, true);
                     }
                     break;

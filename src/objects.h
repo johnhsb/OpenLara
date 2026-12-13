@@ -1426,9 +1426,21 @@ struct Crystal : Controller {
 #define CRYSTAL_PICKUP_HEALTH  500.0f
 #define CRYSTAL_PICKUP_MAX     1000.0f
 
-struct CrystalPickup : Controller {
+#define CRYSTAL_PICKUP_SPARKS  14
+#define CRYSTAL_PICKUP_LIFE    18
 
-    CrystalPickup(IGame *game, int entity) : Controller(game, entity) {
+struct CrystalPickup : Controller {
+    struct Spark {
+        vec3  pos, prev, vel;
+        float size;
+        int   life, lifeMax;
+    } sparks[CRYSTAL_PICKUP_SPARKS];
+
+    bool  picked;
+    int   burstLife;
+    float burstTick;
+
+    CrystalPickup(IGame *game, int entity) : Controller(game, entity), picked(false), burstLife(0), burstTick(0.0f) {
         activate();
     }
 
@@ -1437,7 +1449,63 @@ struct CrystalPickup : Controller {
         getRoom().removeDynLight(entity);
     }
 
+    virtual bool getSaveData(SaveEntity &data) {
+        bool wasInvisible = flags.invisible;
+        if (picked)
+            flags.invisible = true;
+        bool res = Controller::getSaveData(data);
+        flags.invisible = wasInvisible;
+        return res;
+    }
+
+    void startBurst(const vec3 &origin) {
+        picked    = true;
+        burstLife = CRYSTAL_PICKUP_LIFE;
+        burstTick = 0.0f;
+        for (int i = 0; i < CRYSTAL_PICKUP_SPARKS; i++) {
+            Spark &s = sparks[i];
+            float phi   = randf() * PI * 2.0f;
+            float horiz = 8.0f + randf() * 20.0f;
+            s.pos     = origin + vec3(cosf(phi) * 24.0f, -16.0f + randf() * 32.0f, sinf(phi) * 24.0f);
+            s.prev    = s.pos;
+            s.vel     = vec3(cosf(phi) * horiz, -14.0f - randf() * 22.0f, sinf(phi) * horiz);
+            s.size    = 5.0f + randf() * 6.0f;
+            s.lifeMax = 10 + (rand() % (CRYSTAL_PICKUP_LIFE - 9));
+            s.life    = s.lifeMax;
+        }
+    }
+
     virtual void update() {
+        if (picked) {
+            burstTick += Core::deltaTime * 30.0f;
+            while (burstTick >= 1.0f) {
+                burstTick -= 1.0f;
+                if (--burstLife <= 0) {
+                    flags.invisible = true;
+                    deactivate(true);
+                    return;
+                }
+                for (int i = 0; i < CRYSTAL_PICKUP_SPARKS; i++) {
+                    Spark &s = sparks[i];
+                    if (s.life <= 0)
+                        continue;
+                    s.life--;
+                    s.prev   = s.pos;
+                    s.vel.x *= 0.90f;
+                    s.vel.z *= 0.90f;
+                    s.vel.y += 1.0f;
+                    s.pos   += s.vel;
+                }
+            }
+            float fade = float(burstLife) / float(CRYSTAL_PICKUP_LIFE);
+            vec4 col = CRYSTAL_PICKUP_LIGHT_COLOR;
+            col.x *= fade * 1.5f;
+            col.y *= fade * 1.8f;
+            col.z *= fade * 1.5f;
+            getRoom().addDynLight(entity, vec4(pos - vec3(0.0f, 192.0f, 0.0f), 0.0f), col);
+            return;
+        }
+
         updateAnimation(false);
         vec3 lightPos = getJoint(0).pos;
         getRoom().addDynLight(entity, vec4(lightPos, 0.0f), CRYSTAL_PICKUP_LIGHT_COLOR);
@@ -1449,9 +1517,34 @@ struct CrystalPickup : Controller {
             if (lara->health > 0.0f && fabsf(d.x) < CRYSTAL_PICKUP_RANGE && fabsf(d.z) < CRYSTAL_PICKUP_RANGE && d.y > -CRYSTAL_PICKUP_RANGE && d.y < 768.0f + CRYSTAL_PICKUP_RANGE) {
                 lara->health = min(CRYSTAL_PICKUP_MAX, lara->health + CRYSTAL_PICKUP_HEALTH);
                 lara->curePoison();
-                flags.invisible = true;
-                deactivate(true);
+                game->playSound(TR::SND_HEALTH, pos);
+                startBurst(lightPos);
             }
+        }
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (!picked) {
+            if (mesh->transparent != 2 || mesh->models[getModel()->index].geometry[2].count)
+                Controller::render(frustum, mesh, type, caustics);
+            return;
+        }
+        if (mesh->transparent != 2 || Core::pass != Core::passCompose)
+            return;
+
+        for (int i = 0; i < CRYSTAL_PICKUP_SPARKS; i++) {
+            Spark &s = sparks[i];
+            if (s.life <= 0)
+                continue;
+            float age = float(s.lifeMax - s.life) + burstTick;
+            float k   = clamp(age / float(s.lifeMax), 0.0f, 1.0f);
+            vec3  c   = vec3(56.0f, 128.0f, 72.0f).lerp(vec3(8.0f, 48.0f, 16.0f), k) * (1.0f - k);
+            vec3  v   = s.prev.lerp(s.pos, burstTick) - Core::viewPos.xyz();
+            if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f)
+                continue;
+            float sz  = max(2.0f, s.size * (1.0f - k * 0.4f));
+            mesh->addDynFlat(short3(int16(v.x), int16(v.y), int16(v.z)), int16(sz),
+                             Color32(uint8(clamp(c.x, 0.0f, 255.0f)), uint8(clamp(c.y, 0.0f, 255.0f)), uint8(clamp(c.z, 0.0f, 255.0f)), 255));
         }
     }
 };

@@ -253,6 +253,7 @@ struct Inventory {
         PAGE_ITEMS,
         PAGE_SAVEGAME,
         PAGE_LEVEL_STATS,
+        PAGE_GLOBE,
         PAGE_MAX
     };
 
@@ -278,6 +279,33 @@ struct Inventory {
     ControlKey  lastKey;
 
     OptionItem  optSaveSlots[2 + SAVE_USER_SLOTS]; // the save page: its title, a gap, the slots of the player
+    OptionItem  optGlobe[2 + 3];                   // TR3 chapter select after India / South Pacific / London / Nevada
+    TR::LevelID optGlobeLevels[3];
+    int         optGlobeCount;
+
+    void initGlobeOptions(TR::LevelID curLevel) {
+        static const struct {
+            TR::LevelID      start;
+            TR::LevelID      end;
+            TR::Entity::Type stone;
+        } chapters[3] = {
+            { TR::LVL_TR3_SHORE,  TR::LVL_TR3_TRIBOSS, TR::Entity::INV_STONE_ITEM_4 },
+            { TR::LVL_TR3_ROOFS,  TR::LVL_TR3_OFFICE,  TR::Entity::INV_STONE_ITEM_3 },
+            { TR::LVL_TR3_NEVADA, TR::LVL_TR3_AREA51,  TR::Entity::INV_STONE_ITEM_2 },
+        };
+
+        optGlobe[0]   = OptionItem(OptionItem::TYPE_TITLE, STR_SELECT_LEVEL);
+        optGlobe[1]   = OptionItem();
+        optGlobeCount = 0;
+
+        for (int i = 0; i < 3; i++) {
+            if (contains(chapters[i].stone) >= 0 || curLevel == chapters[i].end)
+                continue;
+            optGlobeLevels[optGlobeCount] = chapters[i].start;
+            optGlobe[2 + optGlobeCount]   = OptionItem(OptionItem::TYPE_BUTTON, TR::LEVEL_INFO[chapters[i].start].title);
+            optGlobeCount++;
+        }
+    }
 
     void initSaveSlots() {
         optSaveSlots[0] = OptionItem(OptionItem::TYPE_TITLE, STR_SAVEGAME);
@@ -708,7 +736,7 @@ struct Inventory {
         }
     }
 
-    Inventory() : game(NULL), title(NULL), itemsCount(0) {
+    Inventory() : game(NULL), title(NULL), itemsCount(0), optGlobeCount(0) {
         memset(background, 0, sizeof(background));
         reset();
     }
@@ -1053,6 +1081,10 @@ struct Inventory {
                 slot      = saveUserLast + 1; // the list starts on the slot saved to or loaded last
                 lastKey   = cAction;          // a new press saves, not the one that opened it (a save crystal)
                 initSaveSlots();
+            } else if (curPage == PAGE_GLOBE) {
+                phaseRing = active ? 1.0f : 0.0f;
+                slot      = 2;
+                lastKey   = cAction;
             } else {
                 if (curPage != PAGE_LEVEL_STATS)
                     game->playSound(active ? TR::SND_INV_SHOW : TR::SND_INV_HIDE, p);
@@ -1395,6 +1427,19 @@ struct Inventory {
             if (Input::lastState[playerIndex] != cMAX) {
                 toggle(playerIndex, targetPage);
             }
+        } else if (page == PAGE_GLOBE) {
+            if (key != lastKey && optGlobeCount > 0) {
+                if (key == cUp || key == cLeft || key == cDown || key == cRight) {
+                    int dir = (key == cUp || key == cLeft) ? (optGlobeCount - 1) : 1;
+                    slot = (slot - 2 + dir) % optGlobeCount + 2;
+                    game->playSound(TR::SND_INV_PAGE);
+                }
+                if (key == cAction) {
+                    nextLevel = optGlobeLevels[slot - 2];
+                    game->playSound(TR::SND_INV_SHOW);
+                    toggle(playerIndex, targetPage);
+                }
+            }
         } else if (page == PAGE_SAVEGAME) { // the slots of the player, lines 2.. of optSaveSlots
             if (key != lastKey) {
                 if (key == cUp || key == cDown) {
@@ -1482,7 +1527,7 @@ struct Inventory {
         }
         lastKey = key;
 
-        if (page == PAGE_SAVEGAME || page == PAGE_LEVEL_STATS)
+        if (page == PAGE_SAVEGAME || page == PAGE_LEVEL_STATS || page == PAGE_GLOBE)
             return;
 
         ready = active && phaseRing == 1.0f && phasePage == 1.0f;
@@ -2361,11 +2406,9 @@ struct Inventory {
         char time[16];
 
         int secretsMax = TR::LEVEL_INFO[saveStats.level].secrets;
-        int secrets = ((saveStats.secrets & (1 << 0)) != 0) +
-                      ((saveStats.secrets & (1 << 1)) != 0) +
-                      ((saveStats.secrets & (1 << 2)) != 0) + 
-                      ((saveStats.secrets & (1 << 3)) != 0) + 
-                      ((saveStats.secrets & (1 << 4)) != 0);
+        int secrets = 0;
+        for (int i = 0; i < 8; i++)
+            secrets += (saveStats.secrets & (1 << i)) != 0;
 
         int s = saveStats.time % 60;
         int m = saveStats.time / 60 % 60;
@@ -2376,7 +2419,7 @@ struct Inventory {
         else
             sprintf(time, "%d:%02d", m, s);
 
-        if (TR::getGameVersionByLevel(TR::LevelID(saveStats.level)) == TR::VER_TR2) {
+        if (TR::getGameVersionByLevel(TR::LevelID(saveStats.level)) & (TR::VER_TR2 | TR::VER_TR3)) {
             showLevelStatsTR2(pos, time, secrets, secretsMax);
             return;
         }
@@ -2438,7 +2481,7 @@ struct Inventory {
 
         Core::resetLights();
 
-        static const StringID pageTitle[PAGE_MAX] = { STR_OPTION, STR_INVENTORY, STR_ITEMS, STR_SAVEGAME, STR_LEVEL_STATS };
+        static const StringID pageTitle[PAGE_MAX] = { STR_OPTION, STR_INVENTORY, STR_ITEMS, STR_SAVEGAME, STR_LEVEL_STATS, STR_SELECT_LEVEL };
 
         if (Core::settings.detail.stereo == Core::Settings::STEREO_VR) {
             setupCamera(1.0f, true);
@@ -2454,6 +2497,11 @@ struct Inventory {
 
         if (page == PAGE_LEVEL_STATS) {
             showLevelStats(vec2(0, 180));
+            return;
+        }
+
+        if (page == PAGE_GLOBE) {
+            renderOptionList(optGlobe, 2 + optGlobeCount, slot, 320.0f, &settings);
             return;
         }
 

@@ -92,6 +92,7 @@ struct Level : IGame {
     bool needRenderGame;
     bool needRenderInventory;
     bool showStats;
+    bool showGlobe;
     bool skyIsVisible;
     bool paused;
 
@@ -129,6 +130,24 @@ struct Level : IGame {
     //    else
     //#endif
         id = (level.isEnd() || level.isHome()) ? level.getTitleId() : TR::LevelID(level.id + 1);
+
+        // TR3 globe chapter select after India, South Pacific, London, or Nevada
+        if ((level.version & TR::VER_TR3) &&
+            (level.id == TR::LVL_TR3_TONYBOSS || level.id == TR::LVL_TR3_TRIBOSS ||
+             level.id == TR::LVL_TR3_OFFICE   || level.id == TR::LVL_TR3_AREA51)) {
+            inventory->initGlobeOptions(level.id);
+            if (inventory->optGlobeCount > 0) {
+                TR::isGameEnded = false;
+                if (!level.isTitle() && loadSlot == -1) {
+                    saveGame(level.id, false, true);
+                    showStats = true;
+                    showGlobe = true;
+                }
+                loadLevel(inventory->optGlobeLevels[0]);
+                return;
+            }
+            id = TR::LVL_TR3_ANTARC;
+        }
 
         TR::isGameEnded = level.isEnd();
 
@@ -1186,6 +1205,7 @@ struct Level : IGame {
     #endif
         nextLevel = TR::LVL_MAX;
         showStats = false;
+        showGlobe = false;
 
         params = (Params*)&Core::params;
         params->time = 0.0f;
@@ -1624,7 +1644,8 @@ struct Level : IGame {
 
             case TR::Entity::HELICOPTER_FLYING      : return new HelicopterFlying(this, index);
 
-            case TR::Entity::FISH_EMITTER           : return new DummyController(this, index);
+            case TR::Entity::FISH_EMITTER           :
+            case TR::Entity::KILL_ALL_TRIGGERS       : return new DummyController(this, index);
 
             case TR::Entity::TRAP_SPINDLE           : return new TrapSpindle(this, index);
             case TR::Entity::TRAP_WALL_KNIFE_BLADE :
@@ -3159,7 +3180,8 @@ struct Level : IGame {
                    !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::BLOOD || entity.type == TR::Entity::FLAME || entity.type == TR::Entity::EXPLOSION))) {
             isModel = entity.modelIndex > 0;
             if (isModel) {
-                if (!mesh->models[controller->getModel()->index].geometry[mesh->transparent].count) return;
+                if (!mesh->models[controller->getModel()->index].geometry[mesh->transparent].count &&
+                    !(entity.type == TR::Entity::CRYSTAL_PICKUP && mesh->transparent == 2)) return;
             } else {
                 if (level.spriteSequences[-(entity.modelIndex + 1)].transp != mesh->transparent) return;
             }
@@ -3375,6 +3397,20 @@ struct Level : IGame {
                 inventory->toggle(0, Inventory::PAGE_LEVEL_STATS);
                 showStats = false;
                 return;
+            }
+            if (showGlobe) {
+                inventory->toggle(0, Inventory::PAGE_GLOBE);
+                showGlobe = false;
+                return;
+            }
+            if ((level.version & TR::VER_TR3) && inventory->nextLevel != TR::LVL_MAX) {
+                TR::LevelID chosen = inventory->nextLevel;
+                inventory->nextLevel = TR::LVL_MAX;
+                if (!level.isTitle() && loadSlot == -1 && !TR::isCutsceneLevel(chosen) && !TR::isTitleLevel(chosen)) {
+                    saveGame(chosen, false, false);
+                    loadSlot = getSaveSlot(chosen, false);
+                }
+                nextLevel = chosen;
             }
             loadNextLevelData();
             return;
