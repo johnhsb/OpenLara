@@ -707,9 +707,25 @@ struct MeshBuilder {
         return res;
     }
 
-    bool isWaterSurface(int delta, int roomIndex, bool fromWater) {
+    bool isAlternateRoom(int roomIndex) {
+        for (int i = 0; i < level->roomsCount; i++)
+            if (level->rooms[i].alternateRoom == roomIndex)
+                return true;
+        return false;
+    }
+
+    // flipMode: 0 = current flip state only (room.alternateRoom > -1),
+    //           1 = opposite flip state only (room is another room's alternateRoom),
+    //          -1 = shared across both flip states
+    bool isWaterSurface(int delta, int roomIndex, bool fromWater, int flipMode) {
         if (roomIndex != TR::NO_ROOM && delta == 0) {
             TR::Room &r = level->rooms[roomIndex];
+            if (flipMode == 0)
+                return (r.flags.water ^ fromWater) != 0;
+            if (flipMode == 1) {
+                TR::Room &a = (r.alternateRoom > -1) ? level->rooms[r.alternateRoom] : r;
+                return (a.flags.water ^ fromWater) != 0;
+            }
             if (r.flags.water ^ fromWater)
                 return true;
             if (r.alternateRoom > -1 && level->rooms[r.alternateRoom].flags.water ^ fromWater)
@@ -816,6 +832,9 @@ struct MeshBuilder {
         if (Core::settings.detail.water == Core::Settings::LOW)
             return;
 
+        int roomIndex = int(&room - level->rooms);
+        int flipMode  = (room.alternateRoom > -1) ? 0 : (isAlternateRoom(roomIndex) ? 1 : -1);
+
         for (int i = 0; i < room.data.fCount; i++) {
             TR::Face &f = room.data.faces[i];
 
@@ -838,7 +857,8 @@ struct MeshBuilder {
 
             // A water surface always has air above and water below: ceiling portal for a water room, floor portal for a dry room.
             // Checking the opposite side (e.g. a dry room below a flooded room in JUNGLE R12->R9) removes floor faces and overwrites waterLevelSurface with the floor Y.
-            bool surface = room.flags.water ? isWaterSurface(yt, s.roomAbove, true) : isWaterSurface(yb, s.roomBelow, false);
+            bool surface = room.flags.water ? isWaterSurface(yt, s.roomAbove, true, flipMode)
+                                            : isWaterSurface(yb, s.roomBelow, false, flipMode);
             if (!surface) continue;
 
             if (level->isLavaFloor(int(&room - level->rooms), room.info.x + (int(a.x) + int(b.x) + int(c.x)) / 3, room.info.z + (int(a.z) + int(b.z) + int(c.z)) / 3)) {
@@ -1185,7 +1205,22 @@ struct MeshBuilder {
                 v.normal = short4(short(n.x), short(n.y), short(n.z), f.triangle ? 1 : 0);
                 vertices[vCount].normal = rotate(v.normal, dir);
                 vertices[vCount].color  = ubyte4( c.r, c.g, c.b, c.a );
-                vertices[vCount].light  = ubyte4( light.r, light.g, light.b, 255 );
+                Color32 l = light;
+                if (useRoomTex && mesh.internalLight) {
+                    int shade = clamp(int(uint16(v.coord.w)), 0, 8191);
+                    if (level->version & (TR::VER_TR3 | TR::VER_TR4)) {
+                        int scale = 8192 - shade;
+                        l.r = uint8((int(l.r) * scale) >> 13);
+                        l.g = uint8((int(l.g) * scale) >> 13);
+                        l.b = uint8((int(l.b) * scale) >> 13);
+                    } else {
+                        int delta = (4096 - shade) >> 5;
+                        l.r = uint8(clamp(int(l.r) + delta, 0, 255));
+                        l.g = uint8(clamp(int(l.g) + delta, 0, 255));
+                        l.b = uint8(clamp(int(l.b) + delta, 0, 255));
+                    }
+                }
+                vertices[vCount].light  = ubyte4( l.r, l.g, l.b, 255 );
 
                 vCount++;
             }
