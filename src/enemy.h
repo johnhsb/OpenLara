@@ -441,9 +441,10 @@ struct Enemy : Character {
     // the bodies never touch through a closed door, so no attack hits through it
     using Controller::collide;
     int collide(Controller *controller, bool checkBoxes = true) {
-        if (walledFrom(controller))
+        int mask = Controller::collide(controller, checkBoxes);
+        if (!mask || walledFrom(controller))
             return 0;
-        return Controller::collide(controller, checkBoxes);
+        return mask;
     }
 
     virtual void touchedBy(int mask) {

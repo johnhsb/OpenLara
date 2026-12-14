@@ -191,16 +191,16 @@ vec3 calcNormal(vec2 tc, float base) {
 		vec3 p1 = vCoord.xyz;
 
 		float dither = texture2D(sMask, gl_FragCoord.xy * (1.0 / 8.0)).x;
-		vec3 step = (p1 - p0) / RAY_STEPS;
-		vec3 pos  = p0 + step * dither;
+		vec3 invScale = 1.0 / uPosScale[1].xyz;
+		vec3 wstep = ((p1 - p0) / RAY_STEPS) * invScale;
+		vec3 wpos  = (p0 - uPosScale[0].xyz) * invScale + wstep * dither;
 
 		float sum = 0.0;
 		for (float i = 0.0; i < RAY_STEPS; i++) {
-			vec3 wpos = (pos - uPosScale[0].xyz) / uPosScale[1].xyz;
 			vec2 tc = wpos.xz * 0.5 + 0.5;
 			float light = texture2D(sReflect, tc).x;
 			sum += light * (1.0 - (clamp(wpos.y, -1.0, 1.0) * 0.5 + 0.5));
-			pos += step;
+			wpos += wstep;
 		}
 		sum /= RAY_STEPS;
 		sum *= uParam.w;
@@ -384,11 +384,21 @@ vec3 calcNormal(vec2 tc, float base) {
 		float molten = fbm(q * 2.6 - vec2(t * 0.05, t * 0.03));
 
 	// the relief of the crust for the light
-		float e  = 0.02;
-		float h  = lavaHeight(q, t);
-		float hx = lavaHeight(q + vec2(e, 0.0), t);
-		float hz = lavaHeight(q + vec2(0.0, e), t);
-		vec3 normal = normalize(vec3((h - hx) * 6.0, 1.0, (h - hz) * 6.0));
+		float h = crust * (0.55 + 0.45 * fbm(q * 7.0)) + molten * 0.12;
+		#ifdef OPT_DERIVATIVES
+			float dhdx = dFdx(h);
+			float dhdy = dFdy(h);
+			vec2  dqdx = dFdx(q);
+			vec2  dqdy = dFdy(q);
+			float det  = dqdx.x * dqdy.y - dqdx.y * dqdy.x;
+			vec2  grad = abs(det) > 1e-8 ? vec2(dqdy.y * dhdx - dqdx.y * dhdy, -dqdy.x * dhdx + dqdx.x * dhdy) / det : vec2(0.0);
+			vec3 normal = normalize(vec3(-grad.x * 0.12, 1.0, -grad.y * 0.12));
+		#else
+			float e  = 0.02;
+			float hx = lavaHeight(q + vec2(e, 0.0), t);
+			float hz = lavaHeight(q + vec2(0.0, e), t);
+			vec3 normal = normalize(vec3((h - hx) * 6.0, 1.0, (h - hz) * 6.0));
+		#endif
 
 		vec3 viewVec = normalize(vViewVec);
 
@@ -411,15 +421,17 @@ vec3 calcNormal(vec2 tc, float base) {
 		vec3 color = mix(glow, rock, crust) + glow * crust * 0.15;
 
 	// the bubbles come up in the open lava only
-		vec3  burst  = vec3(0.0);
-		vec4  bubble = lavaBubbles(p, t, viewVec, burst);
-		float open   = 1.0 - smoothstep(0.1, 0.5, crust);
-		color = mix(color, bubble.xyz, bubble.w * open) + burst * open;
+		float open = 1.0 - smoothstep(0.1, 0.5, crust);
+		if (open > 0.01) {
+			vec3 burst  = vec3(0.0);
+			vec4 bubble = lavaBubbles(p, t, viewVec, burst);
+			color = mix(color, bubble.xyz, bubble.w * open) + burst * open;
+		}
 
 	// the haze of the distance, as on the rooms
 		float fog = max(0.0, length((uViewPos.xyz - vCoord) * uFogParams.w) - FOG_START_DIST * uFogParams.w);
 		fog *= fog;
-		color = mix(uFogParams.xyz, color, clamp(1.0 / exp(fog), 0.0, 1.0));
+		color = mix(uFogParams.xyz, color, clamp(exp(-fog), 0.0, 1.0));
 
 		return vec4(color, 1.0);
 	}

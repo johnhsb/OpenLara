@@ -641,6 +641,8 @@ struct MuzzleFlash : Controller {
         }
     }
 
+    virtual bool canFrustumCull() const { return false; }
+
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
         ASSERT(level->extra.muzzleFlash);
         ASSERT(owner);

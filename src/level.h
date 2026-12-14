@@ -459,13 +459,14 @@ struct Level : IGame {
         bool rebuildWater   = settings.detail.water    != Core::settings.detail.water;
         bool switchModels   = settings.detail.simple   != Core::settings.detail.simple;
 
-        bool rebuildBump    = settings.effects.bump     != Core::settings.effects.bump; // the normal maps go in the shaders
+        bool changeBump     = settings.effects.bump     != Core::settings.effects.bump;
+        bool rebuildBump    = (settings.effects.bump != 0) != (Core::settings.effects.bump != 0); // only toggle OPT_NORMALMAP on/off
         bool changeHaze     = settings.effects.fog      != Core::settings.effects.fog ||
                               settings.effects.fogColor != Core::settings.effects.fogColor;
 
         bool rebuildShaders = rebuildWater || rebuildAmbient || rebuildShadows || rebuildBump;
 
-        bool redraw = memcmp(&settings.detail, &Core::settings.detail, sizeof(settings.detail)) != 0 || rebuildBump || changeHaze;
+        bool redraw = memcmp(&settings.detail, &Core::settings.detail, sizeof(settings.detail)) != 0 || changeBump || changeHaze;
 
         bool toggleVR = (settings.detail.stereo == Core::Settings::STEREO_VR) ^ (Core::settings.detail.stereo == Core::Settings::STEREO_VR);
 
@@ -683,7 +684,7 @@ struct Level : IGame {
             Core::lightColor[3] = vec4(0, 0, 0, 1);
         }
 
-        if (type == Shader::SPRITE) {
+        if (type == Shader::SPRITE && mesh->transparent != 2) {
             alphaTest = true;
         }
 
@@ -2937,7 +2938,7 @@ struct Level : IGame {
             if (level.extra.sky == -1)
                 return;
 
-            if (Core::settings.detail.lighting < Core::Settings::HIGH || !Core::support.tex3D) {
+            if (Core::pass == Core::passAmbient || Core::settings.detail.lighting < Core::Settings::HIGH || !Core::support.tex3D) {
                 type = Shader::DEFAULT; // the original sky
             } else {
                 type = Shader::SKY_CLOUDS;
@@ -3101,7 +3102,7 @@ struct Level : IGame {
             vec3 center = room.getCenter();
             int ambient = room.getAmbient(int(center.x), int(center.y), int(center.z));
 
-            setRoomParams(roomIndex, Shader::ROOM, 1.0f, intensityf(ambient), 0.0f, 1.0f, transp == 1);
+            setRoomParams(roomIndex, Shader::ROOM, 1.0f, intensityf(ambient), Core::getBump(), 1.0f, transp == 1);
             if (transp == 2)
                 Core::setFog(FOG_NONE); // additive room quads (e.g. TR3 dark hidden platforms) must not glow from distance fog
 
@@ -3243,7 +3244,15 @@ struct Level : IGame {
         if (entity.type == TR::Entity::CRYSTAL)
             type = Shader::MIRROR;
 
+        bool preCulled = false;
         if (isModel) { // model
+            if (!controller->explodeMask && !entity.isLara() && !entity.isActor() && controller->canFrustumCull() && camera->frustum) {
+                Box box = controller->animation.getBoundingBox(vec3(0, 0, 0), 0);
+                if (!camera->frustum->isVisible(controller->getMatrix(), box.min, box.max))
+                    return;
+                preCulled = true;
+            }
+
             ASSERT(controller->intensity >= 0.0f);
 
             float glow = getInteractGlow(entity, controller);
@@ -3288,7 +3297,7 @@ struct Level : IGame {
             }
         }
 
-        controller->render(camera->frustum, mesh, type, room.flags.water);
+        controller->render(preCulled ? NULL : camera->frustum, mesh, type, room.flags.water);
     }
 
     // the floor of the boat is the hull bottom, below the water surface OpenLara draws (the original draws none), keep
@@ -3780,16 +3789,18 @@ struct Level : IGame {
             renderEntitiesTransp(transp);
 
         #ifndef FFP
-            Core::setFog(FOG_NONE);
-            Core::whiteTex->bind(sDiffuse);
-            Core::setBlendMode(bmMult);
-            for (int i = 0; i < level.entitiesCount; i++) {
-                TR::Entity &entity = level.entities[i];
-                Controller *controller = (Controller*)entity.controller;
-                if (controller && controller->flags.rendered && controller->getEntity().castShadow())
-                    controller->renderShadow(mesh);
+            if (Core::pass == Core::passCompose) {
+                Core::setFog(FOG_NONE);
+                Core::whiteTex->bind(sDiffuse);
+                Core::setBlendMode(bmMult);
+                for (int i = 0; i < level.entitiesCount; i++) {
+                    TR::Entity &entity = level.entities[i];
+                    Controller *controller = (Controller*)entity.controller;
+                    if (controller && controller->flags.rendered && controller->getEntity().castShadow())
+                        controller->renderShadow(mesh);
+                }
+                Core::setBlendMode(bmNone);
             }
-            Core::setBlendMode(bmNone);
         #endif
         }
 
@@ -3921,10 +3932,14 @@ struct Level : IGame {
         for (int i = 0; i < room.portalsCount; i++) {
             TR::Room::Portal &p = room.portals[i];
 
-            if (Core::pass == Core::passCompose && water && waterCache && (level.rooms[to].flags.water ^ level.rooms[p.roomIndex].flags.water))
-                waterCache->setVisible(to, p.roomIndex);
+            bool visiblePortal = (from != p.roomIndex) && checkPortal(room, p, view, clipPort);
 
-            if (from != room.portals[i].roomIndex && checkPortal(room, p, view, clipPort))
+            if (Core::pass == Core::passCompose && water && waterCache && (level.rooms[to].flags.water ^ level.rooms[p.roomIndex].flags.water)) {
+                if (visiblePortal || (to == camera->getRoomIndex() && abs(Core::viewPos.y - (room.getOffset().y + p.vertices[0].y)) < 1024.0f))
+                    waterCache->setVisible(to, p.roomIndex);
+            }
+
+            if (visiblePortal)
                 getVisibleRooms(roomsList, roomsCount, to, p.roomIndex, clipPort, water, count + 1);
         }
     }
@@ -4198,7 +4213,7 @@ struct Level : IGame {
             setupBinding();
         }
 
-        if (!camera->isUnderwater())
+        if (Core::pass != Core::passShadow && !camera->isUnderwater())
             renderAdditive(roomsList, roomsCount);
     
         Core::setFog(FOG_NONE);
@@ -4287,9 +4302,6 @@ struct Level : IGame {
         m = bias * m;
 
         Core::mLightProj = m;
-
-        camera->frustum->pos = Core::viewPos.xyz();
-        camera->frustum->calcPlanes(Core::mViewProj);
 
         setup();
         renderView(roomIndex, false, false);

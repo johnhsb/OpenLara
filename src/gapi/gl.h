@@ -623,40 +623,44 @@ namespace GAPI {
                 sprintf(defines + strlen(defines), "#define %s\n", DefineName[def[i]]);
             }
 
-            sprintf(defines + strlen(defines), "#define SHADOW_SIZE %d.0\n", SHADOW_TEX_SIZE);
-
-            #ifdef MERGE_MODELS
-                strcat(defines, "#define MESH_SKINNING\n");
-            #endif
-
-            // etnaviv driver has no sin/cos/abs implementation
-            #if !defined(_OS_GCW0) 
-                strcat(defines, "#define VERT_CAUSTICS\n");
-            #endif
-
-            #if defined(_OS_RPI) || defined(_OS_CLOVER) || defined(_OS_GCW0) || (defined (__SDL2__) && defined(_GAPI_GLES))
-                strcat(defines, "#define OPT_VLIGHTPROJ\n");
-                strcat(defines, "#define OPT_VLIGHTVEC\n");
-                strcat(defines, "#define OPT_SHADOW_ONETAP\n");
-            #endif
-
-            if (support.tex3D) {
-                strcat(defines, "#define OPT_TEXTURE_3D\n");
+            if (pass == Core::passCompose || pass == Core::passShadow) {
+                #ifdef MERGE_MODELS
+                    strcat(defines, "#define MESH_SKINNING\n");
+                #endif
             }
 
-            sprintf(defines + strlen(defines), "#define FOG_START_DIST %.1f\n", Core::fogStartDist);
+            if (pass == Core::passCompose) {
+                sprintf(defines + strlen(defines), "#define SHADOW_SIZE %d.0\n", SHADOW_TEX_SIZE);
 
-            if (Core::normalMapping && Core::getBump() > 0.0f) {
-                strcat(defines, "#define OPT_NORMALMAP\n");
-                sprintf(defines + strlen(defines), "#define BUMP_STRENGTH %.3f\n", Core::getBump());
+                // etnaviv driver has no sin/cos/abs implementation
+                #if !defined(_OS_GCW0) 
+                    strcat(defines, "#define VERT_CAUSTICS\n");
+                #endif
+
+                #if defined(_OS_RPI) || defined(_OS_CLOVER) || defined(_OS_GCW0) || (defined (__SDL2__) && defined(_GAPI_GLES))
+                    strcat(defines, "#define OPT_VLIGHTPROJ\n");
+                    strcat(defines, "#define OPT_VLIGHTVEC\n");
+                    strcat(defines, "#define OPT_SHADOW_ONETAP\n");
+                #endif
+
+                sprintf(defines + strlen(defines), "#define FOG_START_DIST %.1f\n", Core::fogStartDist);
+
+                if (Core::normalMapping && Core::getBump() > 0.0f) {
+                    strcat(defines, "#define OPT_NORMALMAP\n");
+                }
+
+                #ifndef _OS_CLOVER
+                    // TODO: only for non Mali-400?
+                    strcat(defines, "#define OPT_TRAPEZOID\n");
+                    if (Core::settings.detail.water > Core::Settings::LOW)
+                        strcat(defines, "#define OPT_UNDERWATER_FOG\n");
+                #endif
+            } else if (pass == Core::passWater) {
+                sprintf(defines + strlen(defines), "#define FOG_START_DIST %.1f\n", Core::fogStartDist);
+                if (support.derivatives) {
+                    strcat(defines, "#define OPT_DERIVATIVES\n");
+                }
             }
-
-            #ifndef _OS_CLOVER
-                // TODO: only for non Mali-400?
-                strcat(defines, "#define OPT_TRAPEZOID\n");
-                if (Core::settings.detail.water > Core::Settings::LOW)
-                    strcat(defines, "#define OPT_UNDERWATER_FOG\n");
-            #endif
 
             char fileName[255];
         // generate shader file path
@@ -843,8 +847,13 @@ namespace GAPI {
         TexFormat  fmt;
         uint32     opt;
         GLenum     target;
+        GLuint     fbo[6];
+        uint32     fboGen[6];
 
-        Texture(int width, int height, int depth, uint32 opt) : ID(0), width(width), height(height), depth(depth), origWidth(width), origHeight(height), origDepth(depth), fmt(FMT_RGBA), opt(opt) {}
+        Texture(int width, int height, int depth, uint32 opt) : ID(0), width(width), height(height), depth(depth), origWidth(width), origHeight(height), origDepth(depth), fmt(FMT_RGBA), opt(opt) {
+            memset(fbo, 0, sizeof(fbo));
+            memset(fboGen, 0, sizeof(fboGen));
+        }
 
         void init(void *data) {
             ASSERT((opt & OPT_PROXY) == 0);
@@ -896,6 +905,15 @@ namespace GAPI {
         }
 
         void deinit() {
+            #ifndef FFP
+                for (int i = 0; i < 6; i++) {
+                    if (fbo[i]) {
+                        glDeleteFramebuffers(1, &fbo[i]);
+                        fbo[i] = 0;
+                        fboGen[i] = 0;
+                    }
+                }
+            #endif
             if (ID) {
                 glDeleteTextures(1, &ID);
             }
@@ -1159,8 +1177,10 @@ namespace GAPI {
 
 
     GLuint FBO, defaultFBO;
+    uint32 rtCacheGen;
     struct RenderTargetCacheItem {
         GLuint  ID;
+        uint32  gen;
         int     width;
         int     height;
     };
@@ -1396,6 +1416,7 @@ namespace GAPI {
     #else 
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, (GLint*)&defaultFBO);
         glGenFramebuffers(1, &FBO);
+        rtCacheGen = 0;
 
         char extHeader[256];
         GLSL_HEADER_VERT[0] = GLSL_HEADER_FRAG[0] = extHeader[0] = 0;
@@ -1556,6 +1577,7 @@ namespace GAPI {
         }
 
         RenderTargetCacheItem item;
+        item.gen    = ++rtCacheGen;
         item.width  = width;
         item.height = height;
 
@@ -1570,6 +1592,7 @@ namespace GAPI {
         if (!target) { // may be a null
             glBindFramebuffer(GL_FRAMEBUFFER, defaultFBO);
         } else {
+            ASSERT(face >= 0 && face < 6);
             GLenum texTarget = GL_TEXTURE_2D;
             if (target->opt & OPT_CUBEMAP) {
                 texTarget = GL_TEXTURE_CUBE_MAP_POSITIVE_X + face;
@@ -1578,13 +1601,24 @@ namespace GAPI {
             bool depth = target->fmt == FMT_DEPTH || target->fmt == FMT_SHADOW;
 
             int rtIndex = cacheRenderTarget(!depth, target->width, target->height);
+            RenderTargetCacheItem &rt = rtCache[!depth].items[rtIndex];
 
-            glBindFramebuffer(GL_FRAMEBUFFER, FBO);
-            glFramebufferTexture2D    (GL_FRAMEBUFFER, depth ? GL_DEPTH_ATTACHMENT  : GL_COLOR_ATTACHMENT0, texTarget,       target->ID, 0);
-            glFramebufferRenderbuffer (GL_FRAMEBUFFER, depth ? GL_COLOR_ATTACHMENT0 : GL_DEPTH_ATTACHMENT,  GL_RENDERBUFFER, rtCache[!depth].items[rtIndex].ID);
-            GLuint status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-            if (status != GL_FRAMEBUFFER_COMPLETE) {
-                LOG("status: 0x%04X\n", (int)status);
+            if (!target->fbo[face]) {
+                glGenFramebuffers(1, &target->fbo[face]);
+            }
+
+            glBindFramebuffer(GL_FRAMEBUFFER, target->fbo[face]);
+
+            if (target->fboGen[face] != rt.gen) {
+                glFramebufferTexture2D    (GL_FRAMEBUFFER, depth ? GL_DEPTH_ATTACHMENT  : GL_COLOR_ATTACHMENT0, texTarget,       target->ID, 0);
+                glFramebufferRenderbuffer (GL_FRAMEBUFFER, depth ? GL_COLOR_ATTACHMENT0 : GL_DEPTH_ATTACHMENT,  GL_RENDERBUFFER, rt.ID);
+                target->fboGen[face] = rt.gen;
+                #ifdef _DEBUG
+                    GLuint status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+                    if (status != GL_FRAMEBUFFER_COMPLETE) {
+                        LOG("status: 0x%04X\n", (int)status);
+                    }
+                #endif
             }
         }
     }

@@ -51,14 +51,9 @@ uniform vec4 uFogParams; // the haze of the level, the sky goes into it at the h
 		#define cloudsUp    uPosScale[1].xyz
 
 		// based on https://www.shadertoy.com/view/XsVGz3 / https://www.shadertoy.com/view/XslGRr
-		float noise3D(vec3 p) {
-			p = p * 0.15 + skyWind;
-			return texture3D(sNormal, p).x;
-		}
-
-		float density(vec3 pos) {
-			float den = noise3D(pos) * 3.0 - 2.0 + (pos.y - MIN_HEIGHT);
-			float edge = 1.0 - smoothstep(MIN_HEIGHT, MAX_HEIGHT, pos.y);
+		float density(vec3 pUV, float y) {
+			float den = texture3D(sNormal, pUV).x * 3.0 - 2.0 + (y - MIN_HEIGHT);
+			float edge = 1.0 - smoothstep(MIN_HEIGHT, MAX_HEIGHT, y);
 			den = clamp(den * edge * edge, 0.0, 1.0);
 			return den;
 		}
@@ -66,15 +61,20 @@ uniform vec4 uFogParams; // the haze of the level, the sky goes into it at the h
 		vec3 raymarching(vec3 dir, float t0, float t1, vec3 backCol) {
 			float dither = texture2D(sMask, gl_FragCoord.xy * (1.0 / 8.0)).x;
 
-			vec3 step = dir * ((t1 - t0) / STEPS);
-			vec3 pos  = dir * t0 + step * dither;
-			vec4 sum  = vec4(0.0);
+			vec3 step    = dir * ((t1 - t0) / STEPS);
+			vec3 pos     = dir * t0 + step * dither;
+			vec3 pUV     = pos * 0.15 + skyWind;
+			vec3 stepUV  = step * 0.15;
+			vec3 sunUV   = (0.3 * 0.15) * sunDir;
+			float sunDY  = 0.3 * sunDir.y;
+			float y      = pos.y;
+			vec4 sum     = vec4(0.0);
 
 			for (float i = 0.0; i < STEPS; i++) {
-				float den = density(pos);
+				float den = density(pUV, y);
 
 				if (den > 0.01) {
-					float dif = max(0.0, den - density(pos + 0.3 * sunDir)) * 4.0;
+					float dif = max(0.0, den - density(pUV + sunUV, y + sunDY)) * 4.0;
 
 					vec4 col = vec4(mix(cloudsUp, cloudsDown, den), den);
 					vec3 lin = sunColor * dif + 1.0;
@@ -84,9 +84,11 @@ uniform vec4 uFogParams; // the haze of the level, the sky goes into it at the h
 					col.a   *= 0.5;
 					col.rgb *= col.a;
 					sum = sum + col * (1.0 - sum.a);
+					if (sum.a > 0.98) break;
 				}
 
-				pos += step;
+				pUV += stepUV;
+				y   += step.y;
 			}
 
 			sum = clamp(sum, 0.0, 1.0);
@@ -119,9 +121,8 @@ uniform vec4 uFogParams; // the haze of the level, the sky goes into it at the h
 			float sun = clamp(sunSize + dot(sunDir, dir), 0.0, 1.0);
 			col += sunColor * pow(sun, sunGlare);
 
-			vec2 dist = vec2(MIN_HEIGHT, MAX_HEIGHT) / dir.y;
-
-			if (dist.x > 0.0) {
+			if (dir.y > 0.03) {
+				vec2 dist = vec2(MIN_HEIGHT, MAX_HEIGHT) / dir.y;
 				col = raymarching(dir, dist.x, dist.y, col);
 			}
 		#endif

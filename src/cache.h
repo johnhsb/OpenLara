@@ -140,7 +140,7 @@ struct ShaderCache {
 
         #define SD_ADD(x) (def[defCount++] = SD_##x)
 
-        if (Core::settings.detail.shadows) {
+        if (Core::settings.detail.shadows && (pass == Core::passCompose || pass == Core::passShadow)) {
             if (Core::support.shadowSampler) {
                 SD_ADD(SHADOW_SAMPLER);
             } else {
@@ -318,27 +318,31 @@ struct AmbientCache {
     }
 
     void processQueue() {
+        if (!tasksCount)
+            return;
+
         game->setupBinding();
 
-        for (int i = 0; i < tasksCount; i++) {
-            Task &task = tasks[i];
-            
-            bool needFlip = task.flip != level->state.flags.flipped;
-           
-            if (needFlip) game->flipMap(false);
+        // Time-slice ambient cubemap probes to 1 per frame to avoid multi-readback frame spikes
+        Task task = tasks[0];
+        for (int i = 1; i < tasksCount; i++)
+            tasks[i - 1] = tasks[i];
+        tasksCount--;
 
-            int sector = task.sector;
-            if (task.flip) {
-                TR::Room &r = level->rooms[task.room];
-                sector -= r.xSectors * r.zSectors;
-            }
+        bool needFlip = task.flip != level->state.flags.flipped;
 
-            renderAmbient(task.room, sector, &task.cube->colors[0]);
-            if (needFlip) game->flipMap(false);
+        if (needFlip) game->flipMap(false);
 
-            task.cube->status = Cube::READY;
+        int sector = task.sector;
+        if (task.flip) {
+            TR::Room &r = level->rooms[task.room];
+            sector -= r.xSectors * r.zSectors;
         }
-        tasksCount = 0;
+
+        renderAmbient(task.room, sector, &task.cube->colors[0]);
+        if (needFlip) game->flipMap(false);
+
+        task.cube->status = Cube::READY;
     }
 
     Cube* getAmbient(int roomIndex, int x, int z) {
