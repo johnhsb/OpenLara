@@ -1468,14 +1468,22 @@ struct KeyHole : Controller {
     virtual bool activate() {
         if (!Controller::activate()) return false;
         flags.active = TR::ACTIVE;
+        updateModel();
         deactivate();
         return true;
     }
 
+    virtual void setSaveData(const SaveEntity &data) {
+        Controller::setSaveData(data);
+        updateModel();
+    }
+
     virtual const TR::Model* getModel() {
         if (getEntity().isPuzzleHole() && flags.active == TR::ACTIVE) {
-            int doneIdx = TR::Level::convToInv(TR::Entity::getItemForHole(getEntity().type)) - TR::Entity::INV_PUZZLE_1;
-            return &level->models[level->extra.puzzleDone[doneIdx]];
+            int doneIdx   = TR::Level::convToInv(TR::Entity::getItemForHole(getEntity().type)) - TR::Entity::INV_PUZZLE_1;
+            int doneModel = level->extra.puzzleDone[doneIdx];
+            if (doneModel > -1)
+                return &level->models[doneModel];
         }
         return Controller::getModel();
     }

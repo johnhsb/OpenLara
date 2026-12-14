@@ -219,6 +219,7 @@ struct Controller {
         animation.setModel(model);
         delete[] joints;
         joints = new Basis[model->mCount];
+        jointsFrame = -1;
     }
 
     bool fixRoomIndex() { // TODO: remove this and fix braid
