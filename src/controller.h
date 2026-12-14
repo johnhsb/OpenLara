@@ -177,7 +177,28 @@ struct Controller {
         jointsFrame = -1;
 
         specular   = 0.0f;
-        intensity  = e.intensity == -1 ? -1.0f : intensityf(e.intensity);
+        if (e.intensity == -1) {
+            intensity = -1.0f;
+        } else if (level->version & TR::VER_TR3) {
+            // TR3 stores fixed entity lighting as 15-bit RGB555 (0..31 -> 0..1; compose.glsl already applies 2x),
+            // modulated by the mesh's internal per-vertex shade (8192 - shade) / 8192 when nCount < 0
+            Color16 c(uint16(e.intensity));
+            intensity = float(c.r + c.g + c.b) / (3.0f * 31.0f);
+            if (m && m->mCount > 0) {
+                int meshIndex = level->meshOffsets[m->mStart];
+                if (meshIndex >= 0) {
+                    const TR::Mesh &mesh = level->meshes[meshIndex];
+                    if (mesh.internalLight && mesh.vCount > 0) {
+                        float sum = 0.0f;
+                        for (int i = 0; i < mesh.vCount; i++)
+                            sum += float(8192 - clamp(int(uint16(mesh.vertices[i].coord.w)), 0, 8191));
+                        intensity *= (sum / float(mesh.vCount)) / 8192.0f;
+                    }
+                }
+            }
+        } else {
+            intensity = intensityf(e.intensity);
+        }
         timer      = 0.0f;
         ambient[0] = ambient[1] = ambient[2] = ambient[3] = ambient[4] = ambient[5] = vec4(intensityf(getRoom().ambient));
         targetLight = NULL;
