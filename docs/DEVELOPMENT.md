@@ -403,6 +403,26 @@ Original 30 fps reference constants (verified on Offshore Rig room 22 benchmark 
 | Slope sliding slower than original (*Temple of Xian* boulder caught up 2–3× fast) | Animation speed (`50`) applied along slope hypotenuse gave horizontal speed 28–40 on steep slopes | Normalize slide vector by horizontal magnitude so level speed equals full animation speed | `d6b3beb` |
 | Look camera of the original (`M_Look`, `1536` behind mid-body, `0ebe8e8`) was too far for looking about | Matching `M_LOOK_DISTANCE` left too much body in view | Reverted to `512` behind the head; switch to Lara's eyes when pushed within `256` (back out above `384`) | `b0f5001` |
 
+### 8.9 Lighting & Shading Pipeline
+
+Reference for OpenLara's unified lighting scale across rooms, static meshes, and entities ([compose.glsl](../src/shaders/compose.glsl), [format.h](../src/format.h), [mesh.h](../src/mesh.h), [controller.h](../src/controller.h), [level.h](../src/level.h)):
+
+- **Global 2× shader multiplier**: `compose.glsl` applies `vDiffuse.xyz *= 2.0;` to **both** `TYPE_ROOM` and `TYPE_ENTITY`. In OpenLara's normalized `0..1` light scale (`aLight`, `uMaterial.y`, `uAmbient`), **`0.5` is neutral 1.0× texture brightness** and **`1.0` is 2.0× overbright**. Any 15-bit RGB555 (`0..31`) value must be normalized by **`31.0`** (not `16.0`), matching `Color16 → Color32` (`16/31 ≈ 0.516 → ×2.0 ≈ 1.03` neutral).
+
+| Geometry / Source | Shader Type & Inputs | TR1 / TR2 Format & Conversion | TR3 Format & Conversion |
+|---|---|---|---|
+| **Room vertices** | `TYPE_ROOM` (`aLight` → `vLightMap`) | Inverted 13-bit `0..0x1FFF` (`0` = brightest) → `255 - (l >> 5)` | 15-bit RGB555 (`Color16`, `0..31` → `0..255`) |
+| **Static meshes** (baked into room) | `TYPE_ROOM` (`aLight`, ignores `uAmbient`) | Inverted `0..0x1FFF` + additive per-vertex internal shade `clamp(l + ((4096 - shade) >> 5), 0, 255)` (`shades` in `2048..6137`, centered at `4096`) | 15-bit RGB555 `m.color` × multiplicative internal shade `(l * (8192 - shade)) >> 13` (`shades` in `0..8191`, full range) |
+| **Dynamic entities** (`e.intensity == -1`) | `TYPE_ENTITY` (`aColor`, `uAmbient[6]`, `uLightColor[0..3]`; ignores `aLight`) | `Controller::updateLights()` → `intensityf(room.ambient)` + `AmbientCache` cube (flat `uMaterial.y` for doors, blocks, pickups) + point lights | Same (`room.ambient` + `AmbientCache` / flat ambient + point lights) |
+| **Fixed-intensity entities** (`e.intensity != -1`) | `TYPE_ENTITY` (flat `uAmbient = uMaterial.y` for doors/blocks) | `intensityf(e.intensity)` (`0..0x1FFF` inverted) | 15-bit RGB555 `(r+g+b) / (3 * 31)` in `Controller`, multiplied by mesh average `(8192 - shade) / 8192` when `mesh.internalLight` is true |
+
+- **Internal per-vertex shades (`nCount < 0`, `TR::Mesh::internalLight`)**:
+  - `initMesh()` reads per-vertex shades (`0..8191`, `0` = brightest, `8191` = darkest) into `v.coord.w` and records `mesh.internalLight = (nCount < 0)`. Do **not** rely on `v.normal.w == 0` in `buildMesh()` because `buildMesh()` overwrites `v.normal.w` in place with `f.triangle ? 1 : 0` on the shared `TR::Mesh`. Zero normals are reconstructed as face normals by `RECALC_ZERO_NORMALS`.
+  - **Do not bake `internalLight` into `aColor` for `TYPE_ENTITY` in `buildMesh()`**: in TR3, the 6 models with `nCount < 0` (`TRAP_BOULDER`, `BLOCK_4`, `DOOR_2/3/5/7`) are shared between 83 fixed-intensity (`e.intensity != -1`) and 268 dynamic-intensity (`e.intensity == -1`) instances (plus `MUZZLE_FLASH_MP5`). Dynamic instances already derive room-matched `intensity` from `room.ambient`; baking `0.5×` into `aColor` would halve their brightness. Applying the average internal shade factor only inside `Controller`'s `e.intensity != -1 && VER_TR3` branch keeps dynamic entities, inventory items, and TR1/TR2 completely unaffected.
+- **Additive room quads (`transp == 2`)**: Disable distance fog (`Core::setFog(FOG_NONE)` in `Level::renderRoom`) so dark additive quads (e.g. TR3 hidden platforms) do not glow with the fog color.
+- **Per-room dynamic lights (`Core::lightPos[3]`)**: `EffectLight` (flames, torches, crystals, explosions) registers on a single room via `room.addDynLight()`. To avoid sharp cutoffs at room portals, `Level::getRoomDynLight()` falls back to the strongest portal-adjacent room light (up to 2 portal hops) whose radius reaches the portal quad, letting `compose.glsl` attenuate smoothly across room boundaries.
+- **Flipmap static lighting note**: Some TR3 alternate rooms store intentionally or accidentally different static mesh `col1` values (e.g. *Temple Ruins* R133/R134 `0x1084` vs flipped R155/R156 `0x3def`); per-vertex internal shading (`buildMesh`) provides the expected vertical/recessed falloff without overriding level data.
+
 ---
 
 ## 9. Debugging & Testing Procedures

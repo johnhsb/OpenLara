@@ -404,6 +404,26 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | 경사 미끄러짐이 원작보다 느림(*시안의 사원* 볼이 2~3배 빨리 따라잡음) | 애니메이션 속도(`50`)를 경사면 빗변에 적용해 가파른 경사에서 수평 28~40으로 느려짐 | 경사 벡터를 수평 크기로 정규화해 수평 속도가 애니메이션 속도와 같게 유지 | `d6b3beb` |
 | 원작(`M_Look`)대로 몸체 기준점 뒤 `1536`에 둔 Look 카메라(`0ebe8e8`)가 둘러보기에 너무 멂 | `M_LOOK_DISTANCE`를 그대로 따라 몸이 화면을 많이 가림 | 머리 뒤 `512`로 되돌리고, `256` 안으로 밀리면 라라의 눈 위치로 전환(`384` 초과 시 복귀) | `b0f5001` |
 
+### 8.9 조명·음영 메커니즘
+
+방·정적 메쉬·엔티티 전반에 걸친 OpenLara 조명 파이프라인 기준입니다([compose.glsl](../src/shaders/compose.glsl), [format.h](../src/format.h), [mesh.h](../src/mesh.h), [controller.h](../src/controller.h), [level.h](../src/level.h)).
+
+- **셰이더 전역 2배 증폭**: `compose.glsl`은 `TYPE_ROOM`과 `TYPE_ENTITY` **모두**에 `vDiffuse.xyz *= 2.0;`을 적용합니다. 따라서 OpenLara의 `0..1` 정규화 조명 공간(`aLight`, `uMaterial.y`, `uAmbient`)에서는 **`0.5`가 중립(텍스처 원색 1.0×)** 이고 **`1.0`은 2.0× 과노출**입니다. TR3의 15비트 RGB555(`0..31`) 값을 실수로 바꿀 때는 `Color16 → Color32`와 동일하게 반드시 **`31.0`** 으로 나눠야 합니다(`16.0`으로 나누면 셰이더 `× 2.0`과 겹쳐 2배 과노출됨).
+
+| 대상 | 셰이더 타입 및 입력 | TR1 / TR2 형식과 변환 | TR3 형식과 변환 |
+|---|---|---|---|
+| **방 정점** | `TYPE_ROOM` (`aLight` → `vLightMap`) | 반전 13비트 `0..0x1FFF`(`0`=최대 밝기) → `255 - (l >> 5)` | 15비트 RGB555 (`Color16`, `0..31` → `0..255`) |
+| **정적 메쉬** (방에 베이크) | `TYPE_ROOM` (`aLight` 사용, `uAmbient` 미사용) | 반전 `0..0x1FFF` + 정점별 내부 음영 가감 `clamp(l + ((4096 - shade) >> 5), 0, 255)` (`shades` 범위 `2048..6137`, 중심 `4096`) | 15비트 RGB555 `m.color` × 정점별 내부 음영 곱셈 `(l * (8192 - shade)) >> 13` (`shades` 전 범위 `0..8191`) |
+| **동적 엔티티** (`e.intensity == -1`) | `TYPE_ENTITY` (`aColor`, `uAmbient[6]`, `uLightColor[0..3]`; `aLight` 미사용) | `Controller::updateLights()` → `intensityf(room.ambient)` + `AmbientCache` 큐브(문·블럭·픽업은 균일 `uMaterial.y`) + 점광원 | 동일 (`room.ambient` + `AmbientCache`/균일 앰비언트 + 점광원) |
+| **고정 조명 엔티티** (`e.intensity != -1`) | `TYPE_ENTITY` (문·블럭은 균일 `uAmbient = uMaterial.y`) | `intensityf(e.intensity)` (`0..0x1FFF` 반전) | `Controller`에서 15비트 RGB555 `(r+g+b) / (3 * 31)` 계산 후 `mesh.internalLight`일 때 평균 내부 음영 `(8192 - shade) / 8192` 곱셈 |
+
+- **정점별 내부 음영 (`nCount < 0`, `TR::Mesh::internalLight`)**:
+  - `initMesh()`가 정점별 내부 음영(`0..8191`, `0`=가장 밝음, `8191`=가장 어두움)을 `v.coord.w`에 저장하고 `mesh.internalLight = (nCount < 0)` 플래그를 기록합니다. `buildMesh()`가 공유 `TR::Mesh`의 `v.normal.w`를 `f.triangle ? 1 : 0`으로 제자리 덮어쓰므로 `v.normal.w == 0`으로 판별하면 안 됩니다. 영벡터 법선은 `RECALC_ZERO_NORMALS`에서 면 법선으로 복원됩니다.
+  - **`TYPE_ENTITY`의 `aColor`에 `internalLight`를 직접 곱하지 말 것**: TR3에서 `nCount < 0`인 6개 모델(`TRAP_BOULDER`, `BLOCK_4`, `DOOR_2/3/5/7`)은 고정 조명(`e.intensity != -1`) 83개와 동적 조명(`e.intensity == -1`) 268개가 모델 메쉬를 공유합니다(`MUZZLE_FLASH_MP5` 포함). 동적 인스턴스는 이미 `room.ambient` 기반 밝기를 쓰므로 `buildMesh()`에서 `aColor`를 줄이면 동적 바위·문·블럭과 총구 섬광이 절반으로 어두워집니다. `Controller`의 `e.intensity != -1 && VER_TR3` 분기에서만 평균 내부 음영 계수를 곱하면 다른 객체나 TR1·TR2에 전혀 영향을 주지 않습니다.
+- **가산 블렌딩 방 쿼드 (`transp == 2`)**: `Level::renderRoom()`에서 거리 안개를 끄지 않으면(`Core::setFog(FOG_NONE)`) 어두운 가산 쿼드(예: TR3 숨겨진 발판)가 안개 색으로 빛납니다.
+- **방별 동적 광원 (`Core::lightPos[3]`)**: `EffectLight`(불기둥·횃불·크리스탈·폭발)는 한 방의 `room.addDynLight()`에만 등록됩니다. 포털 경계에서 빛이 칼같이 끊기지 않도록 `Level::getRoomDynLight()`가 자체 동적 광원이 없는 방에서 포털 인접 방(최대 2홉) 중 반경이 포털에 닿는 가장 강한 광원을 조회해 `compose.glsl`의 거리 감쇠가 방 경계를 넘어 자연스럽게 이어지도록 합니다.
+- **플립맵 정적 메쉬 데이터 특성**: TR3 일부 alternate 방은 원본 레벨 파일 자체에서 정적 메쉬 `col1` 값이 플립 전과 다르게 저장되어 있습니다(예: *사원 폐허* R133/R134 `0x1084` vs R155/R156 `0x3def`). 임의로 레벨 색을 덮어쓰지 않고 정점별 내부 음영(`buildMesh`)을 정상 적용해 원작과 같은 상하·음각 명암을 재현합니다.
+
 ---
 
 ## 9. 디버깅·테스트 절차
