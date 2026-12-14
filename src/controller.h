@@ -1564,6 +1564,10 @@ struct Controller {
         game->getMesh()->addDynSprite(level->spriteSequences[-(getEntity().modelIndex + 1)].sStart + frame, short3(int16(p.x), int16(p.y), int16(p.z)), false, false, color, color);
     }
 
+    virtual bool canFrustumCull() const {
+        return true;
+    }
+
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
         if (getEntity().modelIndex < 0) {
             renderSprite(0);

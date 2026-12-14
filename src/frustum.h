@@ -29,15 +29,10 @@ struct Frustum {
         for (int i = start; i < start + count; i++) {
             const vec3 &n =  planes[i].xyz();
             const float d = -planes[i].w;
-
-            if (n.dot(max) < d && 
-                n.dot(min) < d &&
-                n.dot(vec3(min.x, max.y, max.z)) < d &&
-                n.dot(vec3(max.x, min.y, max.z)) < d &&
-                n.dot(vec3(min.x, min.y, max.z)) < d &&
-                n.dot(vec3(max.x, max.y, min.z)) < d &&
-                n.dot(vec3(min.x, max.y, min.z)) < d &&
-                n.dot(vec3(max.x, min.y, min.z)) < d)
+            vec3 p(n.x >= 0.0f ? max.x : min.x,
+                   n.y >= 0.0f ? max.y : min.y,
+                   n.z >= 0.0f ? max.z : min.z);
+            if (n.dot(p) < d)
                 return false;
         }
         return true;

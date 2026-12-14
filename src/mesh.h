@@ -181,6 +181,7 @@ struct MeshBuilder {
     MeshRange plane;
 
     int transparent;
+    bool hasMidasHand;
 
     #ifdef SPLIT_BY_TILE
         uint16 curTile, curClut;
@@ -192,7 +193,13 @@ struct MeshBuilder {
         BLEND_ADD   = 4,
     };
 
-    MeshBuilder(TR::Level *level, Texture *atlas) : atlas(atlas), level(level), animTexNext(NULL), animTexFrac(0.0f) {
+    MeshBuilder(TR::Level *level, Texture *atlas) : atlas(atlas), level(level), animTexNext(NULL), animTexFrac(0.0f), hasMidasHand(false) {
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            if (level->entities[i].type == TR::Entity::MIDAS_HAND) {
+                hasMidasHand = true;
+                break;
+            }
+        }
     // the texture each animated one shows next (the one after it in its range)
         if (level->animTexturesCount && level->objectTexturesCount) {
             animTexNext = new uint16[level->objectTexturesCount];
@@ -1076,10 +1083,10 @@ struct MeshBuilder {
 
             if (f.water || f.lava) continue;
 
-            CHECK_ROOM_NORMAL(f);
-
             if (!(blendMask & getBlendMask(t.attribute)))
                 continue;
+
+            CHECK_ROOM_NORMAL(f);
 
             if (dyn && t.animated) {
                 ASSERT(dyn->count < 0xFFFF);
@@ -1125,6 +1132,8 @@ struct MeshBuilder {
     // the giant hand of Palace Midas is made of the static meshes around the MIDAS_HAND entity (a small mesh inside the
     // palm), lit up a fixed step like the other things Lara can use (the statics are baked into the room, they can't pulse)
     Color32 getStaticColor(int roomIndex, const TR::Room::Mesh &m) {
+        if (!hasMidasHand)
+            return m.color;
         for (int i = 0; i < level->entitiesBaseCount; i++) {
             const TR::Entity &e = level->entities[i];
             if (e.type != TR::Entity::MIDAS_HAND || e.room != roomIndex)
@@ -1142,6 +1151,8 @@ struct MeshBuilder {
 
     // the palm of that hand is no static but the raised floor block of the sector of the entity, it takes the same light
     bool isMidasPalmFace(const TR::Room &room, const TR::Face &f) {
+        if (!hasMidasHand)
+            return false;
         for (int i = 0; i < level->entitiesBaseCount; i++) {
             const TR::Entity &e = level->entities[i];
             if (e.type != TR::Entity::MIDAS_HAND || &level->rooms[e.room] != &room)

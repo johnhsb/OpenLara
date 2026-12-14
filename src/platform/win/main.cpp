@@ -657,7 +657,11 @@ HWND hWnd;
 
         HRESULT ret;
 
-        ret = D3D11CreateDeviceAndSwapChain(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, D3D11_CREATE_DEVICE_DEBUG, featureLevels, ARRAYSIZE(featureLevels), D3D11_SDK_VERSION, &desc, &osSwapChain, &osDevice, NULL, &osContext);
+        UINT createFlags = 0;
+        #ifdef _DEBUG
+            createFlags |= D3D11_CREATE_DEVICE_DEBUG;
+        #endif
+        ret = D3D11CreateDeviceAndSwapChain(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, createFlags, featureLevels, ARRAYSIZE(featureLevels), D3D11_SDK_VERSION, &desc, &osSwapChain, &osDevice, NULL, &osContext);
         ASSERT(ret == S_OK);
 
         GAPI::defRTV = NULL;

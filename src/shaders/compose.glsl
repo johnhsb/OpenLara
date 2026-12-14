@@ -133,7 +133,7 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 				fog = max(0.0, length(vViewVec.xyz) - FOG_START_DIST * uFogParams.w);
 				fog *= fog;
 			#endif
-			vNormal.w = clamp(1.0 / exp(fog), 0.0, 1.0);
+			vNormal.w = clamp(exp(-fog), 0.0, 1.0);
 
 			vCoord = coord;
 		#endif
@@ -326,10 +326,11 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 		uniform sampler2D sReflect;
 
 		float calcCaustics(vec3 n) {
+			if (n.y >= 0.0) return 0.0;
 			vec2 cc = clamp((vCoord.xz - uRoomSize.xy) / uRoomSize.zw, vec2(0.0), vec2(1.0));
 			vec2 border = vec2(256.0) / uRoomSize.zw;
 			vec2 fade   = smoothstep(vec2(0.0), border, cc) * (1.0 - smoothstep(vec2(1.0) - border, vec2(1.0), cc));
-			return texture2D(sReflect, cc).x * max(0.0, -n.y) * fade.x * fade.y;
+			return texture2D(sReflect, cc).x * (-n.y) * fade.x * fade.y;
 		}
 	#endif
 
@@ -337,6 +338,10 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 		uniform vec4 uContacts[MAX_CONTACTS];
 	
 		float getContactAO(vec3 p, vec3 n) {
+			if (uContacts[0].w > 0.0) {
+				vec3 d0 = uContacts[0].xyz - p;
+				if (dot(d0, d0) > 4194304.0) return 1.0; // > 2048 units from Lara: AO < 0.4%
+			}
 			float res = 1.0;
 			for (int i = 0; i < MAX_CONTACTS; i++) {
 				vec3  v = uContacts[i].xyz - p;
@@ -367,7 +372,7 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 			if (d <= 0.0) return N;
 			float inv = inversesqrt(d);
 			vec3 m = texture2D(sNormal, uv).xyz * 2.0 - 1.0;
-			m.xy *= BUMP_STRENGTH;
+			m.xy *= uMaterial.z;
 			return normalize(T * (inv * m.x) + B * (inv * m.y) + N * m.z);
 		}
 
@@ -383,10 +388,13 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 	#endif
 
 	float calcSpecular(vec3 normal, vec3 viewVec, vec3 lightVec, vec4 color, float intensity) {
+		if (intensity <= 0.0) return 0.0;
 		vec3 vv = normalize(viewVec);
 		vec3 rv = reflect(-vv, normal);
 		vec3 lv = normalize(lightVec);
-		return pow(max(0.0, dot(rv, lv)), 8.0) * intensity;
+		float s = max(0.0, dot(rv, lv));
+		s *= s; s *= s; s *= s;
+		return s * intensity;
 	}
 
 	void main() {
@@ -488,7 +496,7 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 						dist = abs((vCoord.y - uParam.y) / normalize(uViewPos.xyz - vCoord.xyz).y);
 					else
 						dist = length(uViewPos.xyz - vCoord.xyz);
-					float fog = clamp(1.0 / exp(dist * WATER_FOG_DIST * uwSign), 0.0, 1.0);
+					float fog = clamp(exp(-dist * WATER_FOG_DIST * uwSign), 0.0, 1.0);
 					dist += vCoord.y - uParam.y;
 					color.xyz *= mix(vec3(1.0), UNDERWATER_COLOR, clamp(dist * WATER_COLOR_DIST * uwSign, 0.0, 2.0));
 					color.xyz = mix(UNDERWATER_COLOR * 0.2 * color.w, color.xyz, fog);
