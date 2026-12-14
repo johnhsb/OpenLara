@@ -3036,6 +3036,8 @@ struct Level : IGame {
             int ambient = room.getAmbient(int(center.x), int(center.y), int(center.z));
 
             setRoomParams(roomIndex, Shader::ROOM, 1.0f, intensityf(ambient), 0.0f, 1.0f, transp == 1);
+            if (transp == 2)
+                Core::setFog(FOG_NONE); // additive room quads (e.g. TR3 dark hidden platforms) must not glow from distance fog
 
             basis.pos = room.getOffset();
             Core::setBasis(&basis, 1);
