@@ -82,6 +82,8 @@ namespace GAPI {
     ID3D11SamplerState      *samplers[smpMAX];
 
     ID3D11Texture2D         *stagingPixel;
+    ID3D11Buffer            *activeIB;
+    ID3D11Buffer            *activeVB;
 
 // Shader
     #include "shaders/d3d11/shaders.h"
@@ -121,8 +123,9 @@ namespace GAPI {
         int   cbCount[uMAX];
 
         bool  rebind;
+        bool  cbDirty;
 
-        Shader() : VS(NULL), PS(NULL) {}
+        Shader() : VS(NULL), PS(NULL), cbDirty(true) {}
 
         void init(Core::Pass pass, int type, int *def, int defCount) {
             memset(cbMem, 0, sizeof(cbMem));
@@ -223,7 +226,8 @@ namespace GAPI {
             ret = osDevice->CreateInputLayout(vertexDecl, COUNT(vertexDecl), vSrc, vSize, &IL);
             ASSERT(ret == S_OK);
 
-            rebind = true;
+            rebind  = true;
+            cbDirty = true;
 
             D3D11_BUFFER_DESC      desc;
             memset(&desc, 0, sizeof(desc));
@@ -254,22 +258,28 @@ namespace GAPI {
                 osContext->IASetInputLayout(IL);
                 osContext->VSSetShader(VS, NULL, 0);
                 osContext->PSSetShader(PS, NULL, 0);
+                osContext->VSSetConstantBuffers(0, 1, &CB);
+                osContext->PSSetConstantBuffers(0, 1, &CB);
                 rebind = false;
             }
 
-            D3D11_MAPPED_SUBRESOURCE mapped;
-            osContext->Map(CB, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
-            memcpy(mapped.pData, cbMem, sizeof(cbMem));
-            osContext->Unmap(CB, 0);
-
-            osContext->VSSetConstantBuffers(0, 1, &CB);
-            osContext->PSSetConstantBuffers(0, 1, &CB);
-            Core::stats.cb++;
+            if (cbDirty) {
+                D3D11_MAPPED_SUBRESOURCE mapped;
+                osContext->Map(CB, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
+                memcpy(mapped.pData, cbMem, sizeof(cbMem));
+                osContext->Unmap(CB, 0);
+                cbDirty = false;
+                Core::stats.cb++;
+            }
         }
 
         void setParam(UniformType uType, float *value, int count) {
+            const int reg = bindings[uType].reg;
+            if (memcmp(cbMem + reg, value, count * 16) == 0)
+                return;
             cbCount[uType] = count;
-            memcpy(cbMem + bindings[uType].reg, value, count * 16);
+            memcpy(cbMem + reg, value, count * 16);
+            cbDirty = true;
         }
 
         void setParam(UniformType uType, const vec4 &value, int count = 1) {
@@ -515,6 +525,8 @@ namespace GAPI {
         }
 
         void deinit() {
+            if (activeIB == ID[0]) activeIB = NULL;
+            if (activeVB == ID[1]) activeVB = NULL;
             SAFE_RELEASE(ID[0]);
             SAFE_RELEASE(ID[1]);
         }
@@ -538,10 +550,16 @@ namespace GAPI {
         }
 
         void bind(const MeshRange &range) const {
-            UINT stride = sizeof(Vertex);
-            UINT offset = 0;//range.vStart * stride;
-            osContext->IASetIndexBuffer(ID[0], sizeof(Index) == 2 ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT, 0);
-            osContext->IASetVertexBuffers(0, 1, &ID[1], &stride, &offset);
+            if (activeIB != ID[0]) {
+                activeIB = ID[0];
+                osContext->IASetIndexBuffer(ID[0], sizeof(Index) == 2 ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT, 0);
+            }
+            if (activeVB != ID[1]) {
+                activeVB = ID[1];
+                UINT stride = sizeof(Vertex);
+                UINT offset = 0;//range.vStart * stride;
+                osContext->IASetVertexBuffers(0, 1, &ID[1], &stride, &offset);
+            }
         }
 
         void initNextRange(MeshRange &range, int &aIndex) const {
@@ -867,6 +885,8 @@ namespace GAPI {
     #endif
 
         osContext->PSSetSamplers(0, COUNT(samplers), samplers);
+        activeIB = NULL;
+        activeVB = NULL;
     }
 
     void cacheRenderTarget(ID3D11RenderTargetView **RTV, ID3D11DepthStencilView **DSV, int width, int height) {

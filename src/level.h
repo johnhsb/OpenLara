@@ -107,6 +107,7 @@ struct Level : IGame {
     vec4 levelFogParams;
 
     mat4 mLightProj[2];
+    bool hasAnyDynLight;
 
 // IGame implementation ========
     virtual void loadLevel(TR::LevelID id) {
@@ -615,6 +616,8 @@ struct Level : IGame {
     }
 
     const TR::Room::DynLight* getRoomDynLight(int roomIndex) const {
+        if (!hasAnyDynLight)
+            return NULL;
         const TR::Room &room = level.rooms[roomIndex];
         if (room.dynLightsCount)
             return &room.dynLights[0];
@@ -1256,6 +1259,7 @@ struct Level : IGame {
         waterCache   = NULL;
         zoneCache    = NULL;
 
+        hasAnyDynLight = false;
         needRedrawTitleBG = false;
         needRedrawReflections = true;
 
@@ -2872,7 +2876,7 @@ struct Level : IGame {
             if (level.extra.sky == -1)
                 return;
 
-            if (Core::pass == Core::passAmbient || Core::settings.detail.lighting < Core::Settings::HIGH || !Core::support.tex3D) {
+            if (Core::pass == Core::passAmbient || Core::isReflection || Core::settings.detail.lighting < Core::Settings::HIGH || !Core::support.tex3D) {
                 type = Shader::DEFAULT; // the original sky
             } else {
                 type = Shader::SKY_CLOUDS;
@@ -2944,14 +2948,18 @@ struct Level : IGame {
             return;
 
         if (Core::settings.detail.shadows > Core::Settings::MEDIUM) {
-            Sphere spheres[MAX_CONTACTS];
-            int count = player->getSpheres(spheres);
+            if (Core::isReflection) {
+                Core::contacts[0] = vec4(0.0f, 0.0f, 0.0f, -1.0f);
+            } else {
+                Sphere spheres[MAX_CONTACTS];
+                int count = player->getSpheres(spheres);
 
-            for (int i = 0; i < MAX_CONTACTS; i++)
-                if (i < count)
-                    Core::contacts[i] = vec4(spheres[i].center, PI * spheres[i].radius * spheres[i].radius * 0.25f);
-                else
-                    Core::contacts[i] = vec4(0.0f);
+                for (int i = 0; i < MAX_CONTACTS; i++)
+                    if (i < count)
+                        Core::contacts[i] = vec4(spheres[i].center, PI * spheres[i].radius * spheres[i].radius * 0.25f);
+                    else
+                        Core::contacts[i] = vec4(0.0f);
+            }
         }
 
         setMainLight(player);
@@ -3036,7 +3044,7 @@ struct Level : IGame {
             vec3 center = room.getCenter();
             int ambient = room.getAmbient(int(center.x), int(center.y), int(center.z));
 
-            setRoomParams(roomIndex, Shader::ROOM, 1.0f, intensityf(ambient), Core::getBump(), 1.0f, transp == 1);
+            setRoomParams(roomIndex, Shader::ROOM, 1.0f, intensityf(ambient), Core::isReflection ? 0.0f : Core::getBump(), 1.0f, transp == 1);
             if (transp == 2)
                 Core::setFog(FOG_NONE); // additive room quads (e.g. TR3 dark hidden platforms) must not glow from distance fog
 
@@ -3896,7 +3904,9 @@ struct Level : IGame {
             if (c->getEntity().type != TR::Entity::FLAME) continue;
             Flame *flame = (Flame*)c;
 
+            if (!level.rooms[flame->getRoomIndex()].flags.visible) continue;
             if ((flame->pos - camera->eye.pos).length2() > SQR(20.0f * 1024.0f)) continue;
+            if (camera->frustum && !camera->frustum->isVisible(flame->pos, 512.0f)) continue;
 
             TR::SpriteSequence &seq = flame->getSequence();
             const TR::TextureInfo &sprite = level.spriteTextures[seq.sStart + clamp(flame->frame, 0, seq.sCount - 1)];
@@ -3930,7 +3940,6 @@ struct Level : IGame {
             Core::setDepthWrite(true);
             Core::setBlendMode(bmNone);
             Core::pass = pass;
-            setupBinding();
         }
     }
 
@@ -3941,6 +3950,7 @@ struct Level : IGame {
         for (int i = 0; i < lavaSurfaces.length; i++) {
             const vec4 &s = lavaSurfaces[i];
             if (!level.rooms[int(s.w)].flags.visible) continue;
+            if (camera->frustum && !camera->frustum->isVisible(vec3(s.x - 512.0f, s.y - 64.0f, s.z - 512.0f), vec3(s.x + 512.0f, s.y + 64.0f, s.z + 512.0f))) continue;
             if (!bound) {
                 setShader(Core::passWater, Shader::WATER_LAVA);
                 Core::setFog(levelFogParams);
@@ -3956,7 +3966,6 @@ struct Level : IGame {
         if (bound) {
             Core::setCullMode(cmFront);
             Core::pass = pass;
-            setupBinding();
         }
     }
 
@@ -4590,10 +4599,19 @@ struct Level : IGame {
         bool title  = inventory->isActive() || level.isTitle();
         bool copyBg = title && (lastTitle != title || needRedrawTitleBG);
         lastTitle = title;
+        hasAnyDynLight = false;
         needRedrawTitleBG = false;
 
         if (!needRenderGame && !copyBg)
             return;
+
+        hasAnyDynLight = false;
+        for (int i = 0; i < level.roomsCount; i++) {
+            if (level.rooms[i].dynLightsCount) {
+                hasAnyDynLight = true;
+                break;
+            }
+        }
 
         if (needRedrawReflections) {
             initReflections();
