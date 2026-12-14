@@ -464,6 +464,45 @@ struct MeshBuilder {
                         c = short4(c.x, -c.z, c.y, c.w);
                     }
                 }
+            // align TR3 skybox horizon and black out untextured bottom cone
+                if ((level->version & TR::VER_TR3) && model.mCount > 0) {
+                    int skyMeshIdx = level->meshOffsets[model.mStart];
+                    if (skyMeshIdx || model.mStart <= 0) {
+                        TR::Mesh &skyMesh = level->meshes[skyMeshIdx];
+                        int maxTexY = -32768;
+                        bool hasTex = false;
+                        for (int j = 0; j < skyMesh.fCount; j++) {
+                            const TR::Face &f = skyMesh.faces[j];
+                            if (f.colored) continue;
+                            hasTex = true;
+                            for (int k = 0; k < (f.triangle ? 3 : 4); k++)
+                                maxTexY = max(maxTexY, int(skyMesh.vertices[f.vertices[k]].coord.y));
+                        }
+                        if (hasTex) {
+                            // TR3 outdoor sky domes in India, Crash Site, Madubu Gorge, Antarctica, and
+                            // Meteorite Cavern place the textured mountain band well above y = 0 (-315..-488),
+                            // exposing a sky-colored bottom cone beneath the black base of the mountains.
+                            // Shift the dome down to match Coastal Village / Nevada / Home (maxTexY = +5)
+                            // and set the untextured bottom cone to black so it blends seamlessly with the horizon.
+                            int shiftY = (maxTexY < 5) ? (5 - maxTexY) : 0;
+                            short minU = min(whiteObject.texCoordAtlas[0].x, whiteObject.texCoordAtlas[2].x);
+                            short maxU = max(whiteObject.texCoordAtlas[0].x, whiteObject.texCoordAtlas[2].x);
+                            short minV = min(whiteObject.texCoordAtlas[0].y, whiteObject.texCoordAtlas[2].y);
+                            short maxV = max(whiteObject.texCoordAtlas[0].y, whiteObject.texCoordAtlas[2].y);
+                            for (int j = vCountStart; j < vCount; j++) {
+                                Vertex &v = vertices[j];
+                                if (v.coord.y >= maxTexY &&
+                                    v.texCoord.x >= minU && v.texCoord.x <= maxU &&
+                                    v.texCoord.y >= minV && v.texCoord.y <= maxV) {
+                                    v.color = ubyte4(0, 0, 0, 255);
+                                }
+                                if (shiftY) {
+                                    v.coord.y = int16(clamp(int(v.coord.y) + shiftY, -32768, 32767));
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

@@ -1818,13 +1818,89 @@ namespace TR {
                 params.cloudUpColor    = vec4(0.7f, 0.75f, 0.75f, 1.0f);
                 params.wind            = vec3(0.01f, -0.005f, 0.005f);
                 break;
-            case LVL_TR3_HOUSE : // test
-                params.skyDownColor    = vec4(0.8f, 0.8f, 0.7f, 1.0f);
-                params.skyUpColor      = vec4(0.3f, 0.4f, 0.5f, 1.0f);
+            // TR3, the clouds and the sun over the original sky (after horizon alignment in MeshBuilder, seam = 0.532)
+            case LVL_TR3_HOUSE : // dusk/overcast
+                params.skyDownColor    = vec4(41.0f / 255.0f, 49.0f / 255.0f, 65.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.10f, 0.13f, 0.20f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.0015f);
+                params.sunColorGlare   = vec4(0.25f, 0.25f, 0.28f, 4.0f);
+                params.cloudDownColor  = vec4(0.20f, 0.23f, 0.30f, 1.0f);
+                params.cloudUpColor    = vec4(0.65f, 0.70f, 0.78f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_JUNGLE   :
+            case LVL_TR3_TEMPLE   :
+            case LVL_TR3_QUADCHAS :
+            case LVL_TR3_TONYBOSS : // India tropical day
+                params.skyDownColor    = vec4(156.0f / 255.0f, 197.0f / 255.0f, 222.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.36f, 0.58f, 0.78f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.002f);
+                params.sunColorGlare   = vec4(0.60f, 0.50f, 0.32f, 6.0f);
+                params.cloudDownColor  = vec4(0.45f, 0.52f, 0.60f, 1.0f);
+                params.cloudUpColor    = vec4(1.08f, 1.05f, 0.96f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_SHORE : // South Pacific blue sky
+                params.skyDownColor    = vec4(90.0f / 255.0f, 106.0f / 255.0f, 172.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.18f, 0.28f, 0.55f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.002f);
+                params.sunColorGlare   = vec4(0.60f, 0.50f, 0.35f, 6.0f);
+                params.cloudDownColor  = vec4(0.35f, 0.40f, 0.55f, 1.0f);
+                params.cloudUpColor    = vec4(1.05f, 1.02f, 0.95f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_CRASH : // South Pacific overcast jungle
+                params.skyDownColor    = vec4(49.0f / 255.0f, 90.0f / 255.0f, 106.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.12f, 0.22f, 0.30f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.001f);
+                params.sunColorGlare   = vec4(0.25f, 0.30f, 0.28f, 4.0f);
+                params.cloudDownColor  = vec4(0.22f, 0.30f, 0.35f, 1.0f);
+                params.cloudUpColor    = vec4(0.65f, 0.75f, 0.78f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_RAPIDS : // Madubu Gorge bright misty sky
+                params.skyDownColor    = vec4(131.0f / 255.0f, 148.0f / 255.0f, 171.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.32f, 0.42f, 0.56f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.002f);
+                params.sunColorGlare   = vec4(0.50f, 0.45f, 0.35f, 6.0f);
+                params.cloudDownColor  = vec4(0.40f, 0.46f, 0.54f, 1.0f);
+                params.cloudUpColor    = vec4(1.0f, 0.98f, 0.94f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_NEVADA : // Nevada desert sky
+                params.skyDownColor    = vec4(49.0f / 255.0f, 74.0f / 255.0f, 98.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.10f, 0.18f, 0.28f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.002f);
+                params.sunColorGlare   = vec4(0.75f, 0.45f, 0.20f, 6.0f);
+                params.cloudDownColor  = vec4(0.30f, 0.32f, 0.38f, 1.0f);
+                params.cloudUpColor    = vec4(0.95f, 0.80f, 0.65f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_COMPOUND :
+            case LVL_TR3_AREA51   : // Nevada sunset
+                params.skyDownColor    = vec4(197.0f / 255.0f, 115.0f / 255.0f, 74.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.35f, 0.22f, 0.24f, 1.0f);
+                params.seam            = 0.532f;
                 params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.0025f);
-                params.sunColorGlare   = vec4(0.8f, 0.4f, 0.1f, 4.0f);
-                params.cloudDownColor  = vec4(0.35f, 0.4f, 0.45f, 1.0f);
-                params.cloudUpColor    = vec4(1.1f, 1.045f, 0.88f, 1.0f);
+                params.sunColorGlare   = vec4(0.85f, 0.45f, 0.18f, 6.0f);
+                params.cloudDownColor  = vec4(0.45f, 0.25f, 0.20f, 1.0f);
+                params.cloudUpColor    = vec4(1.10f, 0.78f, 0.52f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_ANTARC : // Antarctica cold overcast
+                params.skyDownColor    = vec4(82.0f / 255.0f, 91.0f / 255.0f, 123.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.20f, 0.24f, 0.36f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.001f);
+                params.sunColorGlare   = vec4(0.25f, 0.28f, 0.32f, 4.0f);
+                params.cloudDownColor  = vec4(0.28f, 0.32f, 0.42f, 1.0f);
+                params.cloudUpColor    = vec4(0.78f, 0.82f, 0.90f, 1.0f);
                 params.wind            = vec3(0.01f, -0.005f, 0.005f);
                 break;
             default : return false;
