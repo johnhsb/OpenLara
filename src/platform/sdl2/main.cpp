@@ -12,32 +12,28 @@
 #define WND_TITLE    "OpenLara"
 
 // timing
-unsigned int startTime;
+Uint64 startCounter = 0;
+Uint64 counterFreq  = 0;
 
 int osGetTimeMS() {
-    timeval t;
-    gettimeofday(&t, NULL);
-    return int((t.tv_sec - startTime) * 1000 + t.tv_usec / 1000);
+    if (!counterFreq) {
+        counterFreq  = SDL_GetPerformanceFrequency();
+        startCounter = SDL_GetPerformanceCounter();
+    }
+    return int((SDL_GetPerformanceCounter() - startCounter) * 1000ULL / counterFreq);
 }
 
 // sound
 #define SND_FRAME_SIZE  4
 #define SND_FRAMES      1024
 
-// A Frame is a struct containing: int16 L, int16 R.
-Sound::Frame        *sndData;
-int                 sndFrames;
 SDL_AudioDeviceID sdl_audiodev;
 
 void sndFill(void *udata, Uint8 *stream, int len) {
-        // the device asks for its own buffer size, each frame is 4 bytes long (16bit stereo sound)
-        int frames = len / SND_FRAME_SIZE;
-        if (frames > sndFrames) {
-            frames = sndFrames;
-            memset(stream, 0, len);
-        }
-        Sound::fill(sndData, frames);
-        memcpy(stream, sndData, frames * SND_FRAME_SIZE);
+    // the device asks for its own buffer size, each frame is 4 bytes long (16bit stereo sound)
+    int frames = len / SND_FRAME_SIZE;
+    if (frames > 0)
+        Sound::fill((Sound::Frame*)stream, frames);
 }
 
 bool sndInit() {
@@ -58,18 +54,12 @@ bool sndInit() {
     {
         LOG ("SDL2: error opening audio device: %s\n", SDL_GetError());
         Sound::noOutput = true; // no sound, don't keep the played ones waiting for the output
-        sndData = NULL;
         return false;
     }
 
     if (desired.samples != obtained.samples) {
         LOG ("SDL2: the audio device uses %d samples instead of %d\n", obtained.samples, desired.samples);
     }
-
-    // Initialize audio buffer and fill it with zeros
-    sndFrames = obtained.samples > SND_FRAMES ? obtained.samples : SND_FRAMES;
-    sndData = new Sound::Frame[sndFrames];
-    memset(sndData, 0, sndFrames * SND_FRAME_SIZE);
 
     SDL_PauseAudioDevice(sdl_audiodev,0);
 
@@ -82,9 +72,6 @@ void sndFree() {
 
     SDL_PauseAudioDevice(sdl_audiodev,1);
     SDL_CloseAudioDevice(sdl_audiodev);
-
-    // Delete the audio buffer
-    delete[] sndData;
 }
 
 // Input
@@ -660,9 +647,8 @@ int main(int argc, char **argv) {
         cacheDir[0] = 0;
     strcpy(saveDir, cacheDir);
 
-    timeval t;
-    gettimeofday(&t, NULL);
-    startTime = t.tv_sec;
+    counterFreq  = SDL_GetPerformanceFrequency();
+    startCounter = SDL_GetPerformanceCounter();
 
     sndInit();
 
@@ -677,6 +663,8 @@ int main(int argc, char **argv) {
             Game::render();
             Core::waitVBlank();
             SDL_GL_SwapWindow(sdl_window);
+        } else {
+            SDL_Delay(0);
         }
     };
 

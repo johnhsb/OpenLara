@@ -83,7 +83,7 @@ namespace Sound {
             int16   out[MAX_DELAY];
 
             void process(int16 &x, int16 delay) {
-                index = (index + 1) % delay;
+                if (++index >= delay) index = 0;
                 int16 y = out[index];
                 out[index] = x;
                 x = y;
@@ -129,8 +129,9 @@ namespace Sound {
             int16       buffer[MAX_FDN];
             int16       panCoeff[MAX_FDN][2];
             int32       absCoeff[MAX_FDN][2];   // absorption gain & damping
+            vec3        lastSize;
 
-            Reverberation() {
+            Reverberation() : lastSize(-1.0f) {
                 for (int i = 0; i < MAX_FDN; i++) {
                     panCoeff[i][0] = (i % 2) ? -1 : 1;
                 }
@@ -150,10 +151,13 @@ namespace Sound {
                 memset(df, 0, sizeof(df));
                 memset(af, 0, sizeof(af));
 
+                lastSize = vec3(-1.0f);
                 setRoomSize(vec3(1.0f));
             }
 
             void setRoomSize(const vec3 &size) {
+                if (size == lastSize) return;
+                lastSize = size;
                 float S = (size.x * size.z + size.x * size.y + size.z * size.y) * 2;
                 float V = size.x * size.y * size.z;
                 float f = 0.1f; // absorption factor
@@ -269,39 +273,43 @@ namespace Sound {
             if (stream->pos - offset >= size) return 0;
 
             // ! in the original game series only 11025 and 22050 Hz single channel samples were used ! //
+            int step = (freq == 44100) ? 1 : (freq == 22050 ? 2 : (freq == 11025 ? 4 : max(1, 44100 / freq)));
+            int decoded = 0;
 
-            Frame frame;
-            if (bits == 16) {
-                int16 value;
-                if (channels == 2) {
-                    frame.L = stream->read(value);
-                    frame.R = stream->read(value);
-                } else
-                    frame.L = frame.R = stream->read(value);
-            } else if (bits == 8 || bits == -8) {
-
-                if (bits > 0) {
-                    uint8 value;
+            while (decoded + step <= count && stream->pos - offset < size) {
+                Frame frame;
+                if (bits == 16) {
+                    int16 value;
                     if (channels == 2) {
-                        frame.L = stream->read(value) * 257 - 32768;
-                        frame.R = stream->read(value) * 257 - 32768;
+                        frame.L = stream->read(value);
+                        frame.R = stream->read(value);
                     } else
-                        frame.L = frame.R = stream->read(value) * 257 - 32768;
+                        frame.L = frame.R = stream->read(value);
+                } else if (bits == 8 || bits == -8) {
+                    if (bits > 0) {
+                        uint8 value;
+                        if (channels == 2) {
+                            frame.L = stream->read(value) * 257 - 32768;
+                            frame.R = stream->read(value) * 257 - 32768;
+                        } else
+                            frame.L = frame.R = stream->read(value) * 257 - 32768;
+                    } else {
+                        int8 value;
+                        if (channels == 2) {
+                            frame.L = (stream->read(value) + 128) * 257 - 32768;
+                            frame.R = (stream->read(value) + 128) * 257 - 32768;
+                        } else
+                            frame.L = frame.R = (stream->read(value) + 128) * 257 - 32768;
+                    }
                 } else {
-                    int8 value;
-                    if (channels == 2) {
-                        frame.L = (stream->read(value) + 128) * 257 - 32768;
-                        frame.R = (stream->read(value) + 128) * 257 - 32768;
-                    } else
-                        frame.L = frame.R = (stream->read(value) + 128) * 257 - 32768;
+                    ASSERT(false);
+                    return decoded;
                 }
 
-            } else {
-                ASSERT(false);
-                return 0;
+                decoded += resample(frames + decoded, frame);
             }
 
-            return resample(frames, frame);
+            return decoded;
         }
     };
 
@@ -1083,6 +1091,8 @@ namespace Sound {
 
     FrameHI *result;
     Frame   *buffer;
+    int      resultSize;
+    int      bufferSize;
 
     // TODO: per listener
     Filter::Reverberation reverb;
@@ -1095,6 +1105,8 @@ namespace Sound {
         callback = NULL;
         buffer = NULL;
         result = NULL;
+        bufferSize = 0;
+        resultSize = 0;
     #ifdef DECODE_MP3
         mp3_decode_init();
     #endif
@@ -1118,8 +1130,10 @@ namespace Sound {
         PROFILE_CPU_TIMING(stats.render[music]);
 
         int bufSize = count + count / 2 + 4;
-        if (!buffer) {
+        if (bufferSize < bufSize) {
+            delete[] buffer;
             buffer = new Frame[bufSize]; // + 50% for pitch
+            bufferSize = bufSize;
         }
 
         for (int i = 0; i < channelsCount; i++)
@@ -1203,9 +1217,11 @@ namespace Sound {
             return;
         }
 
-        if (!result)
+        if (resultSize < count)
         {
+            delete[] result;
             result = new FrameHI[count];
+            resultSize = count;
         }
 
         memset(result, 0, sizeof(FrameHI) * count);
@@ -1341,24 +1357,46 @@ namespace Sound {
     Sample* play(Stream *stream, const vec3 *pos = NULL, float volume = 1.0f, float pitch = 0.0f, int flags = 0, int id = - 1)
     {
     #ifndef NO_SOUND
-        OS_LOCK(lock);
-
         ASSERT(pitch >= 0.0f);
         if (!stream) return NULL;
 
-        bool rejected;
-        Sample *ch = findPlaying(pos, volume, pitch, flags, id, rejected);
-        if (ch || rejected) {
-            delete stream;
-            return ch;
+        {
+            OS_LOCK(lock);
+            bool rejected;
+            Sample *ch = findPlaying(pos, volume, pitch, flags, id, rejected);
+            if (ch || rejected) {
+                delete stream;
+                return ch;
+            }
+            if (channelsCount >= SND_CHANNELS_MAX) {
+                LOG("! no free channels\n");
+                delete stream;
+                return NULL;
+            }
         }
 
-        if (channelsCount < SND_CHANNELS_MAX)
+        // Decode headers / open OGG/MP3 outside the audio mixer lock to avoid main-thread stalls
+        Sample *sample = new Sample(stream, pos, volume, pitch, flags, id);
+        if (!sample->isPlaying) {
+            delete sample;
+            return NULL;
+        }
+
         {
-            return channels[channelsCount++] = new Sample(stream, pos, volume, pitch, flags, id);
+            OS_LOCK(lock);
+            bool rejected;
+            Sample *ch = findPlaying(pos, volume, pitch, flags, id, rejected);
+            if (ch || rejected) {
+                delete sample;
+                return ch;
+            }
+            if (channelsCount < SND_CHANNELS_MAX)
+                return channels[channelsCount++] = sample;
         }
 
         LOG("! no free channels\n");
+        delete sample;
+        return NULL;
     #endif
         delete stream;
         return NULL;

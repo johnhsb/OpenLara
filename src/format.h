@@ -2728,8 +2728,36 @@ namespace TR {
 
         #define ANGLE_SCALE (PI2 / 1024.0f)
 
-        vec3 unpack(uint16 a, uint16 b) {
+        vec3 unpack(uint16 a, uint16 b) const {
             return vec3(float((a & 0x3FF0) >> 4), float( ((a & 0x000F) << 6) | ((b & 0xFC00) >> 10)), float(b & 0x03FF)) * ANGLE_SCALE;
+        }
+
+        vec3 nextAngle(Version version, int &index) const {
+            if (version & VER_TR1) {
+                if (index == 0) index = 1;
+                uint16 b = angles[index++];
+                uint16 a = angles[index++];
+                if (version & VER_SAT) {
+                    swap(a, b);
+                }
+                return unpack(a, b);
+            } else {
+                uint16 a = angles[index++];
+
+                float rot;
+                if (((version & VER_VERSION) >= VER_TR4)) {
+                    rot = float(a & 0x0FFF) * (PI2 / 4096.0f);
+                } else {
+                    rot = float(a & 0x03FF) * (PI2 / 1024.0f);
+                }
+
+                switch (a & 0xC000) {
+                    case 0x4000 : return vec3(rot, 0, 0);
+                    case 0x8000 : return vec3(0, rot, 0);
+                    case 0xC000 : return vec3(0, 0, rot);
+                    default     : return unpack(a, angles[index++]);
+                }
+            }
         }
 
         vec3 getAngle(Version version, int joint) {

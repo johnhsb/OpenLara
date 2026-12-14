@@ -135,17 +135,17 @@ void osMutexUnlock(void *obj) {
 }
 
 // timing
-int osStartTime = 0;
+LARGE_INTEGER osTimerFreq = {};
+LARGE_INTEGER osStartCounter = {};
 
 int osGetTimeMS() {
-#ifdef DEBUG
-    LARGE_INTEGER Freq, Count;
-    QueryPerformanceFrequency(&Freq);
-    QueryPerformanceCounter(&Count);
-    return int(Count.QuadPart * 1000L / Freq.QuadPart);
-#else
-    return int(timeGetTime()) - osStartTime;
-#endif
+    if (!osTimerFreq.QuadPart) {
+        QueryPerformanceFrequency(&osTimerFreq);
+        QueryPerformanceCounter(&osStartCounter);
+    }
+    LARGE_INTEGER count;
+    QueryPerformanceCounter(&count);
+    return int((count.QuadPart - osStartCounter.QuadPart) * 1000LL / osTimerFreq.QuadPart);
 }
 
 // common input functions
@@ -206,10 +206,11 @@ void  (WINAPI *_XInputEnable)   (BOOL enable);
 #define JOY_MIN_UPDATE_FX_TIME   50
 
 struct JoyDevice {
-    float vL, vR; // current value for left/right motor vibration
-    float oL, oR; // last applied value
-    int   time;   // time when we can send vibration update
-    bool  ready;
+    float   vL, vR; // current value for left/right motor vibration
+    float   oL, oR; // last applied value
+    int     time;   // time when we can send vibration update
+    JOYCAPS caps;
+    bool    ready;
 } joyDevice[INPUT_JOY_COUNT];
 
 bool osJoyReady(int index) {
@@ -255,6 +256,8 @@ void joyInit() {
             info.dwSize  = sizeof(info);
             info.dwFlags = JOY_RETURNALL;
             joyDevice[j].ready = (joyGetPosEx(j, &info) == JOYERR_NOERROR);
+            if (joyDevice[j].ready)
+                joyGetDevCaps(j, &joyDevice[j].caps, sizeof(joyDevice[j].caps));
         }
 
         if (joyDevice[j].ready)
@@ -310,8 +313,7 @@ void joyUpdate() {
             info.dwFlags = JOY_RETURNALL;
 
             if (joyGetPosEx(j, &info) == JOYERR_NOERROR) {
-                JOYCAPS caps;
-                joyGetDevCaps(j, &caps, sizeof(caps));
+                const JOYCAPS &caps = joyDevice[j].caps;
 
                 if (caps.wNumAxes > 0) {
                     Input::setJoyPos(j, jkL, joyDir(joyAxis(info.dwXpos, caps.wXmin, caps.wXmax),
@@ -585,7 +587,6 @@ HWND hWnd;
     void ContextResize() {}
 
     void ContextSwap() {
-        timeBeginPeriod(1); // fix for Intel HD Graphics 4000 OGL driver bug in SwapBuffers timing
         SwapBuffers(hDC);
     }
 #elif _GAPI_D3D9
@@ -1218,7 +1219,8 @@ int CALLBACK WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 
     Sound::channelsCount = 0;
 
-    osStartTime = Core::getTime();
+    timeBeginPeriod(1);
+    Core::getTime(); // initialize monotonic QPC origin
 
     touchInit(hWnd);
     joyInit();
@@ -1250,10 +1252,9 @@ int CALLBACK WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
                 vrCompose();
                 Core::waitVBlank();
                 ContextSwap();
+            } else {
+                SwitchToThread();
             }
-            #ifdef _DEBUG
-                Sleep(10);
-            #endif
         }
     };
 
@@ -1265,6 +1266,7 @@ int CALLBACK WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 #endif
 
     ContextDelete();
+    timeEndPeriod(1);
 
     DestroyWindow(hWnd);
  #ifdef _DEBUG
