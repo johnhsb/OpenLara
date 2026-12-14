@@ -539,11 +539,11 @@ struct WaterCache {
             size = vec3(float((maxX - minX) * 512), 1.0f, float((maxZ - minZ) * 512)); // half size
             pos  = vec3(r.info.x + minX * 1024 + size.x, float(posY), r.info.z + minZ * 1024 + size.z);
 
-            int *mf = new int[4 * w * h * SQR(WATER_TILE_SIZE)];
-            memset(mf, 0, sizeof(int) * 4 * w * h * SQR(WATER_TILE_SIZE));
-            data[0] = new Texture(w * WATER_TILE_SIZE, h * WATER_TILE_SIZE, 1, FMT_RG_HALF, OPT_TARGET | OPT_VERTEX, mf);
+            data[0] = new Texture(w * WATER_TILE_SIZE, h * WATER_TILE_SIZE, 1, FMT_RG_HALF, OPT_TARGET | OPT_VERTEX);
             data[1] = new Texture(w * WATER_TILE_SIZE, h * WATER_TILE_SIZE, 1, FMT_RG_HALF, OPT_TARGET | OPT_VERTEX);
-            delete[] mf;
+            Core::setClearColor(vec4(0.0f));
+            Core::setTarget(data[0], NULL, RT_CLEAR_COLOR | RT_STORE_COLOR);
+            Core::validateRenderState();
 
             caustics = Core::settings.detail.water > Core::Settings::MEDIUM ? new Texture(512, 512, 1, Core::support.texRG ? FMT_LUMINANCE : FMT_RGBA, OPT_TARGET | OPT_DEPEND) : NULL;
             

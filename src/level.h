@@ -2061,23 +2061,36 @@ struct Level : IGame {
         if (mixEnv)
             mix = clamp(float(atof(mixEnv)), 0.0f, 1.0f);
 
-    // the tiles read one by one, then blended with the original on all the cores, a tile on its own
+    // decode tiles in parallel across cores, then validate scale and blend with the original
         int tDecode = Core::getTime();
-        for (int i = 0; i < level.tilesCount; i++) {
-            char name[256];
-            uint32 w, h;
-            Color32 *data = loadTile(i, w, h, name);
-            if (!data) continue;
+        Color32 **rawTiles = new Color32*[level.tilesCount];
+        uint32   *rawW     = new uint32[level.tilesCount];
+        uint32   *rawH     = new uint32[level.tilesCount];
+        memset(rawTiles, 0, sizeof(Color32*) * level.tilesCount);
+        memset(rawW, 0, sizeof(uint32) * level.tilesCount);
+        memset(rawH, 0, sizeof(uint32) * level.tilesCount);
 
+        parallelFor(level.tilesCount, [&](int i) {
+            char name[256];
+            rawTiles[i] = loadTile(i, rawW[i], rawH[i], name);
+        });
+
+        for (int i = 0; i < level.tilesCount; i++) {
+            Color32 *data = rawTiles[i];
+            if (!data) continue;
+            uint32 w = rawW[i], h = rawH[i];
             int s = w / 256;
             if (w != h || (w % 256) || s < 2 || (hdScale > 1 && s != hdScale)) {
-                LOG("! %s: %dx%d, a tile pack takes the same multiple of 256 for all\n", name, w, h);
+                LOG("! tile %d: %dx%d, a tile pack takes the same multiple of 256 for all\n", i, w, h);
                 delete[] data;
                 continue;
             }
             hdScale = s;
             hdTiles[i] = (AtlasColor*)data;
         }
+        delete[] rawTiles;
+        delete[] rawW;
+        delete[] rawH;
         tDecode = Core::getTime() - tDecode;
 
         int tBlend = Core::getTime();
@@ -2701,7 +2714,7 @@ struct Level : IGame {
         ASSERT(atlasSprites->width <= 1024 && atlasSprites->height <= 1024);
     #endif
 
-        delete[] tileData;
+        delete tileData;
         tileData = NULL;
         freeHDTiles();
         freeHeadTex();

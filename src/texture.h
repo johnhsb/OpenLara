@@ -305,7 +305,7 @@ struct Texture : GAPI::Texture {
         uint8 *data = new uint8[size];
         stream.raw(data, size);
 
-        uint8 *data32 = new uint8[width * height * 8];
+        uint8 *data32 = new uint8[width * height * 4];
         Color32 *dst = (Color32*)data32;
 
         switch (bpp) {
@@ -746,13 +746,14 @@ struct Atlas {
         short4 rect;
         int    tileIndex;
 
-        Node(short l, short t, short r, short b) : rect(l, t, r, b), tileIndex(-1) { 
-            child[0] = child[1] = NULL; 
+        Node() : rect(0, 0, 0, 0), tileIndex(-1) {
+            child[0] = child[1] = NULL;
         }
 
-        ~Node() {
-            delete child[0];
-            delete child[1];
+        void init(short l, short t, short r, short b) {
+            rect      = short4(l, t, r, b);
+            tileIndex = -1;
+            child[0]  = child[1] = NULL;
         }
 
         Node* insert(Atlas *atlas, const short4 &tile, int tileIndex) {
@@ -783,17 +784,38 @@ struct Atlas {
                 int16 dy = h - ty;
 
                 if (dx > dy) {
-                    child[0] = new Node(rect.x, rect.y, rect.x + tx, rect.w);
-                    child[1] = new Node(rect.x + tx, rect.y, rect.z, rect.w);
+                    child[0] = atlas->allocNode(rect.x, rect.y, rect.x + tx, rect.w);
+                    child[1] = atlas->allocNode(rect.x + tx, rect.y, rect.z, rect.w);
                 } else {
-                    child[0] = new Node(rect.x, rect.y, rect.z, rect.y + ty);
-                    child[1] = new Node(rect.x, rect.y + ty, rect.z, rect.w);
+                    child[0] = atlas->allocNode(rect.x, rect.y, rect.z, rect.y + ty);
+                    child[1] = atlas->allocNode(rect.x, rect.y + ty, rect.z, rect.w);
                 }
 
                 return child[0]->insert(atlas, tile, tileIndex);
             }
         }
     } *root;
+
+    Node    *nodePool;
+    int      nodePoolCount;
+    int      nodePoolCap;
+    int     *hashTable;
+    int      hashMask;
+
+    Node* allocNode(short l, short t, short r, short b) {
+        ASSERT(nodePoolCount < nodePoolCap);
+        Node *n = &nodePool[nodePoolCount++];
+        n->init(l, t, r, b);
+        return n;
+    }
+
+    static inline uint32 hashTile(const short4 &uv, const TR::TextureInfo *tex) {
+        uint32 h = uint32(uint16(uv.x)) | (uint32(uint16(uv.y)) << 16);
+        h ^= (uint32(uint16(uv.z)) | (uint32(uint16(uv.w)) << 16)) * 2654435761u;
+        h ^= (uint32(tex->tile) | (uint32(tex->clut) << 16) ^ (uint32(tex->type) << 28)) * 2246822519u;
+        h ^= h >> 16;
+        return h;
+    }
 
     int      tilesCount;
     int      size;
@@ -806,37 +828,48 @@ struct Atlas {
     void     *userData;
     Callback *callback;
 
-    Atlas(int maxTiles, short4 border, void *userData, Callback *callback, int scale = 1) : root(NULL), tilesCount(0), size(0), border(border), scale(scale), maxSize(0), makeNormals(false), normals(NULL), userData(userData), callback(callback) {
+    Atlas(int maxTiles, short4 border, void *userData, Callback *callback, int scale = 1) : root(NULL), nodePool(NULL), nodePoolCount(0), nodePoolCap(maxTiles * 4 + 16), hashTable(NULL), hashMask(0), tilesCount(0), size(0), border(border), scale(scale), maxSize(0), makeNormals(false), normals(NULL), userData(userData), callback(callback) {
         tiles = new Tile[maxTiles];
+        nodePool = new Node[nodePoolCap];
+        int hashSize = nextPow2(max(16, maxTiles * 2));
+        hashMask  = hashSize - 1;
+        hashTable = new int[hashSize];
+        memset(hashTable, 0xFF, sizeof(int) * hashSize);
     }
 
     ~Atlas() {
-        delete root;
+        delete[] nodePool;
+        delete[] hashTable;
         delete[] tiles;
     }
 
     void add(uint16 id, short4 uv, TR::TextureInfo *tex) {
-        for (int i = 0; i < tilesCount; i++)
+        uint32 slot = hashTile(uv, tex) & hashMask;
+        while (hashTable[slot] != -1) {
+            int i = hashTable[slot];
             if (tiles[i].uv == uv && tiles[i].tex->type == tex->type && tiles[i].tex->tile == tex->tile && tiles[i].tex->clut == tex->clut) {
                 uv.x = 0x7FFF;
                 uv.y = tiles[i].id;
                 uv.z = uv.w = 0;
                 break;
             }
+            slot = (slot + 1) & hashMask;
+        }
 
         tiles[tilesCount].id  = id;
         tiles[tilesCount].tex = tex;
         tiles[tilesCount].uv  = uv;
-        tilesCount++;
-
-        if (uv.x != 0x7FFF)
+        if (uv.x != 0x7FFF) {
+            hashTable[slot] = tilesCount;
             size += (uv.z - uv.x + border.x + border.z) * (uv.w - uv.y + border.y + border.w) * scale * scale;
+        }
+        tilesCount++;
     }
 
-    bool insertAll(int *indices) {
-        for (int i = 0; i < tilesCount; i++) {
+    bool insertAll(int *indices, int count) {
+        for (int i = 0; i < count; i++) {
             int idx = indices[i];
-            if (tiles[idx].uv.x != 0x7FFF && !root->insert(this, tiles[idx].uv, idx))
+            if (!root->insert(this, tiles[idx].uv, idx))
                 return false;
         }
         return true;
@@ -844,37 +877,49 @@ struct Atlas {
 
     // places the tiles, false for an atlas larger than the GPU takes
     bool layout() {
-    // TODO TR2 fix CUT2 AV
-//        width  = 4096;//nextPow2(int(sqrtf(float(size))));
-//        height = 2048;//(width * width / 2 > size) ? (width / 2) : width;
         width  = max(1, nextPow2(int(sqrtf(float(size)))));
         height = max(1, (width * width / 2 > size) ? (width / 2) : width);
-    // sort
-        int *indices = new int[tilesCount];
-        for (int i = 0; i < tilesCount; i++)
-            indices[i] = i;
 
-        int n = tilesCount;
-        bool swapped;
-        do {
-            swapped = false;
-            for (int i = 1; i < n; i++) {
-                short4 &a = tiles[indices[i - 1]].uv;
-                short4 &b = tiles[indices[i]].uv;
-                //if ((a.z - a.x + ATLAS_BORDER * 2) * (a.w - a.y + ATLAS_BORDER * 2) < (b.z - b.x + ATLAS_BORDER * 2) * (b.w - b.y + ATLAS_BORDER * 2)) {
-                if ((a.z - a.x) < (b.z - b.x)) {
-                    swap(indices[i - 1], indices[i]);
-                    swapped = true;
-                }
+    // stable O(N) descending counting sort by tile width (unique tiles only)
+        int maxW = 0;
+        int uniqueCount = 0;
+        for (int i = 0; i < tilesCount; i++) {
+            if (tiles[i].uv.x == 0x7FFF) continue;
+            int w = max(0, int(tiles[i].uv.z - tiles[i].uv.x));
+            if (w > maxW) maxW = w;
+            uniqueCount++;
+        }
+
+        int *indices = new int[max(1, uniqueCount)];
+        if (uniqueCount > 0) {
+            int *counts = new int[maxW + 1];
+            memset(counts, 0, sizeof(int) * (maxW + 1));
+            for (int i = 0; i < tilesCount; i++) {
+                if (tiles[i].uv.x == 0x7FFF) continue;
+                int w = max(0, int(tiles[i].uv.z - tiles[i].uv.x));
+                counts[w]++;
             }
-            n--;
-        } while (swapped);
-    // pack
-        while (1) {
-            delete root;
-            root = new Node(0, 0, width - 1, height - 1);
+            // descending prefix offsets
+            int offset = 0;
+            for (int w = maxW; w >= 0; w--) {
+                int c = counts[w];
+                counts[w] = offset;
+                offset += c;
+            }
+            for (int i = 0; i < tilesCount; i++) {
+                if (tiles[i].uv.x == 0x7FFF) continue;
+                int w = max(0, int(tiles[i].uv.z - tiles[i].uv.x));
+                indices[counts[w]++] = i;
+            }
+            delete[] counts;
+        }
 
-            if (insertAll(indices)) 
+    // pack using arena node pool (zero per-node heap alloc/free)
+        while (1) {
+            nodePoolCount = 0;
+            root = allocNode(0, 0, width - 1, height - 1);
+
+            if (insertAll(indices, uniqueCount))
                 break;
 
             if (width < height)
@@ -918,38 +963,59 @@ struct Atlas {
     #ifdef USE_ATLAS_RGBA16
         return NULL;
     #else
-        float *h = new float[width * height];
-        float *t = new float[width * height];
-        for (int i = 0; i < width * height; i++) {
-            const AtlasColor &c = data[i];
-            t[i] = (c.r * 0.299f + c.g * 0.587f + c.b * 0.114f) / 255.0f;
-        }
         int W = width, H = height;
-        parallelFor(H, [&](int y) { // smoothed, the noise of the texels makes no bumps (a row on its own)
+        uint8 *t = new uint8[W * H];
+        parallelFor(H, [&](int y) {
+            const AtlasColor *src = data + y * W;
+            uint8 *dst = t + y * W;
             for (int x = 0; x < W; x++) {
-                float sum = 0.0f;
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++)
-                        sum += t[clamp(y + dy, 0, H - 1) * W + clamp(x + dx, 0, W - 1)];
-                h[y * W + x] = sum / 9.0f;
+                const AtlasColor &c = src[x];
+                dst[x] = uint8((int(c.r) * 77 + int(c.g) * 150 + int(c.b) * 29) >> 8);
+            }
+        });
+
+        uint8 *h = new uint8[W * H];
+        parallelFor(H, [&](int y) { // smoothed, the noise of the texels makes no bumps (a row on its own)
+            const uint8 *r0 = t + max(y - 1, 0) * W;
+            const uint8 *r1 = t + y * W;
+            const uint8 *r2 = t + min(y + 1, H - 1) * W;
+            uint8 *dst = h + y * W;
+            if (W > 2) {
+                dst[0] = uint8((r0[0] + r0[0] + r0[1] + r1[0] + r1[0] + r1[1] + r2[0] + r2[0] + r2[1] + 4) / 9);
+                for (int x = 1; x < W - 1; x++) {
+                    int sum = r0[x - 1] + r0[x] + r0[x + 1]
+                            + r1[x - 1] + r1[x] + r1[x + 1]
+                            + r2[x - 1] + r2[x] + r2[x + 1];
+                    dst[x] = uint8((sum + 4) / 9);
+                }
+                int lx = W - 1;
+                dst[lx] = uint8((r0[lx - 1] + r0[lx] + r0[lx] + r1[lx - 1] + r1[lx] + r1[lx] + r2[lx - 1] + r2[lx] + r2[lx] + 4) / 9);
+            } else {
+                for (int x = 0; x < W; x++) {
+                    int x0 = max(x - 1, 0), x1 = min(x + 1, W - 1);
+                    int sum = r0[x0] + r0[x] + r0[x1] + r1[x0] + r1[x] + r1[x1] + r2[x0] + r2[x] + r2[x1];
+                    dst[x] = uint8((sum + 4) / 9);
+                }
             }
         });
         delete[] t;
 
         // the slopes of the texels of the original, a texture pack has scale texels for one
-        float k = 0.5f * scale;
+        float k = (0.5f * scale) / 255.0f;
 
-        AtlasColor *n = new AtlasColor[width * height];
+        AtlasColor *n = new AtlasColor[W * H];
         parallelFor(H, [&](int y) {
-            int y0 = max(y - 1, 0), y1 = min(y + 1, H - 1);
+            const uint8 *r0 = h + max(y - 1, 0) * W;
+            const uint8 *r1 = h + y * W;
+            const uint8 *r2 = h + min(y + 1, H - 1) * W;
+            AtlasColor *dst = n + y * W;
             for (int x = 0; x < W; x++) {
-                int x0 = max(x - 1, 0), x1 = min(x + 1, W - 1);
-                #define H(px, py) h[(py) * W + (px)]
-                float dx = (H(x1, y0) + 2.0f * H(x1, y) + H(x1, y1)) - (H(x0, y0) + 2.0f * H(x0, y) + H(x0, y1));
-                float dy = (H(x0, y1) + 2.0f * H(x, y1) + H(x1, y1)) - (H(x0, y0) + 2.0f * H(x, y0) + H(x1, y0));
-                #undef H
+                int x0 = (x > 0) ? (x - 1) : 0;
+                int x1 = (x + 1 < W) ? (x + 1) : (W - 1);
+                float dx = float((int(r0[x1]) + 2 * int(r1[x1]) + int(r2[x1])) - (int(r0[x0]) + 2 * int(r1[x0]) + int(r2[x0])));
+                float dy = float((int(r2[x0]) + 2 * int(r2[x])  + int(r2[x1])) - (int(r0[x0]) + 2 * int(r0[x])  + int(r0[x1])));
                 vec3 v = vec3(-dx * k, -dy * k, 1.0f).normal();
-                AtlasColor &c = n[y * W + x];
+                AtlasColor &c = dst[x];
                 c.r = uint8(clamp(int(v.x * 127.5f + 128.0f), 0, 255));
                 c.g = uint8(clamp(int(v.y * 127.5f + 128.0f), 0, 255));
                 c.b = uint8(clamp(int(v.z * 127.5f + 128.0f), 0, 255));

@@ -311,9 +311,17 @@ namespace Noise { // based on https://github.com/Auburns/FastNoise
         int x0 = (int)x;
         int y0 = (int)y;
         int z0 = (int)z;
-        int x1 = (x0 + 1) % size;
-        int y1 = (y0 + 1) % size;
-        int z1 = (z0 + 1) % size;
+        int x1, y1, z1;
+        if ((size & (size - 1)) == 0) {
+            int mask = size - 1;
+            x1 = (x0 + 1) & mask;
+            y1 = (y0 + 1) & mask;
+            z1 = (z0 + 1) & mask;
+        } else {
+            x1 = (x0 + 1) % size;
+            y1 = (y0 + 1) % size;
+            z1 = (z0 + 1) % size;
+        }
 
         float dx0 = x - x0;
         float dy0 = y - y0;
