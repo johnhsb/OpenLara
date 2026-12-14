@@ -599,6 +599,50 @@ struct Level : IGame {
         shaderCache->bind(pass, type, (underwater ? ShaderCache::FX_UNDERWATER : 0) | (alphaTest ? ShaderCache::FX_ALPHA_TEST : 0));
     }
 
+    static void checkPortalDynLight(const TR::Room::DynLight &dl, const vec3 &pCenter, const vec3 &pSize, const TR::Room::DynLight* &best, float &bestAtt) {
+        vec3 d = dl.pos.xyz() - pCenter;
+        vec3 clamped(
+            max(0.0f, fabsf(d.x) - pSize.x),
+            max(0.0f, fabsf(d.y) - pSize.y),
+            max(0.0f, fabsf(d.z) - pSize.z)
+        );
+        float att = 1.0f - clamped.length2() * (dl.color.w * dl.color.w);
+        if (att > bestAtt) {
+            bestAtt = att;
+            best    = &dl;
+        }
+    }
+
+    const TR::Room::DynLight* getRoomDynLight(int roomIndex) const {
+        const TR::Room &room = level.rooms[roomIndex];
+        if (room.dynLightsCount)
+            return &room.dynLights[0];
+
+        const TR::Room::DynLight *best = NULL;
+        float bestAtt = 0.0f;
+        vec3 offset = room.getOffset();
+
+        for (int i = 0; i < room.portalsCount; i++) {
+            const TR::Room::Portal &p = room.portals[i];
+            const TR::Room &adj = level.rooms[p.roomIndex];
+            vec3 pCenter = offset + p.getCenter();
+            vec3 pSize   = p.getSize();
+
+            if (adj.dynLightsCount) {
+                checkPortalDynLight(adj.dynLights[0], pCenter, pSize, best, bestAtt);
+            } else {
+                for (int j = 0; j < adj.portalsCount; j++) {
+                    int r2 = adj.portals[j].roomIndex;
+                    if (r2 == roomIndex) continue;
+                    const TR::Room &adj2 = level.rooms[r2];
+                    if (adj2.dynLightsCount)
+                        checkPortalDynLight(adj2.dynLights[0], pCenter, pSize, best, bestAtt);
+                }
+            }
+        }
+        return best;
+    }
+
     virtual void setRoomParams(int roomIndex, Shader::Type type, float diffuse, float ambient, float specular, float alpha, bool alphaTest = false) {
         if (Core::pass == Core::passShadow) {
             setShader(Core::pass, type, false, alphaTest);
@@ -607,9 +651,10 @@ struct Level : IGame {
 
         TR::Room &room = level.rooms[roomIndex];
 
-        if (room.dynLightsCount) {
-            Core::lightPos[3]   = room.dynLights[0].pos;
-            Core::lightColor[3] = room.dynLights[0].color;
+        const TR::Room::DynLight *dynLight = getRoomDynLight(roomIndex);
+        if (dynLight) {
+            Core::lightPos[3]   = dynLight->pos;
+            Core::lightColor[3] = dynLight->color;
         } else {
             Core::lightPos[3]   = vec4(0);
             Core::lightColor[3] = vec4(0, 0, 0, 1);
