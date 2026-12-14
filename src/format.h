@@ -2106,10 +2106,11 @@ namespace TR {
         int16       fCount;
 
         int32       offset;
+        bool        internalLight;
         Vertex      *vertices;
         Face        *faces;
 
-        Mesh() : vertices(0), faces(0) {}
+        Mesh() : internalLight(false), vertices(0), faces(0) {}
         ~Mesh() {
             delete[] vertices;
             delete[] faces;
@@ -5753,6 +5754,7 @@ namespace TR {
                     }
                     int16 nCount = stream.readBE16();
                     ASSERT(mesh.vCount == abs(nCount));
+                    mesh.internalLight = (nCount < 0);
                     for (int i = 0; i < mesh.vCount; i++) {
                         short4 &c = mesh.vertices[i].coord;
                         short4 &n = mesh.vertices[i].normal;
@@ -5910,6 +5912,7 @@ namespace TR {
                     int16 nCount;
                     stream.read(nCount);
                     ASSERT(mesh.vCount == abs(nCount));
+                    mesh.internalLight = (nCount < 0);
                     for (int i = 0; i < mesh.vCount; i++) {
                         short4 &c = mesh.vertices[i].coord;
                         short4 &n = mesh.vertices[i].normal;
@@ -5971,6 +5974,7 @@ namespace TR {
                 case VER_TR2_PSX : {
                     int nCount = mesh.vCount;
                     mesh.vCount = abs(mesh.vCount);
+                    mesh.internalLight = (nCount < 0);
                     mesh.vertices = new Mesh::Vertex[mesh.vCount];
 
                     for (int i = 0; i < mesh.vCount; i++)

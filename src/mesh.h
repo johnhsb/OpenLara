@@ -1202,7 +1202,22 @@ struct MeshBuilder {
                 v.normal = short4(short(n.x), short(n.y), short(n.z), f.triangle ? 1 : 0);
                 vertices[vCount].normal = rotate(v.normal, dir);
                 vertices[vCount].color  = ubyte4( c.r, c.g, c.b, c.a );
-                vertices[vCount].light  = ubyte4( light.r, light.g, light.b, 255 );
+                Color32 l = light;
+                if (useRoomTex && mesh.internalLight) {
+                    int shade = clamp(int(uint16(v.coord.w)), 0, 8191);
+                    if (level->version & (TR::VER_TR3 | TR::VER_TR4)) {
+                        int scale = 8192 - shade;
+                        l.r = uint8((int(l.r) * scale) >> 13);
+                        l.g = uint8((int(l.g) * scale) >> 13);
+                        l.b = uint8((int(l.b) * scale) >> 13);
+                    } else {
+                        int delta = (4096 - shade) >> 5;
+                        l.r = uint8(clamp(int(l.r) + delta, 0, 255));
+                        l.g = uint8(clamp(int(l.g) + delta, 0, 255));
+                        l.b = uint8(clamp(int(l.b) + delta, 0, 255));
+                    }
+                }
+                vertices[vCount].light  = ubyte4( l.r, l.g, l.b, 255 );
 
                 vCount++;
             }
