@@ -300,7 +300,7 @@ struct Animation {
     }
 
     Basis getJoints(const mat4 &matrix, int joint, bool postRot = false, Basis *joints = NULL) {
-        mat4 basis = matrix;
+        Basis basis(matrix);
 
         ASSERT(model);
         vec3 offset = isPrepareToNext ? this->offset : vec3(0.0f);
@@ -310,7 +310,11 @@ struct Animation {
         TR::Node *node = (int)model->node < level->nodesDataSize ? (TR::Node*)&level->nodesData[model->node] : NULL;
 
         int sIndex = 0;
-        mat4 stack[16];
+        Basis stack[16];
+
+        int cursorA = 0;
+        int cursorB = 0;
+        bool sameFrame = (frameA == frameB || delta <= 0.0f);
 
         for (int i = 0; i < model->mCount; i++) {
 
@@ -329,12 +333,18 @@ struct Animation {
                 return basis;
 
             quat q;
-            if (overrideMask & (1 << i))
-                q = overrides[i];
-            else
-                q = getJointRot(i);
+            if (frameA) {
+                vec3 angA = frameA->nextAngle(level->version, cursorA);
+                vec3 angB = sameFrame ? angA : frameB->nextAngle(level->version, cursorB);
+                if (overrideMask & (1 << i))
+                    q = overrides[i];
+                else
+                    q = sameFrame ? rotYXZ(angA) : lerpAngle(angA, angB, delta);
+            } else {
+                q = (overrideMask & (1 << i)) ? overrides[i] : quat(0, 0, 0, 1);
+            }
 
-            basis.setRot(basis.getRot() * q);
+            basis.rotate(q);
 
             if (i == joint && postRot)
                 return basis;

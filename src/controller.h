@@ -1587,10 +1587,10 @@ struct Controller {
     }
 
     void updateJoints() {
-        if (Core::stats.frame == jointsFrame)
+        if (int(Core::stats.frameIndex) == jointsFrame)
             return;
         animation.getJoints(getMatrix(), -1, true, joints);
-        jointsFrame = Core::stats.frame;
+        jointsFrame = int(Core::stats.frameIndex);
     }
 
     Basis& getJoint(int index) {

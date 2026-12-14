@@ -1091,21 +1091,28 @@ struct ZoneCache {
     } *items;
 
     IGame  *game;
-    // dummy arrays for path search
+    // scratch arrays for A* path search
     uint16 *nodes;
     uint16 *parents;
-    uint16 *weights;
+    uint16 *gCost;
+    uint16 *fCost;
+    uint32 *visitedStamp;
+    uint32  curStamp;
 
-    ZoneCache(IGame *game) : items(NULL), game(game) {
+    ZoneCache(IGame *game) : items(NULL), game(game), curStamp(0) {
         TR::Level *level = game->getLevel();
-        nodes   = new uint16[level->boxesCount * 3];
-        parents = nodes + level->boxesCount;
-        weights = nodes + level->boxesCount * 2;
+        nodes        = new uint16[level->boxesCount * 4];
+        parents      = nodes + level->boxesCount;
+        gCost        = nodes + level->boxesCount * 2;
+        fCost        = nodes + level->boxesCount * 3;
+        visitedStamp = new uint32[level->boxesCount];
+        memset(visitedStamp, 0, sizeof(uint32) * level->boxesCount);
     }
 
     ~ZoneCache() {
         delete   items;
         delete[] nodes;
+        delete[] visitedStamp;
     }
 
     Item *getBoxes(uint16 zone, uint16 *zones) {
@@ -1133,38 +1140,45 @@ struct ZoneCache {
         if (boxStart == TR::NO_BOX || boxEnd == TR::NO_BOX)
             return 0;
 
-        TR::Level *level = game->getLevel();
-        memset(parents, 0xFF, sizeof(uint16) * level->boxesCount); // fill parents by 0xFFFF
-        memset(weights, 0x00, sizeof(uint16) * level->boxesCount); // zeroes weights
-
-        uint16 count = 0;
-        nodes[count++] = boxEnd;
-
         uint16 zone = zones[boxStart];
-
         if (zone != zones[boxEnd])
             return 0;
 
-        TR::Box &b = level->boxes[boxStart];
+        TR::Level *level = game->getLevel();
+        if (++curStamp == 0) {
+            memset(visitedStamp, 0, sizeof(uint32) * level->boxesCount);
+            curStamp = 1;
+        }
 
-        int sx = (b.minX + b.maxX) >> 11; // box center / 1024
-        int sz = (b.minZ + b.maxZ) >> 11;
+        uint16 count = 0;
+        nodes[count++]        = boxEnd;
+        visitedStamp[boxEnd]  = curStamp;
+        parents[boxEnd]       = 0xFFFF;
+        gCost[boxEnd]         = 0;
+        fCost[boxEnd]         = 0;
+
+        const TR::Box &bStart = level->boxes[boxStart];
+        int sx = (bStart.minX + bStart.maxX) >> 11; // box center / 1024
+        int sz = (bStart.minZ + bStart.maxZ) >> 11;
 
         while (count) {
-            // get min weight
-            int minI  = 0;
-            int minW = weights[nodes[minI]];
-            for (int i = 1; i < count; i++)
-                if (weights[nodes[i]] < minW) {
-                    minI = i;
-                    minW = weights[nodes[i]];
+            // pop min fCost node from binary min-heap
+            int cur = nodes[0];
+            uint16 last = nodes[--count];
+            if (count) {
+                uint16 lastF = fCost[last];
+                int i = 0;
+                while (true) {
+                    int l = (i << 1) + 1;
+                    if (l >= count) break;
+                    int r = l + 1;
+                    int smallest = (r < count && fCost[nodes[r]] < fCost[nodes[l]]) ? r : l;
+                    if (lastF <= fCost[nodes[smallest]]) break;
+                    nodes[i] = nodes[smallest];
+                    i = smallest;
                 }
-            int cur = nodes[minI];
-
-            // peek min weight item from array
-            count--;
-            for (int i = minI; i < count; i++)
-                nodes[i] = nodes[i + 1];
+                nodes[i] = last;
+            }
 
             // check for end of path
             if (cur == boxStart) {
@@ -1178,37 +1192,50 @@ struct ZoneCache {
                 return count;
             }
 
-            // add overlap boxes
-            TR::Box &b = game->getLevel()->boxes[cur];
-            TR::Overlap *overlap = &level->overlaps[b.overlap.index];
+            // expand overlap boxes
+            const TR::Box &b = level->boxes[cur];
+            const TR::Overlap *overlap = &level->overlaps[b.overlap.index];
+            uint16 nextG = uint16(min(int(gCost[cur]) + 1, 0xFFFF));
 
             do {
                 uint16 index = overlap->boxIndex;
                 // unvisited yet
-                if (parents[index] != 0xFFFF)
+                if (visitedStamp[index] == curStamp)
                     continue;
                 // has same zone
                 if (zones[index] != zone)
                     continue;
+                const TR::Box &nb = level->boxes[index];
                 // check passability
-                if (big && level->boxes[index].overlap.blockable)
+                if (big && nb.overlap.blockable)
                     continue;
                 // check blocking (doors)
-                if (level->boxes[index].overlap.block)
+                if (nb.overlap.block)
                     continue;
                 // check for height difference
-                int d = level->boxes[index].floor - b.floor;
+                int d = nb.floor - b.floor;
                 if (d > ascend || d < descend)
                     continue;
-                
-                int dx = sx - ((b.minX + b.maxX) >> 11);
-                int dz = sz - ((b.minZ + b.maxZ) >> 11);
-                int w = abs(dx) + abs(dz);
+
+                int dx = sx - ((nb.minX + nb.maxX) >> 11);
+                int dz = sz - ((nb.minZ + nb.maxZ) >> 11);
+                uint16 f = uint16(min(int(nextG) + abs(dx) + abs(dz), 0xFFFF));
 
                 ASSERT(count < level->boxesCount);
-                nodes[count++] = index;
-                parents[index] = cur;
-                weights[index] = weights[cur] + w;
+                visitedStamp[index] = curStamp;
+                parents[index]      = cur;
+                gCost[index]        = nextG;
+                fCost[index]        = f;
+
+                // sift up in binary min-heap
+                int pos = count++;
+                while (pos > 0) {
+                    int parent = (pos - 1) >> 1;
+                    if (fCost[nodes[parent]] <= f) break;
+                    nodes[pos] = nodes[parent];
+                    pos = parent;
+                }
+                nodes[pos] = index;
 
             } while (!(overlap++)->end);
         }

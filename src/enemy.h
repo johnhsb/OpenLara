@@ -68,6 +68,8 @@ struct Enemy : Character {
     int   nextState;
 
     uint16 targetBox;
+    uint16 failBox;
+    float  failTimer;
     vec3   waypoint;
     float  flyHeight;   // the height a flyer in the air heads for
 
@@ -92,7 +94,7 @@ struct Enemy : Character {
     bool  targetFromView;   // enemy in target view zone
     bool  targetCanAttack;
 
-    Enemy(IGame *game, int entity, float health, int radius, float length, float aggression) : Character(game, entity, health), ai(AI_RANDOM), mood(MOOD_SLEEP), wound(false), nextState(0), targetBox(TR::NO_BOX), thinkTime(1.0f / 30.0f), touchBits(0), touchNow(0), length(length), aggression(aggression), radius(radius), hitSound(-1), target(NULL), path(NULL), carriedCount(0) {
+    Enemy(IGame *game, int entity, float health, int radius, float length, float aggression) : Character(game, entity, health), ai(AI_RANDOM), mood(MOOD_SLEEP), wound(false), nextState(0), targetBox(TR::NO_BOX), failBox(TR::NO_BOX), failTimer(0.0f), thinkTime(1.0f / 30.0f), touchBits(0), touchNow(0), length(length), aggression(aggression), radius(radius), hitSound(-1), target(NULL), path(NULL), carriedCount(0) {
         targetDist   = +INF;
         targetInView = targetFromView = targetCanAttack = false;
         waypoint     = pos;
@@ -647,13 +649,23 @@ struct Enemy : Character {
         if (zoneOld != zone)
             targetBoxOld = TR::NO_BOX;
 
+        if (failTimer > 0.0f)
+            failTimer -= thinkTime;
+
         // a game loaded keeps the box it heads for but not its path, it finds the path again (it ran on for the point
         // it last had, for ever when the box stayed the same, the mutants of Atlantean Stronghold)
         if (targetBoxOld != targetBox || (!path && targetBox != TR::NO_BOX)) {
-            if (findPath(stepHeight, dropHeight, getEntity().isBigEnemy()))
-                nextWaypoint();
-            else
+            if (targetBox == failBox && failTimer > 0.0f) {
                 targetBox = TR::NO_BOX;
+            } else if (findPath(stepHeight, dropHeight, getEntity().isBigEnemy())) {
+                failBox   = TR::NO_BOX;
+                failTimer = 0.0f;
+                nextWaypoint();
+            } else {
+                failBox   = targetBox;
+                failTimer = 0.5f;
+                targetBox = TR::NO_BOX;
+            }
         }
 
         if (targetBox != TR::NO_BOX && path) {

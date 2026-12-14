@@ -1195,15 +1195,35 @@ struct short4 {
 };
 
 quat rotYXZ(const vec3 &angle) {
-    mat4 m;
-    m.identity();
-    m.rotateYXZ(angle);
-    return m.getRot();
+    bool zx = (angle.x == 0.0f);
+    bool zy = (angle.y == 0.0f);
+    bool zz = (angle.z == 0.0f);
+    if (zx && zy && zz)
+        return quat(0.0f, 0.0f, 0.0f, 1.0f);
+
+    float s, c;
+    if (zy && zz) { sincos(angle.x * 0.5f, &s, &c); return quat(s, 0.0f, 0.0f, c); }
+    if (zx && zz) { sincos(angle.y * 0.5f, &s, &c); return quat(0.0f, s, 0.0f, c); }
+    if (zx && zy) { sincos(angle.z * 0.5f, &s, &c); return quat(0.0f, 0.0f, s, c); }
+
+    float sx = 0.0f, cx = 1.0f, sy = 0.0f, cy = 1.0f, sz = 0.0f, cz = 1.0f;
+    if (!zx) sincos(angle.x * 0.5f, &sx, &cx);
+    if (!zy) sincos(angle.y * 0.5f, &sy, &cy);
+    if (!zz) sincos(angle.z * 0.5f, &sz, &cz);
+
+    // qY * qX * qZ (matches mat4::rotateYXZ)
+    return quat(
+        cy * sx * cz + sy * cx * sz,
+        sy * cx * cz - cy * sx * sz,
+        cy * cx * sz - sy * sx * cz,
+        cy * cx * cz + sy * sx * sz
+    );
 }
 
-quat lerpAngle(const vec3 &a, const vec3 &b, float t) { // TODO: optimization
-
-    return rotYXZ(a).lerp(rotYXZ(b), t);//.normal();
+quat lerpAngle(const vec3 &a, const vec3 &b, float t) {
+    if (t <= 0.0f || a == b) return rotYXZ(a);
+    if (t >= 1.0f) return rotYXZ(b);
+    return rotYXZ(a).lerp(rotYXZ(b), t).normal();
 }
 
 vec3 boxNormal(int x, int z) {

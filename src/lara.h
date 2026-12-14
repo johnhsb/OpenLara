@@ -7306,6 +7306,10 @@ struct Lara : Character {
 
             if (e.isEnemy()) { // enemies block Lara even before they are triggered
                 if (e.type != TR::Entity::ENEMY_REX && ((Character*)controller)->health <= 0 && !dragon) continue;
+                float maxRange = (e.type == TR::Entity::ENEMY_REX || dragon) ? (COLLIDE_MAX_RANGE * 2.0f) : COLLIDE_MAX_RANGE;
+                if (fabsf(pos.x - controller->pos.x) > maxRange ||
+                    fabsf(pos.z - controller->pos.z) > maxRange ||
+                    fabsf(pos.y - controller->pos.y) > maxRange) continue;
             } else {
             // fast distance check for object
                 if (e.type != TR::Entity::HAMMER_HANDLE && e.type != TR::Entity::HAMMER_BLOCK && e.type != TR::Entity::SCION_HOLDER)
