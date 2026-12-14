@@ -212,7 +212,8 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 
 			#ifdef OPT_SHADOW
 				vAmbient   = ambient;
-				vLight     = light;
+				vLight.xyz = uLightColor[1].xyz * light.y + uLightColor[2].xyz * light.z + uLightColor[3].xyz * light.w;
+				vLight.w   = light.x;
 				vLightMap  = aLight.xyz * light.x;
 
 				#ifdef OPT_VLIGHTPROJ
@@ -338,6 +339,7 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 		uniform vec4 uContacts[MAX_CONTACTS];
 	
 		float getContactAO(vec3 p, vec3 n) {
+			if (uContacts[0].w < 0.0) return 1.0; // disabled (e.g. reflection pass)
 			if (uContacts[0].w > 0.0) {
 				vec3 d0 = uContacts[0].xyz - p;
 				if (dot(d0, d0) > 4194304.0) return 1.0; // > 2048 units from Lara: AO < 0.4%
@@ -429,7 +431,7 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 			vec3 normal = normalize(vNormal.xyz);
 
 			#ifdef BUMP
-				float rBump = bumpLight(normal, bumpNormal(normal, vCoord, uv), vLightVec);
+				float rBump = (uMaterial.z > 0.0) ? bumpLight(normal, bumpNormal(normal, vCoord, uv), vLightVec) : 1.0;
 			#endif
 
 			#ifdef TYPE_ENTITY
@@ -437,7 +439,7 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 			#endif
 
 			#ifdef OPT_SHADOW
-				vec3 light = uLightColor[1].xyz * vLight.y + uLightColor[2].xyz * vLight.z + uLightColor[3].xyz * vLight.w;
+				vec3 light = vLight.xyz;
 
 				#if defined(TYPE_ENTITY) || defined(TYPE_ROOM)
 					float rShadow = getShadow(vLightVec, normal);
@@ -445,7 +447,7 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 
 				#ifdef TYPE_ENTITY
 					rSpecular *= rShadow;
-					light += vAmbient + uLightColor[0].xyz * (vLight.x * rShadow);
+					light += vAmbient + uLightColor[0].xyz * (vLight.w * rShadow);
 				#endif
 
 				#ifdef TYPE_ROOM

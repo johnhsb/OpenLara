@@ -565,7 +565,9 @@ namespace GAPI {
         int32   uID[uMAX];
 
         vec4  cbMem[98 + MAX_CONTACTS];
+        vec4  cbActiveMem[98 + MAX_CONTACTS];
         int   cbCount[uMAX];
+        int   cbActiveCount[uMAX];
 
         bool  rebind;
 
@@ -637,9 +639,11 @@ namespace GAPI {
                     strcat(defines, "#define VERT_CAUSTICS\n");
                 #endif
 
-                #if defined(_OS_RPI) || defined(_OS_CLOVER) || defined(_OS_GCW0) || (defined (__SDL2__) && defined(_GAPI_GLES))
+                if (support.maxVectors >= 10) {
                     strcat(defines, "#define OPT_VLIGHTPROJ\n");
                     strcat(defines, "#define OPT_VLIGHTVEC\n");
+                }
+                #if defined(_OS_RPI) || defined(_OS_CLOVER) || defined(_OS_GCW0) || (defined (__SDL2__) && defined(_GAPI_GLES))
                     strcat(defines, "#define OPT_SHADOW_ONETAP\n");
                 #endif
 
@@ -702,6 +706,8 @@ namespace GAPI {
             for (int ut = 0; ut < uMAX; ut++)
                 uID[ut] = glGetUniformLocation(ID, (GLchar*)UniformName[ut]);
 
+            memset(cbCount, 0, sizeof(cbCount));
+            memset(cbActiveCount, 0, sizeof(cbActiveCount));
             rebind = true;
         }
 
@@ -805,14 +811,21 @@ namespace GAPI {
                 else
                     glUniformMatrix4fv(uID[uType], cbCount[uType] / 4, false, (GLfloat*)(cbMem + b.reg));
 
+                memcpy(cbActiveMem + b.reg, cbMem + b.reg, cbCount[uType] * 16);
+                cbActiveCount[uType] = cbCount[uType];
                 cbCount[uType] = 0;
                 Core::stats.cb++;
             }
         }
         
         void setParam(UniformType uType, float *value, int count) {
+            const int reg = bindings[uType].reg;
+            if (cbActiveCount[uType] == count && memcmp(cbActiveMem + reg, value, count * 16) == 0) {
+                cbCount[uType] = 0;
+                return;
+            }
             cbCount[uType] = count;
-            memcpy(cbMem + bindings[uType].reg, value, count * 16);
+            memcpy(cbMem + reg, value, count * 16);
         }
 
         void setParam(UniformType uType, const vec4 &value, int count = 1) {
@@ -1068,8 +1081,8 @@ namespace GAPI {
                 glGenBuffers(2, ID);
                 glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ID[0]);
                 glBindBuffer(GL_ARRAY_BUFFER,         ID[1]);
-                glBufferData(GL_ELEMENT_ARRAY_BUFFER, iCount * sizeof(Index),  indices,  dynamic ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);
-                glBufferData(GL_ARRAY_BUFFER,         vCount * sizeof(Vertex), vertices, dynamic ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, iCount * sizeof(Index),  indices,  dynamic ? GL_STREAM_DRAW : GL_STATIC_DRAW);
+                glBufferData(GL_ARRAY_BUFFER,         vCount * sizeof(Vertex), vertices, dynamic ? GL_STREAM_DRAW : GL_STATIC_DRAW);
             } else {
                 iBuffer = new Index[iCount];
                 vBuffer = new GAPI::Vertex[vCount];
@@ -1087,6 +1100,10 @@ namespace GAPI {
                 delete[] iBuffer;
                 delete[] vBuffer;
             } else {
+                if (Core::active.fvfVBuffer == ID[1]) {
+                    Core::active.fvfVBuffer = 0;
+                    Core::active.fvfVPtr    = NULL;
+                }
                 if (VAO) {
                     glDeleteVertexArrays(aCount, VAO);
                     delete[] VAO;
@@ -1106,6 +1123,8 @@ namespace GAPI {
                     memcpy(iBuffer, indices, iCount * sizeof(Index));
                 } else {
                     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, Core::active.iBuffer = ID[0]);
+                    if (dynamic)
+                        glBufferData(GL_ELEMENT_ARRAY_BUFFER, this->iCount * sizeof(Index), NULL, GL_STREAM_DRAW);
                     glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, iCount * sizeof(Index), indices);
                 }
             }
@@ -1114,6 +1133,8 @@ namespace GAPI {
                     memcpy(vBuffer, vertices, vCount * sizeof(GAPI::Vertex));
                 } else {
                     glBindBuffer(GL_ARRAY_BUFFER, Core::active.vBuffer = ID[1]);
+                    if (dynamic)
+                        glBufferData(GL_ARRAY_BUFFER, this->vCount * sizeof(Vertex), NULL, GL_STREAM_DRAW);
                     glBufferSubData(GL_ARRAY_BUFFER, 0, vCount * sizeof(GAPI::Vertex), vertices);
                 }
             }
@@ -1146,7 +1167,29 @@ namespace GAPI {
                     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, Core::active.iBuffer = ID[0]);
                 if (Core::support.VBO && Core::active.vBuffer != ID[1])
                     glBindBuffer(GL_ARRAY_BUFFER, Core::active.vBuffer = ID[1]);
-                setupFVF(vBuffer + range.vStart);
+                GAPI::Vertex *v = vBuffer + range.vStart;
+                uint32 vBuf = Core::support.VBO ? ID[1] : 0;
+                if (!Core::active.fvfEnabled || Core::active.fvfVBuffer != vBuf || Core::active.fvfVPtr != v) {
+                    #ifdef FFP
+                        setupFVF(v);
+                    #else
+                        if (!Core::active.fvfEnabled) {
+                            glEnableVertexAttribArray(aCoord);
+                            glEnableVertexAttribArray(aNormal);
+                            glEnableVertexAttribArray(aTexCoord);
+                            glEnableVertexAttribArray(aColor);
+                            glEnableVertexAttribArray(aLight);
+                            Core::active.fvfEnabled = true;
+                        }
+                        glVertexAttribPointer(aCoord,    4, GL_SHORT,         false, sizeof(*v), &v->coord);
+                        glVertexAttribPointer(aNormal,   4, GL_SHORT,         true,  sizeof(*v), &v->normal);
+                        glVertexAttribPointer(aTexCoord, 4, GL_SHORT,         true,  sizeof(*v), &v->texCoord);
+                        glVertexAttribPointer(aColor,    4, GL_UNSIGNED_BYTE, true,  sizeof(*v), &v->color);
+                        glVertexAttribPointer(aLight,    4, GL_UNSIGNED_BYTE, true,  sizeof(*v), &v->light);
+                    #endif
+                    Core::active.fvfVBuffer = vBuf;
+                    Core::active.fvfVPtr    = v;
+                }
             } else {
                 ASSERT(Core::support.VAO);
                 GLuint vao = VAO[range.aIndex];

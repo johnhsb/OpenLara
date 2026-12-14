@@ -781,6 +781,7 @@ namespace Core {
     }
 
     enum Pass { passCompose, passShadow, passAmbient, passSky, passWater, passFilter, passGUI, passMAX } pass;
+    bool isReflection;
 
     GAPI::Texture *defaultTarget;
     
@@ -802,6 +803,9 @@ namespace Core {
         uint32 VAO;
         uint32 iBuffer;
         uint32 vBuffer;
+        uint32 fvfVBuffer;
+        const void *fvfVPtr;
+        bool   fvfEnabled;
     #endif
 
     #ifdef _GAPI_GXM

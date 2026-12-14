@@ -545,7 +545,7 @@ struct WaterCache {
             data[1] = new Texture(w * WATER_TILE_SIZE, h * WATER_TILE_SIZE, 1, FMT_RG_HALF, OPT_TARGET | OPT_VERTEX);
             delete[] mf;
 
-            caustics = Core::settings.detail.water > Core::Settings::MEDIUM ? new Texture(512, 512, 1, FMT_RGBA, OPT_TARGET | OPT_DEPEND) : NULL;
+            caustics = Core::settings.detail.water > Core::Settings::MEDIUM ? new Texture(512, 512, 1, Core::support.texRG ? FMT_LUMINANCE : FMT_RGBA, OPT_TARGET | OPT_DEPEND) : NULL;
             
             blank = false;
         }
@@ -687,15 +687,22 @@ struct WaterCache {
         if (!dropCount) return;
 
         vec2 s(item.size.x * DETAIL * 2.0f, item.size.z * DETAIL * 2.0f);
+        bool bound = false;
 
-        game->setShader(Core::passWater, Shader::WATER_DROP);
-
-        vec4 rPosScale[2] = { vec4(0.0f), vec4(1.0f) };
-        Core::active.shader->setParam(uPosScale, rPosScale[0], 2);
-        Core::active.shader->setParam(uTexParam, vec4(1.0f / item.data[0]->width, 1.0f / item.data[0]->height, s.x / item.data[0]->width, s.y / item.data[0]->height));
-            
         for (int i = 0; i < dropCount; i++) {
             Drop &drop = drops[i];
+
+            if (fabsf(drop.pos.x - item.pos.x) > item.size.x + drop.radius ||
+                fabsf(drop.pos.z - item.pos.z) > item.size.z + drop.radius)
+                continue;
+
+            if (!bound) {
+                game->setShader(Core::passWater, Shader::WATER_DROP);
+                vec4 rPosScale[2] = { vec4(0.0f), vec4(1.0f) };
+                Core::active.shader->setParam(uPosScale, rPosScale[0], 2);
+                Core::active.shader->setParam(uTexParam, vec4(1.0f / item.data[0]->width, 1.0f / item.data[0]->height, s.x / item.data[0]->width, s.y / item.data[0]->height));
+                bound = true;
+            }
 
             vec3 p;
             p.x = (drop.pos.x - (item.pos.x - item.size.x)) * DETAIL;
@@ -723,7 +730,8 @@ struct WaterCache {
         Core::active.shader->setParam(uTexParam, vec4(1.0f / item.data[0]->width, 1.0f / item.data[0]->height, s.x / item.data[0]->width, s.y / item.data[0]->height));
         Core::active.shader->setParam(uRoomSize, vec4(1.0f / item.mask->origWidth, 1.0f / item.mask->origHeight, float(item.mask->origWidth) / item.mask->width, float(item.mask->origHeight) / item.mask->height));
 
-        while (item.timer >= SIMULATE_TIMESTEP) {
+        int steps = 0;
+        while (item.timer >= SIMULATE_TIMESTEP && steps < 2) {
         // water step
             Core::setTarget(item.data[1], NULL, RT_STORE_COLOR);
             Core::setViewport(0, 0, int(s.x + 0.5f), int(s.y + 0.5f));
@@ -733,7 +741,10 @@ struct WaterCache {
             item.data[0]->unbind(sNormal);
             swap(item.data[0], item.data[1]);
             item.timer -= SIMULATE_TIMESTEP;
+            steps++;
         }
+        if (item.timer >= SIMULATE_TIMESTEP)
+            item.timer = fmodf(item.timer, SIMULATE_TIMESTEP);
 
         if (Core::settings.detail.water < Core::Settings::HIGH)
             return;
@@ -751,7 +762,7 @@ struct WaterCache {
         item.caustics->unbind(sReflect);
         Core::setTarget(item.caustics, NULL, RT_CLEAR_COLOR | RT_STORE_COLOR);
         Core::validateRenderState(); // force clear color for borders
-        Core::setViewport(1, 1, item.caustics->width - 1, item.caustics->width - 1); // leave 2px for black border
+        Core::setViewport(1, 1, item.caustics->width - 2, item.caustics->height - 2); // leave 2px for black border
         Core::whiteTex->bind(sReflect);
         item.data[0]->bind(sNormal);
         game->getMesh()->renderPlane();
@@ -901,12 +912,8 @@ struct WaterCache {
         }
         if (!visible) return;
 
-    // render mirror reflection
-        Core::setTarget(reflect, NULL, RT_CLEAR_COLOR | RT_CLEAR_DEPTH | RT_STORE_COLOR);
-        Camera *camera = (Camera*)game->getCamera();
-        game->setupBinding();
-
     // merge visible rooms for all items
+        Camera *camera = (Camera*)game->getCamera();
         RoomDesc roomsList[256];
         int roomsCount = 0;
 
@@ -928,6 +935,10 @@ struct WaterCache {
         }
 
         if (roomsCount) {
+        // render mirror reflection (skip heavy contact AO, bump, and 3D cloud raymarch inside 512x512 reflection)
+            Core::setTarget(reflect, NULL, RT_CLEAR_COLOR | RT_CLEAR_DEPTH | RT_STORE_COLOR);
+            game->setupBinding();
+
         // select optimal water plane
             float waterDist  = 10000000.0f;
             int   waterItem = 0;
@@ -951,7 +962,9 @@ struct WaterCache {
             camera->setup(true);
 
         // render reflections frame
+            Core::isReflection = true;
             game->renderView(TR::NO_ROOM, false, false, roomsCount, roomsList);
+            Core::isReflection = false;
         }
 
         camera->reflectPlane = NULL;

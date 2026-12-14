@@ -114,7 +114,9 @@ vec3 calcNormal(vec2 tc, float base) {
 	#define PI	 3.141592653589793
 
 	float calcFresnel(float NdotV, float f0) {
-		return f0 + (1.0 - f0) * pow(1.0 - NdotV, 5.0);
+		float f = 1.0 - NdotV;
+		float f2 = f * f;
+		return f0 + (1.0 - f0) * (f2 * f2 * f);
 	}
 
 #ifdef WATER_DROP
@@ -217,7 +219,7 @@ vec3 calcNormal(vec2 tc, float base) {
 		dist *= step(vCoord.y, uViewPos.y);
 		color.xyz *= mix(vec3(1.0), UNDERWATER_COLOR, clamp(dist * WATER_COLOR_DIST, 0.0, 2.0));
 
-		float fog = clamp(1.0 / exp(dist * WATER_FOG_DIST), 0.0, 1.0);
+		float fog = clamp(exp(-dist * WATER_FOG_DIST), 0.0, 1.0);
 		color.xyz = mix(UNDERWATER_COLOR * 0.2, color.xyz, fog);
 	}
 
@@ -285,7 +287,10 @@ vec3 calcNormal(vec2 tc, float base) {
 		vec3 rv = reflect(-viewVec, normal);
 		vec3 lv = normalize(vLightVec);
 
-		float spec = pow(max(0.0, dot(rv, lv)), 64.0) * 0.5;
+		float spec = max(0.0, dot(rv, lv));
+		spec *= spec; spec *= spec; spec *= spec;
+		spec *= spec; spec *= spec; spec *= spec;
+		spec *= 0.5;
 
 		vec2 tc = vProjCoord.xy / vProjCoord.w * 0.5 + 0.5;
 
