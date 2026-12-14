@@ -707,9 +707,25 @@ struct MeshBuilder {
         return res;
     }
 
-    bool isWaterSurface(int delta, int roomIndex, bool fromWater) {
+    bool isAlternateRoom(int roomIndex) {
+        for (int i = 0; i < level->roomsCount; i++)
+            if (level->rooms[i].alternateRoom == roomIndex)
+                return true;
+        return false;
+    }
+
+    // flipMode: 0 = current flip state only (room.alternateRoom > -1),
+    //           1 = opposite flip state only (room is another room's alternateRoom),
+    //          -1 = shared across both flip states
+    bool isWaterSurface(int delta, int roomIndex, bool fromWater, int flipMode) {
         if (roomIndex != TR::NO_ROOM && delta == 0) {
             TR::Room &r = level->rooms[roomIndex];
+            if (flipMode == 0)
+                return (r.flags.water ^ fromWater) != 0;
+            if (flipMode == 1) {
+                TR::Room &a = (r.alternateRoom > -1) ? level->rooms[r.alternateRoom] : r;
+                return (a.flags.water ^ fromWater) != 0;
+            }
             if (r.flags.water ^ fromWater)
                 return true;
             if (r.alternateRoom > -1 && level->rooms[r.alternateRoom].flags.water ^ fromWater)
@@ -816,6 +832,9 @@ struct MeshBuilder {
         if (Core::settings.detail.water == Core::Settings::LOW)
             return;
 
+        int roomIndex = int(&room - level->rooms);
+        int flipMode  = (room.alternateRoom > -1) ? 0 : (isAlternateRoom(roomIndex) ? 1 : -1);
+
         for (int i = 0; i < room.data.fCount; i++) {
             TR::Face &f = room.data.faces[i];
 
@@ -836,7 +855,7 @@ struct MeshBuilder {
 
             if (yt > 0 && yb > 0) continue;
 
-            bool surface = isWaterSurface(yt, s.roomAbove, room.flags.water) || isWaterSurface(yb, s.roomBelow, room.flags.water);
+            bool surface = isWaterSurface(yt, s.roomAbove, room.flags.water, flipMode) || isWaterSurface(yb, s.roomBelow, room.flags.water, flipMode);
             if (!surface) continue;
 
             if (level->isLavaFloor(int(&room - level->rooms), room.info.x + (int(a.x) + int(b.x) + int(c.x)) / 3, room.info.z + (int(a.z) + int(b.z) + int(c.z)) / 3)) {
