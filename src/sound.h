@@ -270,13 +270,16 @@ namespace Sound {
         PCM(Stream *stream, int channels, int freq, int size, int bits) : Decoder(stream, channels, freq), size(size), bits(bits) {}
 
         virtual int decode(Frame *frames, int count) {
-            if (stream->pos - offset >= size) return 0;
+            int sampleBytes = channels * (abs(bits) >> 3);
+            if (count <= 0 || sampleBytes <= 0 || stream->pos - offset + sampleBytes > size || stream->pos + sampleBytes > stream->size) return 0;
 
             // ! in the original game series only 11025 and 22050 Hz single channel samples were used ! //
             int step = (freq == 44100) ? 1 : (freq == 22050 ? 2 : (freq == 11025 ? 4 : max(1, 44100 / freq)));
             int decoded = 0;
 
-            while (decoded + step <= count && stream->pos - offset < size) {
+            // Always decode at least one input sample when count > 0 so callers with non-multiple-of-step
+            // remainders (e.g. Video::Escape::decode) never receive 0 before EOF and spin forever.
+            do {
                 Frame frame;
                 if (bits == 16) {
                     int16 value;
@@ -307,7 +310,7 @@ namespace Sound {
                 }
 
                 decoded += resample(frames + decoded, frame);
-            }
+            } while (decoded + step <= count && stream->pos - offset + sampleBytes <= size && stream->pos + sampleBytes <= stream->size);
 
             return decoded;
         }

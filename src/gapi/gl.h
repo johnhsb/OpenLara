@@ -1168,27 +1168,32 @@ namespace GAPI {
                 if (Core::support.VBO && Core::active.vBuffer != ID[1])
                     glBindBuffer(GL_ARRAY_BUFFER, Core::active.vBuffer = ID[1]);
                 GAPI::Vertex *v = vBuffer + range.vStart;
-                uint32 vBuf = Core::support.VBO ? ID[1] : 0;
-                if (!Core::active.fvfEnabled || Core::active.fvfVBuffer != vBuf || Core::active.fvfVPtr != v) {
-                    #ifdef FFP
-                        setupFVF(v);
-                    #else
-                        if (!Core::active.fvfEnabled) {
-                            glEnableVertexAttribArray(aCoord);
-                            glEnableVertexAttribArray(aNormal);
-                            glEnableVertexAttribArray(aTexCoord);
-                            glEnableVertexAttribArray(aColor);
-                            glEnableVertexAttribArray(aLight);
-                            Core::active.fvfEnabled = true;
-                        }
-                        glVertexAttribPointer(aCoord,    4, GL_SHORT,         false, sizeof(*v), &v->coord);
-                        glVertexAttribPointer(aNormal,   4, GL_SHORT,         true,  sizeof(*v), &v->normal);
-                        glVertexAttribPointer(aTexCoord, 4, GL_SHORT,         true,  sizeof(*v), &v->texCoord);
-                        glVertexAttribPointer(aColor,    4, GL_UNSIGNED_BYTE, true,  sizeof(*v), &v->color);
-                        glVertexAttribPointer(aLight,    4, GL_UNSIGNED_BYTE, true,  sizeof(*v), &v->light);
-                    #endif
-                    Core::active.fvfVBuffer = vBuf;
-                    Core::active.fvfVPtr    = v;
+                if (Core::active.VAO != 0) {
+                    // Configuring a VAO via initNextRange(): always enable and bind all attributes on this VAO
+                    setupFVF(v);
+                } else {
+                    uint32 vBuf = Core::support.VBO ? ID[1] : 0;
+                    if (!Core::active.fvfEnabled || Core::active.fvfVBuffer != vBuf || Core::active.fvfVPtr != v) {
+                        #ifdef FFP
+                            setupFVF(v);
+                        #else
+                            if (!Core::active.fvfEnabled) {
+                                glEnableVertexAttribArray(aCoord);
+                                glEnableVertexAttribArray(aNormal);
+                                glEnableVertexAttribArray(aTexCoord);
+                                glEnableVertexAttribArray(aColor);
+                                glEnableVertexAttribArray(aLight);
+                                Core::active.fvfEnabled = true;
+                            }
+                            glVertexAttribPointer(aCoord,    4, GL_SHORT,         false, sizeof(*v), &v->coord);
+                            glVertexAttribPointer(aNormal,   4, GL_SHORT,         true,  sizeof(*v), &v->normal);
+                            glVertexAttribPointer(aTexCoord, 4, GL_SHORT,         true,  sizeof(*v), &v->texCoord);
+                            glVertexAttribPointer(aColor,    4, GL_UNSIGNED_BYTE, true,  sizeof(*v), &v->color);
+                            glVertexAttribPointer(aLight,    4, GL_UNSIGNED_BYTE, true,  sizeof(*v), &v->light);
+                        #endif
+                        Core::active.fvfVBuffer = vBuf;
+                        Core::active.fvfVPtr    = v;
+                    }
                 }
             } else {
                 ASSERT(Core::support.VAO);
