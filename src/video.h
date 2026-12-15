@@ -712,10 +712,15 @@ struct Video {
 
                 while (part > 0) { 
                     int res = audioDecoder->decode(&frames[i], part);
+                    if (res <= 0) {
+                        curAudioPos = chunk->audioSize;
+                        break;
+                    }
                     i += res;
                     part -= res;
                 }
-                curAudioPos += memStream->pos;
+                if (curAudioPos < chunk->audioSize)
+                    curAudioPos += memStream->pos;
 
                 delete memStream;
             }
