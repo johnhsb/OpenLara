@@ -5594,8 +5594,8 @@ namespace TR {
                 if (version & (VER_TR1 | VER_TR2)) {
                     s.material = 0;
                 } else {
-                    s.material = s.boxIndex & 0x0F; 
-                    s.boxIndex = s.boxIndex >> 4;
+                    s.material = s.boxIndex & 0x0F;
+                    s.boxIndex = (s.boxIndex >> 4) & 0x7FF; // bit 15 is FLOOR_INFO::stopper (tomb3 types.h)
                     if (s.boxIndex == 0x7FF)
                         s.boxIndex = NO_BOX;
                 }
@@ -6937,6 +6937,41 @@ namespace TR {
             return room.sectors[sectorIndex = (x * room.zSectors + z)];
         }
         
+        bool isSolidFloorTriangle(const Room::Sector *sector, int x, int z) const {
+            if (!sector || !sector->floorIndex) return false;
+            int func = floors[sector->floorIndex].cmd.func;
+            if (func < FloorData::FLOOR_NW_SE_PORTAL_SE || func > FloorData::FLOOR_NE_SW_PORTAL_NE)
+                return false;
+            int dx = x & 1023;
+            int dz = z & 1023;
+            if (func == FloorData::FLOOR_NW_SE_PORTAL_SE && dx <= 1024 - dz) return false;
+            if (func == FloorData::FLOOR_NW_SE_PORTAL_NW && dx >  1024 - dz) return false;
+            if (func == FloorData::FLOOR_NE_SW_PORTAL_SW && dx <= dz)        return false;
+            if (func == FloorData::FLOOR_NE_SW_PORTAL_NE && dx >  dz)        return false;
+            return true;
+        }
+
+        bool isSolidCeilingTriangle(const Room::Sector *sector, int x, int z) const {
+            if (!sector || !sector->floorIndex) return false;
+            FloorData *fd = &floors[sector->floorIndex];
+            int func = fd->cmd.func;
+            if (func == FloorData::FLOOR
+                || func == FloorData::FLOOR_NW_SE_SOLID || func == FloorData::FLOOR_NE_SW_SOLID
+                || (func >= FloorData::FLOOR_NW_SE_PORTAL_SE && func <= FloorData::FLOOR_NE_SW_PORTAL_NE)) {
+                if (fd->cmd.end) return false;
+                func = fd[2].cmd.func;
+            }
+            if (func < FloorData::CEILING_NW_SE_PORTAL_SE || func > FloorData::CEILING_NE_SW_PORTAL_NE)
+                return false;
+            int dx = x & 1023;
+            int dz = z & 1023;
+            if (func == FloorData::CEILING_NW_SE_PORTAL_SE && dx <= 1024 - dz) return false;
+            if (func == FloorData::CEILING_NW_SE_PORTAL_NW && dx >  1024 - dz) return false;
+            if (func == FloorData::CEILING_NE_SW_PORTAL_SW && dx <= dz)        return false;
+            if (func == FloorData::CEILING_NE_SW_PORTAL_NE && dx >  dz)        return false;
+            return true;
+        }
+
         Room::Sector* getSector(int16 &roomIndex, const vec3 &pos) {
             ASSERT(roomIndex >= 0 && roomIndex <= roomsCount);
 
@@ -6965,12 +7000,12 @@ namespace TR {
             };
 
         // check vertical
-            while (sector->roomAbove != NO_ROOM && y < sector->ceiling * 256) {
+            while (sector->roomAbove != NO_ROOM && y < sector->ceiling * 256 && !isSolidCeilingTriangle(sector, x, z)) {
                 Room &room = rooms[roomIndex = sector->roomAbove];
                 sector = room.getSector((x - room.info.x) / 1024, (z - room.info.z) / 1024);
             }
 
-            while (sector->roomBelow != NO_ROOM && y >= sector->floor * 256) {
+            while (sector->roomBelow != NO_ROOM && y >= sector->floor * 256 && !isSolidFloorTriangle(sector, x, z)) {
                 Room &room = rooms[roomIndex = sector->roomBelow];
                 sector = room.getSector((x - room.info.x) / 1024, (z - room.info.z) / 1024);
             }
@@ -6995,7 +7030,7 @@ namespace TR {
             int dx = x & 1023;
             int dz = z & 1023;
 
-            while (sector->roomBelow != NO_ROOM) {
+            while (sector->roomBelow != NO_ROOM && !isSolidFloorTriangle(sector, x, z)) {
                 Room &room = rooms[sector->roomBelow];
                 if (roomIndex)
                     *roomIndex = sector->roomBelow;
@@ -7087,7 +7122,7 @@ namespace TR {
             int dz = z & 1023;
 
             ASSERT(sector);
-            while (sector->roomAbove != NO_ROOM) {
+            while (sector->roomAbove != NO_ROOM && !isSolidCeilingTriangle(sector, x, z)) {
                 Room &room = rooms[sector->roomAbove];
                 sector = room.getSector((x - room.info.x) / 1024, (z - room.info.z) / 1024);
             }
@@ -7175,7 +7210,7 @@ namespace TR {
             Room::Sector *sector = room->getSector((x - room->info.x) / 1024, (z - room->info.z) / 1024);
 
             if (room->flags.water) { // go up to the air
-                while (sector->roomAbove != NO_ROOM) {
+                while (sector->roomAbove != NO_ROOM && !isSolidCeilingTriangle(sector, x, z)) {
                     room = &rooms[sector->roomAbove];
                     if (!room->flags.water)
                         return sector;
@@ -7183,7 +7218,7 @@ namespace TR {
                     sector = room->getSector((x - room->info.x) / 1024, (z - room->info.z) / 1024);
                 }
             } else { // go down to the water
-                while (sector->roomBelow != NO_ROOM) {
+                while (sector->roomBelow != NO_ROOM && !isSolidFloorTriangle(sector, x, z)) {
                     room   = &rooms[roomIndex = sector->roomBelow];
                     sector = room->getSector((x - room->info.x) / 1024, (z - room->info.z) / 1024);
                     if (room->flags.water)

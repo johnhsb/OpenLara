@@ -1063,7 +1063,7 @@ struct MeshBuilder {
     }
 
     inline int getBlendMask(int texAttribute) {
-        ASSERT(texAttribute < 3);
+        if (texAttribute > 2) texAttribute = 2; // TR3 drawtype > 1 maps to semi-transparent additive (tomb3 hwinsert.cpp)
         return 1 << texAttribute;
     }
 

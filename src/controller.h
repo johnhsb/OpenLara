@@ -262,7 +262,8 @@ struct Controller {
         //    return;
 
         TR::Room::Sector *sBelow = &s;
-        while (sBelow->roomBelow != TR::NO_ROOM) sBelow = &level->getSector(sBelow->roomBelow, x, z, dx, dz);
+        while (sBelow->roomBelow != TR::NO_ROOM && !level->isSolidFloorTriangle(sBelow, x, z))
+            sBelow = &level->getSector(sBelow->roomBelow, x, z, dx, dz);
         info.floor = float(256 * sBelow->floor);
 
         parseFloorData(info, sBelow->floorIndex, dx, dz);
@@ -275,7 +276,8 @@ struct Controller {
 
         if (info.roomNext == TR::NO_ROOM) {
             TR::Room::Sector *sAbove = &s;
-            while (sAbove->roomAbove != TR::NO_ROOM) sAbove = &level->getSector(sAbove->roomAbove, x, z, dx, dz);
+            while (sAbove->roomAbove != TR::NO_ROOM && !level->isSolidCeilingTriangle(sAbove, x, z))
+                sAbove = &level->getSector(sAbove->roomAbove, x, z, dx, dz);
             if (sAbove != sBelow) {
                 TR::Level::FloorInfo tmpInfo;
                 tmpInfo.ceiling = float(256 * sAbove->ceiling);

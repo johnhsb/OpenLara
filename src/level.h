@@ -758,10 +758,10 @@ struct Level : IGame {
         levelFogParams = vec4(color, 1.0f / (range * 1024.0f));
     }
 
-    // the background above the haze: its color, but black in TR1 as the original shows the open spaces of its levels
-    // (the rooms with no ceiling over them, the sanctuary of the sphinx) whatever the color of their haze
+    // the background above the haze: its color, but black in TR1/TR3 as the original clears to black
+    // (tomb3 S_InitialisePolyList) and fades distant geometry to black
     vec3 getHazeBackground() const {
-        return (level.version & TR::VER_TR1) ? vec3(0.0f) : levelFogParams.xyz();
+        return (level.version & (TR::VER_TR1 | TR::VER_TR3)) ? vec3(0.0f) : levelFogParams.xyz();
     }
 
     // an atlas of rooms or objects and its normal map
@@ -3003,8 +3003,8 @@ struct Level : IGame {
         // Use the viewport rect if one of the dimensions is the same size
         // as the viewport. This may fix clipping bugs while still allowing
         // impossible geometry tricks.
-        if (s.z - s.x >= vp.z - vp.x || s.w - s.y >= vp.w - vp.y) {
-           return vp;
+        if (s.z >= vp.z || s.w >= vp.w) {
+            return vp;
         }
 
         return s;
@@ -3783,49 +3783,109 @@ struct Level : IGame {
     }
 
     virtual void getVisibleRooms(RoomDesc *roomsList, int &roomsCount, int from, int to, const vec4 &viewPort, bool water, int count = 0) {
-        if (roomsCount >= 255 || count > 16) {
-            //ASSERT(false);
+        if (roomsCount >= 255)
             return;
-        }
-
-        TR::Room &room = level.rooms[to];
 
         if (Core::pass == Core::passCompose && water && waterCache && from != TR::NO_ROOM && (level.rooms[from].flags.water ^ level.rooms[to].flags.water))
             waterCache->setVisible(from, to);
 
-    // a room seen again through another portal is listed once, its view grows to take in both (as the original does),
-    // otherwise the open levels (the Floating Islands) fill the list with copies and lose rooms as the view moves
-        vec4 view = viewPort;
-        if (room.flags.visible) {
-            int i = 0;
-            while (i < roomsCount && roomsList[i].index != to)
-                i++;
-            if (i == roomsCount)
+    // Breadth-first portal traversal (matching original GetRoomBounds / SetRoomBounds):
+    // avoids DFS depth caps that drop distant rooms in large outdoor levels (e.g. TR3 Coastal Village)
+    // and prevents visited-room early returns from skipping unexpanded children.
+        int16  queue[512];
+        int16  fromRoom[255];
+        bool   inQueue[255];
+        memset(inQueue, 0, sizeof(inQueue));
+
+        int qHead = 0, qTail = 0;
+
+        int startSlot = -1;
+        if (level.rooms[to].flags.visible) {
+            for (int i = 0; i < roomsCount; i++) {
+                if (roomsList[i].index == to) {
+                    startSlot = i;
+                    break;
+                }
+            }
+            if (startSlot == -1)
                 return; // hidden on purpose (the flipped rooms of a cutscene)
 
-            vec4 &port = roomsList[i].portal;
-            view = vec4(min(port.x, viewPort.x), min(port.y, viewPort.y), max(port.z, viewPort.z), max(port.w, viewPort.w));
-            if (view == port)
-                return; // nothing new to see through it
-            port = view;
+            vec4 &port = roomsList[startSlot].portal;
+            vec4 expanded(min(port.x, viewPort.x), min(port.y, viewPort.y), max(port.z, viewPort.z), max(port.w, viewPort.w));
+            if (expanded == port)
+                return;
+            port = expanded;
+            fromRoom[startSlot] = TR::NO_ROOM;
         } else {
-            room.flags.visible = true;
-            roomsList[roomsCount++] = RoomDesc(to, view);
+            level.rooms[to].flags.visible = true;
+            startSlot = roomsCount++;
+            roomsList[startSlot] = RoomDesc(to, viewPort);
+            fromRoom[startSlot] = int16(from);
         }
 
-        vec4 clipPort;
-        for (int i = 0; i < room.portalsCount; i++) {
-            TR::Room::Portal &p = room.portals[i];
+        queue[qTail++ & 511] = int16(startSlot);
+        inQueue[startSlot] = true;
 
-            bool visiblePortal = (from != p.roomIndex) && checkPortal(room, p, view, clipPort);
+        int iterations = 0;
+        while (qHead != qTail && iterations < 2048) {
+            iterations++;
+            int slot = queue[qHead++ & 511];
+            inQueue[slot] = false;
 
-            if (Core::pass == Core::passCompose && water && waterCache && (level.rooms[to].flags.water ^ level.rooms[p.roomIndex].flags.water)) {
-                if (visiblePortal || (to == camera->getRoomIndex() && abs(Core::viewPos.y - (room.getOffset().y + p.vertices[0].y)) < 1024.0f))
-                    waterCache->setVisible(to, p.roomIndex);
+            int curRoom  = roomsList[slot].index;
+            int curFrom  = fromRoom[slot];
+            vec4 curView = roomsList[slot].portal;
+            TR::Room &room = level.rooms[curRoom];
+
+            vec4 clipPort;
+            for (int i = 0; i < room.portalsCount; i++) {
+                TR::Room::Portal &p = room.portals[i];
+                int nextRoom = p.roomIndex;
+
+                bool visiblePortal = (curFrom != nextRoom) && checkPortal(room, p, curView, clipPort);
+
+                if (Core::pass == Core::passCompose && water && waterCache && (room.flags.water ^ level.rooms[nextRoom].flags.water)) {
+                    if (visiblePortal || (curRoom == camera->getRoomIndex() && abs(Core::viewPos.y - (room.getOffset().y + p.vertices[0].y)) < 1024.0f))
+                        waterCache->setVisible(curRoom, nextRoom);
+                }
+
+                if (!visiblePortal)
+                    continue;
+
+                TR::Room &target = level.rooms[nextRoom];
+                if (!target.flags.visible) {
+                    if (roomsCount >= 255)
+                        continue;
+                    target.flags.visible = true;
+                    int nextSlot = roomsCount++;
+                    roomsList[nextSlot] = RoomDesc(nextRoom, clipPort);
+                    fromRoom[nextSlot] = int16(curRoom);
+                    inQueue[nextSlot] = true;
+                    if (qTail - qHead < 512)
+                        queue[qTail++ & 511] = int16(nextSlot);
+                } else {
+                    int nextSlot = -1;
+                    for (int j = 0; j < roomsCount; j++) {
+                        if (roomsList[j].index == nextRoom) {
+                            nextSlot = j;
+                            break;
+                        }
+                    }
+                    if (nextSlot == -1)
+                        continue; // hidden on purpose (the flipped rooms of a cutscene)
+
+                    vec4 &port = roomsList[nextSlot].portal;
+                    vec4 expanded(min(port.x, clipPort.x), min(port.y, clipPort.y), max(port.z, clipPort.z), max(port.w, clipPort.w));
+                    if (expanded.x < port.x - 1e-4f || expanded.y < port.y - 1e-4f || expanded.z > port.z + 1e-4f || expanded.w > port.w + 1e-4f) {
+                        port = expanded;
+                        fromRoom[nextSlot] = TR::NO_ROOM;
+                        if (!inQueue[nextSlot] && (qTail - qHead) < 512) {
+                            inQueue[nextSlot] = true;
+                            queue[qTail++ & 511] = int16(nextSlot);
+                        }
+                    }
+                }
             }
-
-            if (visiblePortal)
-                getVisibleRooms(roomsList, roomsCount, to, p.roomIndex, clipPort, water, count + 1);
         }
     }
 
