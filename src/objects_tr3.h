@@ -614,7 +614,7 @@ struct PiranhaShoal : Controller {
 #define QUAD_MIN_BOUNCE     50
 #define QUAD_MAX_KICK       (-80)
 #define QUAD_GRAVITY        6
-#define QUAD_FATAL_FALL     154
+#define QUAD_FATAL_FALL     240
 #define QUAD_REV_MAX        45      // 1.5s full turbo rev charge at 30 Hz
 
 #define SND_TR3_QUAD_START  152

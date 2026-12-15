@@ -111,6 +111,14 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 			mulBasis(rBasisRot, rBasisPos.xyz, aCoord.xyz);
 		#endif
 
+		#ifdef TYPE_ROOM
+			if (aCoord.w > 0.5) {
+				if (mod(aCoord.w, 2.0) > 0.5) {
+					coord.y += sin(uParam.x * 3.0 + (coord.x + coord.z) * 0.006) * 20.0;
+				}
+			}
+		#endif
+
 		vViewVec = vec4((uViewPos.xyz - coord) * uFogParams.w, 0.0);
 
 		#ifndef TYPE_FLASH
@@ -230,6 +238,17 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 					vLight.xyz += aLight.xyz * light.x;
 				#endif
 
+			#endif
+
+			#ifdef TYPE_ROOM
+				if (aCoord.w > 1.5) {
+					float shimmer = sin(uParam.x * 4.0 + (coord.x * 0.008 - coord.z * 0.008)) * 0.08;
+					#ifdef OPT_SHADOW
+						vLightMap = clamp(vLightMap + vec3(shimmer), 0.0, 1.0);
+					#else
+						vLight.xyz = clamp(vLight.xyz + vec3(shimmer), 0.0, 1.0);
+					#endif
+				}
 			#endif
 		#endif
 	}

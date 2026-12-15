@@ -598,7 +598,7 @@ struct Cobra : Enemy {
 // when shot and holds guard while tracking Lara until 3 seconds pass without gunfire, attacks with slash/chop combos,
 // and progressively turns back into stone on death (hiding the dropped left scimitar mesh, as in DrawShiva).
 #define SHIVA_HP            100.0f
-#define SHIVA_RADIUS        256
+#define SHIVA_RADIUS        341
 #define SHIVA_SLASH_DAMAGE  150.0f
 #define SHIVA_CHOP_DAMAGE   180.0f
 #define SHIVA_WALK_TURN     (DEG2RAD * 4.0f * 30.0f)
@@ -894,7 +894,7 @@ struct Shiva : Enemy {
 // the cavern, rises into the air transforming the surrounding water pool into boiling lava via flipmap, then hovers
 // unleashing targeted fireballs, ceiling-bounce meteor showers, and expanding ground fire shockwaves. Explodes on
 // death, dropping the Infada Stone onto the central rock.
-#define TONY_HP                 100.0f
+#define TONY_HP                 200.0f
 #define TONY_RADIUS             150
 #define TONY_WAKE_DIST          (7.0f * 1024.0f)
 #define TONY_CLOSE_DIST         (2.5f * 1024.0f)
@@ -1438,13 +1438,13 @@ struct Tony : Enemy {
 #define TRIBE_RUN_TURN          (DEG2RAD * 6.0f * 30.0f)
 #define TRIBE_AXE_DAMAGE        60.0f
 #define TRIBE_AXE_HEAVY_DAMAGE  80.0f
-#define TRIBE_DART_MELEE_DAMAGE 50.0f
+#define TRIBE_DART_MELEE_DAMAGE 100.0f
 #define TRIBE_AXE_RANGE         768.0f
 #define TRIBE_RUN_ATTACK_RANGE  1024.0f
 #define TRIBE_GUARD_RANGE       1536.0f
 #define TRIBE_DART_MIN_RANGE    896.0f
 #define TRIBE_DART_MAX_RANGE    8192.0f
-#define TRIBE_DART_FIRE_FRAME   16
+#define TRIBE_DART_FIRE_FRAME   15
 #define TRIBE_TOUCH_MASK        0x3F00  // arms + hands (joints 8..13)
 #define TRIBE_JOINT_HAND_R      13
 #define TRIBE_JOINT_HEAD        14
@@ -1849,8 +1849,8 @@ struct TribesmanDart : TribesmanBase {
 // original CrocControl).
 #define ALLIGATOR_HP            42.0f
 #define ALLIGATOR_RADIUS        341
-#define ALLIGATOR_DEPTH         200.0f
-#define ALLIGATOR_DAMAGE        120.0f
+#define ALLIGATOR_DEPTH         256.0f
+#define ALLIGATOR_DAMAGE        100.0f
 #define ALLIGATOR_TURN          (DEG2RAD * 3.0f * 30.0f)
 #define ALLIGATOR_ATTACK_RANGE  1024.0f
 #define ALLIGATOR_TOUCH_MASK    0x0300  // head (8) and lower jaw (9)

@@ -127,10 +127,12 @@ uniform vec4 uFogParams; // the haze of the level, the sky goes into it at the h
 			}
 		#endif
 
-		if (uFogParams.w > 0.0) {
-			float h = clamp(dir.y / 0.35, 0.0, 1.0);
-			col = mix(uFogParams.xyz, col, h * h * (3.0 - 2.0 * h));
-		}
+		#ifdef SKY_AZURE
+			if (uFogParams.w > 0.0) {
+				float h = clamp(dir.y / 0.35, 0.0, 1.0);
+				col = mix(uFogParams.xyz, col, h * h * (3.0 - 2.0 * h));
+			}
+		#endif
 
 		fragColor = vec4(col, 1.0);
 	}

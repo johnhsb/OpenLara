@@ -136,7 +136,8 @@ static void laraStartGive(const char *arg) {
 #define LARA_SWAMP_HEAD     775.0f
 #define LARA_SWAMP_AIR      6.0f    // times as fast as the air under the water (60 s)
 #define LARA_SWAMP_DAMAGE   300.0f  // per second
-#define LARA_POISON_MAX     4096.0f // TR3 poison: grows over time and drains health until cured by a medipack or crystal
+#define LARA_POISON_MAX     256.0f  // TR3 poison cap (tomb3 control.cpp:252-259: max 256, 7.5 HP/s)
+#define LARA_MAX_EXPOSURE   600.0f  // TR3 cold water exposure meter (tomb3 laramisc.cpp:731-796: 600 frames)
 #define LARA_RADIUS         100.0f
 #define LARA_RADIUS_WATER   300.0f
 
@@ -549,6 +550,7 @@ struct Lara : Character {
 
     float       oxygen;
     float       poison;      // TR3: poison intensity (0..LARA_POISON_MAX)
+    float       exposure;    // TR3: cold water exposure meter (0..LARA_MAX_EXPOSURE)
     float       dash;        // TR3: time of the sprint left
     bool        keepDucked;  // TR3: no room to stand up
     bool        onMonkey;    // TR3: hanging from overhead monkey bars (as opposed to a thin ledge)
@@ -793,6 +795,7 @@ struct Lara : Character {
 
         oxygen     = LARA_MAX_OXYGEN;
         poison     = 0.0f;
+        exposure   = LARA_MAX_EXPOSURE;
         dash       = LARA_DASH_TIME;
         keepDucked = false;
         onMonkey   = false;
@@ -1059,7 +1062,7 @@ struct Lara : Character {
         data.extra.lara.oxygen      = oxygen;
         data.extra.lara.stamina     = 0.0f;
         data.extra.lara.poison      = poison;
-        data.extra.lara.freeze      = 0.0f;
+        data.extra.lara.freeze      = exposure;
         data.extra.lara.stand       = uint16(stand + 1);
         data.extra.lara.itemWeapon  = wpnCurrent;
         data.extra.lara.itemHands   = getItemHands();
@@ -1104,6 +1107,7 @@ struct Lara : Character {
         health   = data.extra.lara.health;
         oxygen   = data.extra.lara.oxygen;
         poison   = (level->version & TR::VER_TR3) ? clamp(data.extra.lara.poison, 0.0f, LARA_POISON_MAX) : 0.0f;
+        exposure = (data.extra.lara.freeze > 0.0f) ? clamp(data.extra.lara.freeze, 0.0f, LARA_MAX_EXPOSURE) : LARA_MAX_EXPOSURE;
         updateZone(); // her box where she is, the creatures head there even before she moves
 
         // the zipline ride isn't saved, drop off it
@@ -1314,11 +1318,11 @@ struct Lara : Character {
             case TR::Entity::UZIS    : return 1;
             case TR::Entity::AUTOPISTOLS  : return 2;
             case TR::Entity::DESERT_EAGLE : return 21;
-            case TR::Entity::M16          :
-            case TR::Entity::MP5          : return 3;
-            case TR::Entity::HARPOON      : return 4;
-            case TR::Entity::GRENADE      : return 30;
-            case TR::Entity::ROCKET       : return 35;
+            case TR::Entity::M16          : return 3;
+            case TR::Entity::MP5          : return 4;
+            case TR::Entity::HARPOON      : return (level->version & TR::VER_TR3) ? 6 : 4;
+            case TR::Entity::GRENADE      : return (level->version & TR::VER_TR3) ? 20 : 30;
+            case TR::Entity::ROCKET       : return 30;
             default : ;
         }
         return 0;
@@ -3289,7 +3293,8 @@ struct Lara : Character {
         TR::Level::FloorInfo info;
         getFloorInfo(controller->getRoomIndex(), controller->pos, info);
 
-        if (!heavy && getEntity().isLara() && info.lava && info.floor == pos.y) {
+        if (!heavy && getEntity().isLara() && info.lava &&
+            (info.floor == pos.y || ((level->version & TR::VER_TR3) && (stand == STAND_UNDERWATER || stand == STAND_ONWATER || stand == STAND_WADE)))) {
             hit(LARA_MAX_HEALTH + 1, NULL, TR::HIT_LAVA);
             return;
         }
@@ -3446,18 +3451,27 @@ struct Lara : Character {
                     ASSERT(controller);
                     TR::Entity::Flags &flags = controller->flags;
 
-                    if (flags.once)
+                    bool isAnti = (info.trigger == TR::Level::Trigger::ANTIPAD || info.trigger == TR::Level::Trigger::ANTITRIGGER);
+                    if (flags.once && !((level->version & TR::VER_TR3) && isAnti))
                         break;
                     controller->timer = timer;
 
                     if (info.trigger == TR::Level::Trigger::SWITCH)
                         flags.active ^= info.trigInfo.mask;
-                    else if (info.trigger == TR::Level::Trigger::ANTIPAD || info.trigger == TR::Level::Trigger::ANTITRIGGER) {
-                        flags.active &= ~info.trigInfo.mask;
-                    // a one-shot antitrigger of TR1 and TR2 turns the item off for good (as in the original, see
-                    // Item_Trigger of TRX), the blade statues of Bartoli's Hideout stay still once passed
-                        if (info.trigInfo.once && (level->version & (TR::VER_TR1 | TR::VER_TR2)))
-                            flags.once = 1;
+                    else if (isAnti) {
+                        if (level->version & TR::VER_TR3) {
+                            // TR3 ANTITRIGGER/ANTIPAD clears all codebits and IFL_REVERSE unconditionally (tomb3 TestTriggers)
+                            flags.active  = 0;
+                            flags.reverse = 0;
+                            if (info.trigInfo.once)
+                                flags.once = 1;
+                        } else {
+                            flags.active &= ~info.trigInfo.mask;
+                            // a one-shot antitrigger of TR1 and TR2 turns the item off for good (as in the original, see
+                            // Item_Trigger of TRX), the blade statues of Bartoli's Hideout stay still once passed
+                            if (info.trigInfo.once && (level->version & (TR::VER_TR1 | TR::VER_TR2)))
+                                flags.once = 1;
+                        }
                     } else
                         flags.active |= info.trigInfo.mask;
 
@@ -3535,6 +3549,16 @@ struct Lara : Character {
                     int track = doTutorial(cmd.args);
 
                     if (track == 0) break;
+
+                    if (level->version & TR::VER_TR3) {
+                        // TR3 looping atmosphere tracks bypass cd_flags so revisiting zones restores ambient audio (tomb3 TriggerCDTrack)
+                        bool isAtmosphere = (track >= 26 && track <= 36) || (track >= 73 && track <= 78) || track == 117;
+                        if (isAtmosphere) {
+                            if (info.trigger != TR::Level::Trigger::ANTIPAD && info.trigger != TR::Level::Trigger::ANTITRIGGER)
+                                game->playTrack(track);
+                            break;
+                        }
+                    }
 
                 // check trigger
                     SaveState::ByteFlags &flags = level->state.tracks[track];
@@ -3662,13 +3686,16 @@ struct Lara : Character {
             return STAND_HANG;
 
         // in the mud of a swamp she neither falls nor swims nor slides: she wades and sinks slowly down to the floor
-        if (inSwamp() && stand != STAND_HANG) {
+        // tomb3 laramisc.cpp:473,518-534,620-626: only enters swamp wade when depth > 256; swan-dive plunges deep
+        if (inSwamp() && stand != STAND_HANG && (pos.y - getSwampLevel() > 256.0f || stand == STAND_AIR)) {
             TR::Level::FloorInfo info;
             getFloorInfo(getRoomIndex(), pos, info);
             float h = Core::deltaTime * 30.0f;
 
             if (stand != STAND_WADE) {
                 swampFall = (stand == STAND_AIR) ? max(0.0f, velocity.y) : 0.0f;
+                if (stand == STAND_AIR && (state == STATE_SWAN_DIVE || state == STATE_FAST_DIVE))
+                    pos.y = min(info.floor, getSwampLevel() + 1000.0f);
                 stopScreaming();
                 if (health > 0.0f && state != STATE_WADE)
                     animation.setAnim(ANIM_WADE);
@@ -5995,7 +6022,7 @@ struct Lara : Character {
         getFloorInfo(room, probe, info);
         if (!info.monkey || int(info.floor) == TR::NO_FLOOR * 256 || int(info.ceiling) == TR::NO_FLOOR * 256)
             return false;
-        if (fabsf(info.ceiling - curCeiling) > 128.0f)
+        if (fabsf(info.ceiling - curCeiling) > 50.0f)
             return false;
         if (info.floor - info.ceiling < hangOffset + 200.0f)
             return false;
@@ -6194,8 +6221,8 @@ struct Lara : Character {
             if (onLedge && info.floor - info.ceiling >= LARA_HEIGHT && !hitStatic(pos, LARA_HEIGHT))
                 return (input & WALK) ? STATE_HANDSTAND : STATE_HANG_UP;
         }
-        // TR3: too low to stand up there (or ducking), she climbs up on all fours
-        if ((level->version & TR::VER_TR3) && (input & (FORTH | DUCK)) && state == STATE_HANG && testHangToCrawl())
+        // TR3: too low to stand up there (or ducking), she climbs up on all fours (including thin-ledge hang2, tomb3 lara_col_hang2)
+        if ((level->version & TR::VER_TR3) && (input & (FORTH | DUCK)) && (state == STATE_HANG || (state == STATE_MONKEY_HANG && !onMonkey)) && testHangToCrawl())
             return STATE_HANG_TO_DUCK;
         return STATE_HANG;
     }
@@ -6941,16 +6968,27 @@ struct Lara : Character {
                 if (health <= 0.0f || dozy) {
                     poison = 0.0f;
                 } else {
-                    poison = min(LARA_POISON_MAX, poison + Core::deltaTime * 15.0f);
-                    if (poison >= 256.0f) {
-                        float drain = (poison / 256.0f) * (30.0f / 16.0f) * Core::deltaTime;
-                        health = max(0.0f, health - drain);
-                        if (health <= 0.0f) {
-                            poison = 0.0f;
-                            hit(1.0f);
-                        }
+                    // tomb3 control.cpp:252-259: capped at 256, does not auto-grow, deals (poison/16) every 64 frames (~7.5 HP/s max)
+                    poison = min(LARA_POISON_MAX, poison);
+                    float drain = (poison / 16.0f) * (30.0f / 64.0f) * Core::deltaTime;
+                    health = max(0.0f, health - drain);
+                    if (health <= 0.0f) {
+                        poison = 0.0f;
+                        hit(1.0f);
                     }
                 }
+            }
+            // tomb3 laramisc.cpp:731-796: cold water exposure meter (Antarctica / RX-Tech Mines)
+            if ((level->id == TR::LVL_TR3_ANTARC || level->id == TR::LVL_TR3_MINES) && !dozy && health > 0.0f) {
+                float ticks = Core::deltaTime * 30.0f;
+                if (stand == STAND_UNDERWATER)
+                    exposure = max(0.0f, exposure - 2.0f * ticks);
+                else if (stand == STAND_ONWATER || (stand == STAND_WADE && !inSwamp()))
+                    exposure = max(0.0f, exposure - 1.0f * ticks);
+                else
+                    exposure = min(LARA_MAX_EXPOSURE, exposure + 1.0f * ticks);
+                if (exposure <= 0.0f)
+                    hit(10.0f * ticks);
             }
             // the sprint runs out in 4 seconds and comes back as fast, it starts with all of it only (as in the original)
             if (state == STATE_DASH)
@@ -7045,7 +7083,10 @@ struct Lara : Character {
             } else if (flowActive) {
                 flowActive = false;
             } else {
-                flowVelocity = flowVelocity * powf(15.0f / 16.0f, Core::deltaTime * 30.0f);
+                float decay = powf(15.0f / 16.0f, Core::deltaTime * 30.0f);
+                flowVelocity.x *= decay;
+                flowVelocity.y  = 0.0f; // tomb3 LaraWaterCurrent: vertical sink pull stops immediately when leaving sink
+                flowVelocity.z *= decay;
                 if (flowVelocity.length2() < SQR(4.0f / 256.0f))
                     flowVelocity = vec3(0);
             }
@@ -7072,10 +7113,11 @@ struct Lara : Character {
         else if (state == STATE_CRAWL || state == STATE_CRAWL_BACK || state == STATE_ALL4_TURN_LEFT || state == STATE_ALL4_TURN_RIGHT)
             w *= (state == STATE_CRAWL_BACK) ? -LARA_TURN_CRAWL : LARA_TURN_CRAWL;
         else if (state == STATE_RUN || state == STATE_DASH) {
+            float turnFast = (state == STATE_DASH) ? (TURN_FAST * 0.5f) : TURN_FAST; // tomb3 lara_as_dash: half run turn rate
             if (Core::settings.detail.stereo == Core::Settings::STEREO_VR)
-                w *= TURN_FAST;
+                w *= turnFast;
             else
-                w *= sign(w) != sign(tilt) ? 0.0f : w * TURN_FAST * tilt / LARA_TILT_MAX;
+                w *= sign(w) != sign(tilt) ? 0.0f : w * turnFast * tilt / LARA_TILT_MAX;
         } else if (state == STATE_FAST_TURN)
             w *= TURN_FAST;
         else if (state == STATE_FAST_BACK)
@@ -7694,8 +7736,6 @@ struct Lara : Character {
             flowVelocity.z += (v.z - flowVelocity.z) * k;
             flowVelocity.y  = (float(sink.y) - pos.y) / 16.0f;
             flowActive = true;
-            if (stand == STAND_ONWATER)
-                goUnderwater();
             return;
         }
 

@@ -2395,6 +2395,8 @@ struct Crow : Enemy {
             health = 18;
         else if (eagle)
             health = 20;
+        else if (level->version & TR::VER_TR3)
+            health = 8; // tomb3 setup.cpp:1114: TR3 Crow HP is 8
 
         TR::Level::FloorInfo info;
         getFloorInfo(getRoomIndex(), pos, info);
@@ -2866,7 +2868,7 @@ struct Tiger : Enemy {
 
     float maxTurn; // kept from the state that leads to an attack, as in the original
 
-    Tiger(IGame *game, int entity) : Enemy(game, entity, 20, 341, 200.0f, 1.0f), maxTurn(0.0f) {
+    Tiger(IGame *game, int entity) : Enemy(game, entity, (game->getLevel()->version & TR::VER_TR3) ? 24 : 20, 341, 200.0f, 1.0f), maxTurn(0.0f) {
         dropHeight = -1024;
         jointChest = -1;//21;
         jointHead  = -1;//22;
@@ -2904,8 +2906,10 @@ struct Tiger : Enemy {
                 if (mood != MOOD_ATTACK && randControl() < TIGER_ROAR)
                     return STATE_ROAR;
                 return STATE_RUN;
-            case STATE_WALK     : 
+            case STATE_WALK     :
                 maxTurn = TIGER_TURN_SLOW;
+                if (mood == MOOD_ESCAPE || mood == MOOD_ATTACK)
+                    return STATE_RUN;
                 if (roarAsked || randControl() < TIGER_ROAR) {
                     nextState = STATE_ROAR;
                     return STATE_STOP;

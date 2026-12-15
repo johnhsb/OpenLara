@@ -941,7 +941,7 @@ struct Inventory {
                 break;
             case TR::Entity::INV_UZIS         :
             case TR::Entity::INV_AMMO_UZIS    :
-                addAmmo(type, count, 50, TR::Entity::INV_UZIS, TR::Entity::INV_AMMO_UZIS, smart);
+                addAmmo(type, count, (game->getLevel()->version & TR::VER_TR3) ? 40 : 50, TR::Entity::INV_UZIS, TR::Entity::INV_AMMO_UZIS, smart);
                 break;
         // TR2+
             case TR::Entity::INV_AUTOPISTOLS      :
@@ -974,7 +974,7 @@ struct Inventory {
                 addAmmo(type, count,  1, TR::Entity::INV_ROCKET, TR::Entity::INV_AMMO_ROCKET, smart);
                 break;
             case TR::Entity::INV_FLARES       :
-                if (smart) count *= 6;
+                if (smart) count *= (game->getLevel()->version & TR::VER_TR3) ? 8 : 6;
                 break;
             default : ;
         }

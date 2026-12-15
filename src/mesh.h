@@ -71,7 +71,8 @@ struct Mesh : GAPI::Mesh {
             for (int k = 0; k < (f.triangle ? 3 : 4); k++) {\
                 TR::Room::Data::Vertex &v = d.vertices[f.vertices[k]];\
                 Vertex &rv = _vertices[vCount++];\
-                rv.coord  = short4( v.pos.x,    v.pos.y,    v.pos.z,    0 );\
+                int16 vAttr = (level->version & TR::VER_TR3) ? int16(((v.attributes & 0x2000) ? 1 : 0) | ((v.attributes & 0x4000) ? 2 : 0)) : 0;\
+                rv.coord  = short4( v.pos.x,    v.pos.y,    v.pos.z,    vAttr );\
                 rv.normal = short4( f.normal.x, f.normal.y, f.normal.z, f.triangle ? 1 : 0 );\
                 rv.color  = ubyte4( 255, 255, 255, 255 );\
                 rv.light  = ubyte4( v.color.r, v.color.g, v.color.b, 255 );\
@@ -1105,7 +1106,7 @@ struct MeshBuilder {
     }
 
     inline int getBlendMask(int texAttribute) {
-        ASSERT(texAttribute < 3);
+        if (texAttribute > 2) texAttribute = 2; // TR3 drawtype > 1 maps to semi-transparent additive (tomb3 hwinsert.cpp)
         return 1 << texAttribute;
     }
 

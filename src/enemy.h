@@ -573,7 +573,7 @@ struct Enemy : Character {
         targetDead      = target->health <= 0;
         targetInView    = targetVec.dot(getDir()) > 0;
         targetFromView  = targetVec.dot(target->getDir()) < 0;
-        targetCanAttack = targetInView && fabsf(targetVec.y) <= 256.0f;
+        targetCanAttack = targetInView && target->health > 0.0f && fabsf(targetVec.y) <= ((level->version & TR::VER_TR3) ? 512.0f : 256.0f);
 
         int targetBoxOld = targetBox;
 

@@ -2808,9 +2808,10 @@ struct Projectile : Controller {
     float      speed;
     float      fallSpeed;
     float      damage;
+    float      fuse; // TR3 grenade 4-second (120-tick) fuse (tomb3 lara1gun.cpp:444-668)
     EffectLight light;
 
-    Projectile(IGame *game, int entity) : Controller(game, entity), owner(NULL), speed(0.0f), fallSpeed(0.0f), damage(0.0f) {
+    Projectile(IGame *game, int entity) : Controller(game, entity), owner(NULL), speed(0.0f), fallSpeed(0.0f), damage(0.0f), fuse(0.0f) {
         activate();
     }
 
@@ -2837,8 +2838,9 @@ struct Projectile : Controller {
         this->damage = damage;
         angle = vec3(-asinf(clamp(dir.y, -1.0f, 1.0f)), atan2f(dir.x, dir.z), 0.0f);
         if (isGrenade()) {
-            speed     = GRENADE_SPEED;
+            speed     = (level->version & TR::VER_TR3) ? 128.0f : GRENADE_SPEED;
             fallSpeed = 0.0f;
+            fuse      = 4.0f; // 120 ticks at 30 Hz
         } else if (isRocket()) {
             speed     = ROCKET_SPEED_MIN;
             fallSpeed = 0.0f;
@@ -2866,12 +2868,12 @@ struct Projectile : Controller {
     }
 
     void explode(const vec3 &p) {
-        float radius = isRocket() ? ROCKET_RADIUS : GRENADE_RADIUS;
+        float radius = (level->version & TR::VER_TR3) ? 1024.0f : (isRocket() ? ROCKET_RADIUS : GRENADE_RADIUS);
         Controller *c = Controller::first;
         while (c) {
             if (c != owner && c->getEntity().isEnemy() && ((Character*)c)->isActiveTarget()) {
                 if (c->getBoundingBox().intersect(Sphere(p, radius)))
-                    ((Character*)c)->hit(damage, owner);
+                    ((Character*)c)->hit(damage, owner, TR::HIT_EXPLOSION);
             }
             c = c->next;
         }
@@ -2888,11 +2890,18 @@ struct Projectile : Controller {
         bool underwater = getRoom().flags.water;
 
         if (isGrenade()) {
-            speed = max(0.0f, speed - k);
-            if (speed < GRENADE_FALL_SPEED)
-                fallSpeed += k;
+            if (level->version & TR::VER_TR3) {
+                fuse -= Core::deltaTime;
+                fallSpeed += 3.0f * k;
+                speed = max(0.0f, speed - 0.5f * k);
+            } else {
+                speed = max(0.0f, speed - k);
+                if (speed < GRENADE_FALL_SPEED)
+                    fallSpeed += k;
+            }
         } else if (isRocket()) {
-            speed = min(ROCKET_SPEED_MAX, speed + ROCKET_ACCEL * k);
+            float maxSpeed = (underwater && (level->version & TR::VER_TR3)) ? 128.0f : ROCKET_SPEED_MAX;
+            speed = min(maxSpeed, speed + ROCKET_ACCEL * k);
             game->playSound(SND_TR3_ROCKET_LOOP, pos, Sound::PAN | Sound::UNIQUE);
             light.set(level, entity, getRoomIndex(), pos, FIRE_LIGHT_COLOR * 1.2f, 2560.0f);
             if (randf() < 0.6f)
@@ -2912,6 +2921,32 @@ struct Projectile : Controller {
         float ceiling = level->getCeiling(sector, pos);
 
         Character *target = getTarget(opos, pos, 0.0f);
+
+        if (isGrenade() && (level->version & TR::VER_TR3)) {
+            if (target || fuse <= 0.0f) {
+                explode(opos);
+                return;
+            }
+            if (pos.y >= floor) {
+                pos.y     = floor - 8.0f;
+                fallSpeed = -fallSpeed * 0.5f;
+                speed    *= 0.5f;
+                if (fabsf(fallSpeed) < 8.0f) {
+                    fallSpeed = 0.0f;
+                    speed     = 0.0f;
+                }
+            } else if (pos.y <= ceiling) {
+                pos.y     = ceiling + 8.0f;
+                fallSpeed = fabsf(fallSpeed) * 0.5f;
+            }
+            if (!insideRoom(pos, roomIndex)) {
+                pos.x = opos.x;
+                pos.z = opos.z;
+                angle.y += PI;
+                speed *= 0.5f;
+            }
+            return;
+        }
 
         if (isGrenade() || isRocket()) {
             if (target || pos.y >= floor || pos.y <= ceiling || !insideRoom(pos, roomIndex))

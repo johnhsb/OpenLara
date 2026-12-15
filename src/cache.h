@@ -70,7 +70,9 @@ struct ShaderCache {
         compile(Core::passCompose, Shader::ENTITY, fx | FX_UNDERWATER, rsFull);
         compile(Core::passCompose, Shader::ENTITY, fx | FX_UNDERWATER, rsFull | RS_DISCARD);
 
+        compile(Core::passCompose, Shader::SPRITE, fx,                 rsFull);
         compile(Core::passCompose, Shader::SPRITE, fx,                 rsFull | RS_DISCARD);
+        compile(Core::passCompose, Shader::SPRITE, fx | FX_UNDERWATER, rsFull);
         compile(Core::passCompose, Shader::SPRITE, fx | FX_UNDERWATER, rsFull | RS_DISCARD);
 
         compile(Core::passCompose, Shader::FLASH,  fx,                 rsFull | RS_BLEND_MULT); // spot shadow

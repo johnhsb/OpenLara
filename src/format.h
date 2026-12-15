@@ -492,7 +492,7 @@
     E( __LARA_FLARE          ) \
     E( LARA_UPV              ) \
     E( VEHICLE_UPV           ) \
-    E( UNUSED_TR3_13         ) \
+    E( TR3_LARA_EXTRA        ) \
     E( VEHICLE_KAYAK         ) \
     E( __VEHICLE_BOAT        ) \
     E( VEHICLE_QUADBIKE      ) \
@@ -572,14 +572,14 @@
     E( __DART                ) \
     E( __TRAP_DART_EMITTER   ) \
     E( UNUSED_TR3_92         ) \
-    E( UNUSED_TR3_93         ) \
+    E( TR3_DRAW_BRIDGE       ) \
     E( TRAP_SKELETON         ) \
+    E( TR3_LIFT              ) \
+    E( TR3_MOVING_BAR        ) \
     E( __BLOCK_1             ) \
     E( __BLOCK_2             ) \
     E( __BLOCK_3             ) \
     E( __BLOCK_4             ) \
-    E( UNUSED_TR3_99         ) \
-    E( UNUSED_TR3_100        ) \
     E( __WINDOW_1            ) \
     E( __WINDOW_2            ) \
     E( UNUSED_TR3_103        ) \
@@ -591,21 +591,21 @@
     E( UNUSED_TR3_109        ) \
     E( SUBWAY_TRAIN          ) \
     E( TRAP_WALL_KNIFE_BLADE ) \
-    E( UNUSED_TR3_112        ) \
+    E( TR3_AVALANCHE         ) \
     E( __TRAP_ICICLES        ) \
     E( __TRAP_SPIKES_WALL    ) \
-    E( UNUSED_TR3_115        ) \
+    E( TR3_SPRING_BOARD      ) \
     E( TRAP_SPIKES_VERT      ) \
     E( __WHEEL_KNOB          ) \
     E( __SWITCH_BIG          ) \
-    E( __CUT_1               ) \
-    E( __CUT_2               ) \
-    E( __CUT_3               ) \
+    E( TR3_FAN               ) \
+    E( TR3_SMALL_FAN         ) \
+    E( TR3_SWING_BOX         ) \
     E( SHIVA_STATUE          ) \
     E( MONKEY_MEDIPACK       ) \
     E( MONKEY_KEY            ) \
     E( __UI_FRAME            ) \
-    E( UNUSED_TR3_126        ) \
+    E( TR3_OILDRUMS          ) \
     E( __ZIPLINE_HANDLE      ) \
     E( __SWITCH_BUTTON       ) \
     E( __SWITCH              ) \
@@ -792,7 +792,7 @@
     E( BULLET_HARPOON        ) \
     E( BULLET_GRENADE        ) \
     E( BIG_MISSILE           ) \
-    E( __SMOKE               ) \
+    E( TR3_SPECIAL_FX2       ) \
     E( MOVABLE_BOOM          ) \
     E( LARA_SKIN             ) \
     E( GLOW_2                ) \
@@ -1446,7 +1446,7 @@ namespace TR {
         };
 
         static Type remap(int version, int fx) {
-            if ((version & VER_TR2) && fx >= 5 && fx <= 10)
+            if ((version & (VER_TR2 | VER_TR3)) && fx >= 5 && fx <= 10)
                 return Type(TR2_FLOOD + fx - 5);
             return Type(fx);
         }
@@ -1556,6 +1556,7 @@ namespace TR {
         HIT_SHARK,
         HIT_YETI,
         HIT_GUARD,
+        HIT_EXPLOSION,
     };
 
     struct Action {
@@ -1993,9 +1994,14 @@ namespace TR {
 
             int ambientInv = 0x1FFF - ambient;
             int maxValue   = 0;
+            Light *sunLight = NULL;
 
             for (int i = 0; i < lightsCount; i++) {
                 Light &light = lights[i];
+                if (light.type == Light::DIRECT) {
+                    sunLight = &light;
+                    continue;
+                }
                 if (light.intensity > 8192)
                     continue;
 
@@ -2015,6 +2021,15 @@ namespace TR {
                     }
                     maxValue = value;
                 }
+            }
+
+            if (sunLight && nearLight && !*nearLight) {
+                *nearLight = sunLight;
+            }
+
+            if (sunLight && maxValue == 0) {
+                int sunLum = (int(sunLight->color.r) + int(sunLight->color.g) + int(sunLight->color.b)) / 3;
+                maxValue = min(0x1FFF, ambientInv + (sunLum << 4));
             }
 
             return 0x1FFF - (maxValue + ambientInv) / 2;
@@ -2271,6 +2286,7 @@ namespace TR {
                 REMAP_3( LARA_GRENADE         );
                 REMAP_3( LARA_HARPOON         );
                 REMAP_3( LARA_FLARE           );
+                case Entity::TR3_LARA_EXTRA   : return Entity::LARA_SPEC;
                 REMAP_3( VEHICLE_BOAT         );
                 REMAP_3( ENEMY_DOG            );
                 REMAP_3( ENEMY_RAT            );
@@ -2282,6 +2298,7 @@ namespace TR {
                 REMAP_3( TRAP_BOULDER         );
                 REMAP_3( DART                 );
                 REMAP_3( TRAP_DART_EMITTER    );
+                case Entity::TR3_DRAW_BRIDGE  : return Entity::DRAWBRIDGE;
                 REMAP_3( BLOCK_1              );
                 REMAP_3( BLOCK_2              );
                 REMAP_3( BLOCK_3              );
@@ -2290,14 +2307,15 @@ namespace TR {
                 REMAP_3( WINDOW_2             );
                 REMAP_3( TRAP_CEILING_1       );
                 REMAP_3( TRAP_SPINDLE         );
+                case Entity::TR3_AVALANCHE    : return Entity::TRAP_BOULDERS;
                 REMAP_3( TRAP_ICICLES         );
                 REMAP_3( TRAP_SPIKES_WALL     );
+                case Entity::TR3_SPRING_BOARD : return Entity::JUMPPAD;
                 REMAP_3( WHEEL_KNOB           );
                 REMAP_3( SWITCH_BIG           );
-                REMAP_3( CUT_1                );
-                REMAP_3( CUT_2                );
-                REMAP_3( CUT_3                );
+                case Entity::TR3_SWING_BOX    : return Entity::TRAP_SWING_BOX;
                 REMAP_3( UI_FRAME             );
+                case Entity::TR3_OILDRUMS     : return Entity::ROLLING_DRUMS;
                 REMAP_3( ZIPLINE_HANDLE       );
                 REMAP_3( SWITCH_BUTTON        );
                 REMAP_3( SWITCH               );
@@ -2400,9 +2418,13 @@ namespace TR {
                 REMAP_3( VIEW_TARGET          );
                 REMAP_3( WATERFALL            );
                 REMAP_3( HARPOON_WTF          );
-                case Entity::BULLET_HARPOON : return Entity::HARPOON_BULLET;
-                case Entity::BULLET_GRENADE : return Entity::GRENADE_BULLET;
-                REMAP_3( SMOKE                );
+                case Entity::BULLET_HARPOON   : return Entity::HARPOON_BULLET;
+                case Entity::BULLET_GRENADE   : return Entity::GRENADE_BULLET;
+                case Entity::UNKNOWN_VISIBLE  : return Entity::SOUND_ALARM;
+                case Entity::UNUSED_TR3_286   : return Entity::SOUND_WATER;
+                case Entity::UNUSED_TR3_289   : return Entity::SOUND_BIRD;
+                case Entity::UNUSED_TR3_290   : return Entity::SOUND_CLOCK;
+                case Entity::UNUSED_TR3_358   : return Entity::SOUND_ALARM_BELL;
                 REMAP_3( SKY                  );
                 REMAP_3( GLYPHS               );
                 REMAP_3( SOUND_DOOR_BELL      );
@@ -2458,11 +2480,13 @@ namespace TR {
         }
 
         bool isBigEnemy() const {
-            return type == ENEMY_REX || type == ENEMY_MUTANT_1 || type == ENEMY_CENTAUR;
+            return type == ENEMY_REX || type == ENEMY_MUTANT_1 || type == ENEMY_CENTAUR || type == ENEMY_SHIVA;
         }
 
         bool isVehicle() const {
-            return type == VEHICLE_BOAT || type == VEHICLE_SNOWMOBILE_RED || type == VEHICLE_SNOWMOBILE_BLACK || type == VEHICLE_QUADBIKE;
+            return type == VEHICLE_BOAT || type == VEHICLE_SNOWMOBILE_RED || type == VEHICLE_SNOWMOBILE_BLACK ||
+                   type == VEHICLE_QUADBIKE || type == VEHICLE_KAYAK || type == VEHICLE_MINECART ||
+                   type == BIG_GUN || type == HYDRO_PROPELLER;
         }
 
         bool isDoor() const {
@@ -2470,7 +2494,7 @@ namespace TR {
         }
 
         bool isBoulder() const {
-            return type == TRAP_BOULDER || type == TRAP_BOULDERS || type == ROLLING_DRUMS;
+            return type == TRAP_BOULDER || type == TRAP_BOULDERS || type == ROLLING_DRUMS || type == TRAP_BOULDER_GIANT;
         }
 
         static bool isPuzzleItem(Type type) {
@@ -5648,8 +5672,8 @@ namespace TR {
                 if (version & (VER_TR1 | VER_TR2)) {
                     s.material = 0;
                 } else {
-                    s.material = s.boxIndex & 0x0F; 
-                    s.boxIndex = s.boxIndex >> 4;
+                    s.material = s.boxIndex & 0x0F;
+                    s.boxIndex = (s.boxIndex >> 4) & 0x7FF; // bit 15 is FLOOR_INFO::stopper (tomb3 types.h)
                     if (s.boxIndex == 0x7FF)
                         s.boxIndex = NO_BOX;
                 }
@@ -5673,11 +5697,13 @@ namespace TR {
             r.lights = stream.read(r.lightsCount) ? new Room::Light[r.lightsCount] : NULL;
             for (int i = 0; i < r.lightsCount; i++) {
                 Room::Light &light = r.lights[i];
+                light.type = Room::Light::POINT;
+                light.dir  = vec3(0.0f);
                 stream.read(light.x);
                 stream.read(light.y);
                 stream.read(light.z);
 
-                uint16 intensity;
+                uint16 intensity = 0;
 
                 if (version & (VER_TR3 | VER_TR4)) {
                     stream.read(light.color);
@@ -5696,38 +5722,59 @@ namespace TR {
                     stream.read(light.cutoff);
                     stream.read(light.dir);
                     light.radius = uint32(light.length);
+                    light.intensity = intensity;
+                    light.radius *= 2;
+                } else if (version & VER_TR3) {
+                    // TR3 LIGHT_INFO: type == 1 is directional sun (int16 nx, ny, nz, pad),
+                    // type == 0 is point/spot (int32 intensity, int32 falloff; world radius = falloff * 4, tomb3 S_CalculateLight).
+                    if (light.type == 1) {
+                        int16 nx, ny, nz, pad;
+                        stream.read(nx);
+                        stream.read(ny);
+                        stream.read(nz);
+                        stream.read(pad);
+                        light.type = Room::Light::DIRECT;
+                        vec3 d = vec3(float(nx), float(ny), float(nz));
+                        float len = d.length();
+                        light.dir = (len > EPS) ? (d * (1.0f / len)) : vec3(0.0f, -1.0f, 0.0f);
+                        light.intensity = 8192;
+                        light.radius    = 65536;
+                    } else {
+                        int32 spotIntensity, spotFalloff;
+                        stream.read(spotIntensity);
+                        stream.read(spotFalloff);
+                        light.type      = Room::Light::POINT;
+                        light.intensity = clamp(spotIntensity, 0, 8192);
+                        uint32 falloff  = (spotFalloff > 0) ? uint32(spotFalloff) : 0;
+                        if (version == VER_TR3_PSX) {
+                            falloff >>= 2;
+                            light.radius = falloff * 2;
+                        } else {
+                            light.radius = falloff * 4;
+                        }
+                    }
                 } else {
                     stream.read(intensity);
-                }
 
-                if (version == VER_TR1_PSX) {
-                    stream.seek(2);
-                }
+                    if (version == VER_TR1_PSX) {
+                        stream.seek(2);
+                    }
 
-                if (version & (VER_TR2 | VER_TR3)) {
-                    stream.seek(2); // intensity2
-                }
+                    if (version & VER_TR2) {
+                        stream.seek(2); // intensity2
+                    }
 
-                if (version != VER_TR4_PC) {
                     stream.read(light.radius);
-                }
 
-                if (version & VER_TR2) {
-                    stream.seek(4); // radius2
-                }
+                    if (version & VER_TR2) {
+                        stream.seek(4); // radius2
+                    }
 
-                if ((version & VER_VERSION) < VER_TR3) {
                     int value = clamp((intensity > 0x1FFF) ? 0 : (intensity >> 5), 0, 255);
                     light.color.r = light.color.g = light.color.b = value;
+                    light.intensity = intensity;
+                    light.radius *= 2;
                 }
-
-                light.intensity = intensity;
-
-                if (version == VER_TR3_PSX) {
-                    light.radius >>= 2;
-                }
-
-                light.radius *= 2;
             }
         // meshes
             stream.read(r.meshesCount);
@@ -5739,9 +5786,18 @@ namespace TR {
                 stream.read(m.z);
                 stream.read(m.rotation.value);
                 if (version & (VER_TR3 | VER_TR4)) {
-                    Color16 color;
-                    stream.read(color.value);
-                    m.color = color;
+                    uint16 shade;
+                    stream.read(shade);
+                    if (version & VER_TR3) {
+                        // TR3 MESH_INFO::shade is BGR555 (tomb3 S_CalculateStaticMeshLight: R=bits 0..4, G=bits 5..9, B=bits 10..14)
+                        uint8 cr = uint8((shade & 0x001F) << 3);
+                        uint8 cg = uint8((shade & 0x03E0) >> 2);
+                        uint8 cb = uint8((shade & 0x7C00) >> 7);
+                        m.color = Color32(cr | (cr >> 5), cg | (cg >> 5), cb | (cb >> 5), 255);
+                    } else {
+                        Color16 color(shade);
+                        m.color = color;
+                    }
                     stream.seek(2);
                 } else {
                     if (version & VER_TR2) {
@@ -6992,6 +7048,41 @@ namespace TR {
             return room.sectors[sectorIndex = (x * room.zSectors + z)];
         }
         
+        bool isSolidFloorTriangle(const Room::Sector *sector, int x, int z) const {
+            if (!sector || !sector->floorIndex) return false;
+            int func = floors[sector->floorIndex].cmd.func;
+            if (func < FloorData::FLOOR_NW_SE_PORTAL_SE || func > FloorData::FLOOR_NE_SW_PORTAL_NE)
+                return false;
+            int dx = x & 1023;
+            int dz = z & 1023;
+            if (func == FloorData::FLOOR_NW_SE_PORTAL_SE && dx <= 1024 - dz) return false;
+            if (func == FloorData::FLOOR_NW_SE_PORTAL_NW && dx >  1024 - dz) return false;
+            if (func == FloorData::FLOOR_NE_SW_PORTAL_SW && dx <= dz)        return false;
+            if (func == FloorData::FLOOR_NE_SW_PORTAL_NE && dx >  dz)        return false;
+            return true;
+        }
+
+        bool isSolidCeilingTriangle(const Room::Sector *sector, int x, int z) const {
+            if (!sector || !sector->floorIndex) return false;
+            FloorData *fd = &floors[sector->floorIndex];
+            int func = fd->cmd.func;
+            if (func == FloorData::FLOOR
+                || func == FloorData::FLOOR_NW_SE_SOLID || func == FloorData::FLOOR_NE_SW_SOLID
+                || (func >= FloorData::FLOOR_NW_SE_PORTAL_SE && func <= FloorData::FLOOR_NE_SW_PORTAL_NE)) {
+                if (fd->cmd.end) return false;
+                func = fd[2].cmd.func;
+            }
+            if (func < FloorData::CEILING_NW_SE_PORTAL_SE || func > FloorData::CEILING_NE_SW_PORTAL_NE)
+                return false;
+            int dx = x & 1023;
+            int dz = z & 1023;
+            if (func == FloorData::CEILING_NW_SE_PORTAL_SE && dx <= 1024 - dz) return false;
+            if (func == FloorData::CEILING_NW_SE_PORTAL_NW && dx >  1024 - dz) return false;
+            if (func == FloorData::CEILING_NE_SW_PORTAL_SW && dx <= dz)        return false;
+            if (func == FloorData::CEILING_NE_SW_PORTAL_NE && dx >  dz)        return false;
+            return true;
+        }
+
         Room::Sector* getSector(int16 &roomIndex, const vec3 &pos) {
             ASSERT(roomIndex >= 0 && roomIndex <= roomsCount);
 
@@ -7020,12 +7111,12 @@ namespace TR {
             };
 
         // check vertical
-            while (sector->roomAbove != NO_ROOM && y < sector->ceiling * 256) {
+            while (sector->roomAbove != NO_ROOM && y < sector->ceiling * 256 && !isSolidCeilingTriangle(sector, x, z)) {
                 Room &room = rooms[roomIndex = sector->roomAbove];
                 sector = room.getSector((x - room.info.x) / 1024, (z - room.info.z) / 1024);
             }
 
-            while (sector->roomBelow != NO_ROOM && y >= sector->floor * 256) {
+            while (sector->roomBelow != NO_ROOM && y >= sector->floor * 256 && !isSolidFloorTriangle(sector, x, z)) {
                 Room &room = rooms[roomIndex = sector->roomBelow];
                 sector = room.getSector((x - room.info.x) / 1024, (z - room.info.z) / 1024);
             }
@@ -7050,7 +7141,7 @@ namespace TR {
             int dx = x & 1023;
             int dz = z & 1023;
 
-            while (sector->roomBelow != NO_ROOM) {
+            while (sector->roomBelow != NO_ROOM && !isSolidFloorTriangle(sector, x, z)) {
                 Room &room = rooms[sector->roomBelow];
                 if (roomIndex)
                     *roomIndex = sector->roomBelow;
@@ -7142,7 +7233,7 @@ namespace TR {
             int dz = z & 1023;
 
             ASSERT(sector);
-            while (sector->roomAbove != NO_ROOM) {
+            while (sector->roomAbove != NO_ROOM && !isSolidCeilingTriangle(sector, x, z)) {
                 Room &room = rooms[sector->roomAbove];
                 sector = room.getSector((x - room.info.x) / 1024, (z - room.info.z) / 1024);
             }
@@ -7230,7 +7321,7 @@ namespace TR {
             Room::Sector *sector = room->getSector((x - room->info.x) / 1024, (z - room->info.z) / 1024);
 
             if (room->flags.water) { // go up to the air
-                while (sector->roomAbove != NO_ROOM) {
+                while (sector->roomAbove != NO_ROOM && !isSolidCeilingTriangle(sector, x, z)) {
                     room = &rooms[sector->roomAbove];
                     if (!room->flags.water)
                         return sector;
@@ -7238,7 +7329,7 @@ namespace TR {
                     sector = room->getSector((x - room->info.x) / 1024, (z - room->info.z) / 1024);
                 }
             } else { // go down to the water
-                while (sector->roomBelow != NO_ROOM) {
+                while (sector->roomBelow != NO_ROOM && !isSolidFloorTriangle(sector, x, z)) {
                     room   = &rooms[roomIndex = sector->roomBelow];
                     sector = room->getSector((x - room->info.x) / 1024, (z - room->info.z) / 1024);
                     if (room->flags.water)

@@ -284,7 +284,8 @@ struct Controller {
         //    return;
 
         TR::Room::Sector *sBelow = &s;
-        while (sBelow->roomBelow != TR::NO_ROOM) sBelow = &level->getSector(sBelow->roomBelow, x, z, dx, dz);
+        while (sBelow->roomBelow != TR::NO_ROOM && !level->isSolidFloorTriangle(sBelow, x, z))
+            sBelow = &level->getSector(sBelow->roomBelow, x, z, dx, dz);
         info.floor = float(256 * sBelow->floor);
 
         parseFloorData(info, sBelow->floorIndex, dx, dz);
@@ -297,7 +298,8 @@ struct Controller {
 
         if (info.roomNext == TR::NO_ROOM) {
             TR::Room::Sector *sAbove = &s;
-            while (sAbove->roomAbove != TR::NO_ROOM) sAbove = &level->getSector(sAbove->roomAbove, x, z, dx, dz);
+            while (sAbove->roomAbove != TR::NO_ROOM && !level->isSolidCeilingTriangle(sAbove, x, z))
+                sAbove = &level->getSector(sAbove->roomAbove, x, z, dx, dz);
             if (sAbove != sBelow) {
                 TR::Level::FloorInfo tmpInfo;
                 tmpInfo.ceiling      = float(256 * sAbove->ceiling);
@@ -339,7 +341,8 @@ struct Controller {
 
                 switch (e.type) {
                     case TR::Entity::TRAP_DOOR_1 :
-                    case TR::Entity::TRAP_DOOR_2 : {
+                    case TR::Entity::TRAP_DOOR_2 :
+                    case TR::Entity::TRAP_DOOR_3 : {
                         if (!controller->isCollider()) continue;
 
                         int dirX, dirZ;
@@ -1461,8 +1464,15 @@ struct Controller {
             return;
         }
 
-        vec3 tpos   = vec3(float(targetLight->x), float(targetLight->y), float(targetLight->z));
-        vec4 tcolor = vec4(vec3(targetLight->color.r, targetLight->color.g, targetLight->color.b) * (1.0f / 255.0f), float(targetLight->radius));
+        vec3 tpos;
+        vec4 tcolor;
+        if (targetLight->type == TR::Room::Light::DIRECT) {
+            tpos   = pos + targetLight->dir * LIGHT_DIST;
+            tcolor = vec4(vec3(targetLight->color.r, targetLight->color.g, targetLight->color.b) * (1.0f / 255.0f), LIGHT_DIST * 1.5f);
+        } else {
+            tpos   = vec3(float(targetLight->x), float(targetLight->y), float(targetLight->z));
+            tcolor = vec4(vec3(targetLight->color.r, targetLight->color.g, targetLight->color.b) * (1.0f / 255.0f), float(targetLight->radius));
+        }
 
         if (mainLightFlip != level->state.flags.flipped) {
             lerp = false;
