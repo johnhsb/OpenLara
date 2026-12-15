@@ -2453,7 +2453,8 @@ namespace TR {
             return (type >= ENEMY_DOPPELGANGER && type <= ENEMY_GIANT_MUTANT) || type == SCION_TARGET ||
                    (type >= ENEMY_DOG && type <= ENEMY_DRAGON_BACK) ||
                    (type >= ENEMY_SHARK && type <= ENEMY_MONK_2 && type != VEHICLE_SNOWMOBILE_BLACK) ||
-                   type == ENEMY_MONKEY || type == ENEMY_COBRA || type == ENEMY_SHIVA || type == ENEMY_VULTURE || type == ENEMY_TONY; // TR3, as they get their controllers
+                   type == ENEMY_MONKEY || type == ENEMY_COBRA || type == ENEMY_SHIVA || type == ENEMY_VULTURE || type == ENEMY_TONY ||
+                   type == ENEMY_TRIBESMAN_AXE || type == ENEMY_TRIBESMAN_DART || type == ENEMY_ALLIGATOR; // TR3, as they get their controllers
         }
 
         bool isBigEnemy() const {
@@ -6793,7 +6794,7 @@ namespace TR {
                 type = convToInv(type);
 
             if ((version & VER_TR3) &&
-                ((type >= Entity::PARTICLE_FIRE_1 && type <= Entity::PARTICLE_SMOKE_4) || type == Entity::ENEMY_PIRANHAS))
+                ((type >= Entity::PARTICLE_FIRE_1 && type <= Entity::PARTICLE_SMOKE_4) || type == Entity::ENEMY_PIRANHAS || type == Entity::ENEMY_FISH))
                 type = Entity::MISC_SPRITES; // the fire and smoke are made of the puffs of these, the fish wear a piece of them
 
         //#ifndef _DEBUG

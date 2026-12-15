@@ -1428,4 +1428,488 @@ struct Tony : Enemy {
     }
 };
 
+// TR3 South Pacific Tribesmen (Coastal Village / Temple of Puna): axe warrior (ENEMY_TRIBESMAN_AXE) and
+// blowpipe dart warrior (ENEMY_TRIBESMAN_DART). Both share the 15-mesh tribal skeleton, TR3 AI markers
+// (AI_GUARD / AI_PATROL_1..2 / AI_AMBUSH / AI_FOLLOW), 28 HP, and two death animations (as in original
+// TribeAxeControl / TribeNoAxeControl).
+#define TRIBE_HP                28.0f
+#define TRIBE_RADIUS            102
+#define TRIBE_WALK_TURN         (DEG2RAD * 5.0f * 30.0f)
+#define TRIBE_RUN_TURN          (DEG2RAD * 6.0f * 30.0f)
+#define TRIBE_AXE_DAMAGE        60.0f
+#define TRIBE_AXE_HEAVY_DAMAGE  80.0f
+#define TRIBE_DART_MELEE_DAMAGE 50.0f
+#define TRIBE_AXE_RANGE         768.0f
+#define TRIBE_RUN_ATTACK_RANGE  1024.0f
+#define TRIBE_GUARD_RANGE       1536.0f
+#define TRIBE_DART_MIN_RANGE    896.0f
+#define TRIBE_DART_MAX_RANGE    8192.0f
+#define TRIBE_DART_FIRE_FRAME   16
+#define TRIBE_TOUCH_MASK        0x3F00  // arms + hands (joints 8..13)
+#define TRIBE_JOINT_HAND_R      13
+#define TRIBE_JOINT_HEAD        14
+#define TRIBE_MARKER_REACH      512.0f
+
+struct TribesmanBase : Enemy {
+
+    enum {
+        ANIM_DEATH_1 = 20,
+        ANIM_DEATH_2 = 21,
+    };
+
+    enum {
+        STATE_WAIT1   = 1,
+        STATE_WALK    = 2,
+        STATE_RUN     = 3,
+        STATE_ATTACK1 = 4, // Axe: short recover; Dart: blowpipe shoot (a[11], fires at frame 16)
+        STATE_ATTACK2 = 5, // Axe: crouched strike from WAIT2
+        STATE_ATTACK4 = 6, // Axe/Dart: lunge strike from AIM4
+        STATE_ATTACK3 = 7, // Axe: standing heavy chop from WAIT1
+        STATE_AIM4    = 8, // Axe/Dart: windup from WAIT2 -> ATTACK4
+        STATE_DEATH   = 9,
+        STATE_ATTACK5 = 10, // Axe: running slash
+        STATE_WAIT2   = 11, // Crouched combat guard stance
+        STATE_ATTACK6 = 12, // Axe/Dart: running lunge strike
+    };
+
+    enum {
+        BIT_GUARD  = 1,
+        BIT_AMBUSH = 2,
+        BIT_PATROL = 4,
+        BIT_MODIFY = 8,
+        BIT_FOLLOW = 16,
+    };
+
+    int    aiBits;
+    uint16 aiTag;
+    bool   patrol2;
+    bool   alerted;
+    int    goal;
+    vec3   goalP;
+    int    goalB;
+    float  maxTurn;
+
+    TribesmanBase(IGame *game, int entity) : Enemy(game, entity, TRIBE_HP, TRIBE_RADIUS, 0.0f, 1.0f),
+        aiBits(0), aiTag(0), patrol2(false), alerted(false), goal(-1), goalB(TR::NO_BOX), maxTurn(0.0f) {
+        ai         = AI_FIXED;
+        stepHeight =  512;
+        dropHeight = -512;
+        jointChest = 7;
+        jointHead  = TRIBE_JOINT_HEAD;
+
+        const TR::Entity &me = getEntity();
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            int bit = markerBit(e.type);
+            if (!bit || (aiBits & bit) || e.room != me.room || e.x != me.x || e.z != me.z)
+                continue;
+            aiBits |= bit;
+            aiTag   = e.rotation.value;
+        }
+        // Tribesmen without a guard or patrol marker are immediately hostile once triggered (as in TribeAxeControl)
+        alerted = !(aiBits & (BIT_GUARD | BIT_PATROL));
+    }
+
+    bool checkAlert(float sightRange, float closeRange) {
+        if (alerted)
+            return true;
+        target = chooseTarget();
+        if (!target || target->health <= 0.0f)
+            return false;
+        vec3  lv   = target->pos - pos;
+        float dist = sqrtf(lv.x * lv.x + lv.z * lv.z);
+        bool  view = lv.dot(getDir()) > 0.0f;
+        if (wound || (dist < sightRange && view && !walledFrom(target)) || (dist < closeRange && !walledFrom(target))) {
+            alerted = true;
+            aiBits &= ~(BIT_GUARD | BIT_PATROL | BIT_AMBUSH);
+            goal    = -1;
+            return true;
+        }
+        return false;
+    }
+
+    static int markerBit(TR::Entity::Type type) {
+        switch (type) {
+            case TR::Entity::AI_GUARD    : return BIT_GUARD;
+            case TR::Entity::AI_AMBUSH   : return BIT_AMBUSH;
+            case TR::Entity::AI_PATROL_1 : return BIT_PATROL;
+            case TR::Entity::AI_MODIFY   : return BIT_MODIFY;
+            case TR::Entity::AI_FOLLOW   : return BIT_FOLLOW;
+            default : return 0;
+        }
+    }
+
+    bool findMarker(TR::Entity::Type type, bool tagged) {
+        uint16 *zones = getZones();
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            if (e.type != type)
+                continue;
+            if (tagged && e.rotation.value != aiTag)
+                continue;
+            vec3 p(float(e.x), float(e.y), float(e.z));
+            if (fabsf(p.x - pos.x) < TRIBE_MARKER_REACH && fabsf(p.z - pos.z) < TRIBE_MARKER_REACH)
+                continue;
+            int dx, dz;
+            int b = level->getSector(e.room, e.x, e.z, dx, dz).boxIndex;
+            if (b == TR::NO_BOX || zones[b] != zone)
+                continue;
+            goal  = i;
+            goalP = p;
+            goalB = b;
+            return true;
+        }
+        return false;
+    }
+
+    void updatePatrolGoal() {
+        if (alerted || !(aiBits & (BIT_PATROL | BIT_AMBUSH)))
+            return;
+        if (goal >= 0 && fabsf(goalP.x - pos.x) < TRIBE_MARKER_REACH && fabsf(goalP.z - pos.z) < TRIBE_MARKER_REACH) {
+            goal = -1;
+            if (aiBits & BIT_PATROL)
+                patrol2 = !patrol2;
+            else
+                aiBits &= ~BIT_AMBUSH;
+        }
+        if (goal < 0) {
+            if (aiBits & BIT_PATROL)
+                findMarker(patrol2 ? TR::Entity::AI_PATROL_2 : TR::Entity::AI_PATROL_1, true);
+            else if (aiBits & BIT_AMBUSH)
+                findMarker(TR::Entity::AI_AMBUSH, false);
+        }
+    }
+
+    virtual vec3 goalPos() {
+        return (!alerted && goal >= 0) ? goalP : target->pos;
+    }
+
+    virtual int goalBox() {
+        return (!alerted && goal >= 0 && goalB != TR::NO_BOX) ? goalB : target->box;
+    }
+
+    void meleeStrike(float damage, float reach = TRIBE_AXE_RANGE) {
+        if (flags.unused || !target || target->health <= 0.0f)
+            return;
+        if ((touching() & TRIBE_TOUCH_MASK) || (targetDist < reach && targetInView && !walledFrom(target))) {
+            bite(TRIBE_JOINT_HAND_R, vec3(0.0f, 96.0f, 0.0f), damage);
+            flags.unused = 1;
+        }
+    }
+
+    virtual int getStateDeath() {
+        if (state == STATE_DEATH)
+            return state;
+        return animation.setAnim((randControl() & 1) ? ANIM_DEATH_1 : ANIM_DEATH_2);
+    }
+
+    virtual void updatePosition() {
+        if (state == STATE_DEATH) {
+            animation.overrideMask = 0;
+            return;
+        }
+
+        if (maxTurn > 0.0f) {
+            if (state == STATE_WAIT1 || state == STATE_WAIT2 || state == STATE_ATTACK1 || state == STATE_ATTACK2 ||
+                state == STATE_ATTACK3 || state == STATE_ATTACK4 || state == STATE_AIM4) {
+                if (target && alerted) {
+                    vec3  d    = target->pos - pos;
+                    float a    = clampAngle(atan2f(d.x, d.z) - angle.y);
+                    float step = maxTurn * Core::deltaTime;
+                    angle.y    = clampAngle(angle.y + clamp(a, -step, step));
+                }
+            } else {
+                turn(state == STATE_WALK, maxTurn);
+            }
+        }
+
+        Enemy::updatePosition();
+        setOverrides(true, jointChest, jointHead);
+        lookAt(alerted ? target : NULL);
+    }
+};
+
+struct TribesmanAxe : TribesmanBase {
+
+    TribesmanAxe(IGame *game, int entity) : TribesmanBase(game, entity) {}
+
+    virtual int getStateGround() {
+        checkAlert(4096.0f, 1024.0f);
+        updatePatrolGoal();
+
+        if (!think(false))
+            return state;
+
+        bool alive = target && target->health > 0.0f;
+        maxTurn = 0.0f;
+        int goalState = state;
+
+        switch (state) {
+            case STATE_WAIT1 :
+                flags.unused = 0;
+                maxTurn = TRIBE_WALK_TURN;
+                if (!alerted) {
+                    if (goal >= 0)
+                        goalState = STATE_WALK;
+                    break;
+                }
+                if (!alive) {
+                    goalState = STATE_WAIT1;
+                } else if (targetCanAttack && targetDist < TRIBE_AXE_RANGE) {
+                    goalState = STATE_ATTACK3;
+                } else if (targetDist < TRIBE_GUARD_RANGE && targetInView) {
+                    goalState = STATE_WAIT2;
+                } else {
+                    goalState = STATE_RUN;
+                }
+                break;
+
+            case STATE_WAIT2 :
+                flags.unused = 0;
+                maxTurn = TRIBE_WALK_TURN;
+                if (!alive || !alerted) {
+                    goalState = STATE_WAIT1;
+                } else if (targetCanAttack && targetDist < TRIBE_AXE_RANGE) {
+                    goalState = (randControl() < 0x8000) ? STATE_ATTACK2 : STATE_AIM4;
+                } else if (targetDist > TRIBE_GUARD_RANGE || !targetInView) {
+                    goalState = STATE_RUN;
+                } else if (targetDist > TRIBE_AXE_RANGE) {
+                    goalState = STATE_WALK;
+                }
+                break;
+
+            case STATE_WALK :
+                flags.unused = 0;
+                maxTurn = TRIBE_WALK_TURN;
+                if (!alerted) {
+                    if (goal < 0)
+                        goalState = STATE_WAIT1;
+                } else if (!alive) {
+                    goalState = STATE_WAIT1;
+                } else if (targetDist < TRIBE_AXE_RANGE && targetInView) {
+                    goalState = STATE_WAIT2;
+                } else if (targetDist > TRIBE_GUARD_RANGE) {
+                    goalState = STATE_RUN;
+                }
+                break;
+
+            case STATE_RUN :
+                flags.unused = 0;
+                maxTurn = TRIBE_RUN_TURN;
+                if (!alive || !alerted) {
+                    goalState = STATE_WAIT1;
+                } else if (targetCanAttack && targetDist < TRIBE_RUN_ATTACK_RANGE) {
+                    goalState = (randControl() < 0x8000) ? STATE_ATTACK5 : STATE_ATTACK6;
+                } else if (targetDist < TRIBE_GUARD_RANGE && !targetCanAttack) {
+                    goalState = STATE_WAIT2;
+                }
+                break;
+
+            case STATE_AIM4 :
+                flags.unused = 0;
+                maxTurn = TRIBE_WALK_TURN;
+                if (alive && targetCanAttack && targetDist < TRIBE_AXE_RANGE)
+                    goalState = STATE_ATTACK4;
+                break;
+
+            case STATE_ATTACK2 :
+            case STATE_ATTACK4 :
+            case STATE_ATTACK5 :
+                maxTurn = TRIBE_WALK_TURN;
+                meleeStrike(TRIBE_AXE_DAMAGE, TRIBE_AXE_RANGE);
+                break;
+
+            case STATE_ATTACK3 :
+            case STATE_ATTACK6 :
+                maxTurn = TRIBE_WALK_TURN;
+                meleeStrike(TRIBE_AXE_HEAVY_DAMAGE, TRIBE_RUN_ATTACK_RANGE);
+                break;
+        }
+        return goalState;
+    }
+};
+
+struct TribesmanDart : TribesmanBase {
+
+    TribesmanDart(IGame *game, int entity) : TribesmanBase(game, entity) {}
+
+    void fireDart() {
+        if (flags.unused || !target || target->health <= 0.0f)
+            return;
+        flags.unused = 1;
+
+        vec3 muzzle = getJoint(TRIBE_JOINT_HAND_R).pos;
+        vec3 aim    = target->pos - vec3(0.0f, 512.0f, 0.0f) - muzzle;
+        float horiz = sqrtf(aim.x * aim.x + aim.z * aim.z);
+        float yaw   = atan2f(aim.x, aim.z);
+        float pitch = (horiz > EPS) ? atan2f(-aim.y, horiz) : 0.0f;
+
+        Controller *dart = game->addEntity(TR::Entity::DART, getRoomIndex(), muzzle, yaw);
+        if (dart)
+            dart->angle.x = pitch;
+        game->addEntity(TR::Entity::SMOKE, getRoomIndex(), muzzle, yaw);
+    }
+
+    virtual int getStateGround() {
+        checkAlert(TRIBE_DART_MAX_RANGE, 1536.0f);
+        updatePatrolGoal();
+
+        if (!think(false))
+            return state;
+
+        bool alive = target && target->health > 0.0f;
+        bool clear = alive && !walledFrom(target);
+        maxTurn = 0.0f;
+        int goalState = state;
+
+        switch (state) {
+            case STATE_WAIT1 :
+                flags.unused = 0;
+                maxTurn = TRIBE_WALK_TURN;
+                if (!alerted) {
+                    if (goal >= 0)
+                        goalState = STATE_WALK;
+                    break;
+                }
+                if (!alive) {
+                    goalState = STATE_WAIT1;
+                } else if (clear && targetDist < TRIBE_AXE_RANGE) {
+                    goalState = STATE_WAIT2;
+                } else if (clear && targetDist < TRIBE_DART_MAX_RANGE && targetInView) {
+                    goalState = STATE_ATTACK1; // blowpipe dart shot
+                } else if (targetDist > TRIBE_DART_MIN_RANGE) {
+                    goalState = (targetDist > TRIBE_GUARD_RANGE) ? STATE_RUN : STATE_WALK;
+                }
+                break;
+
+            case STATE_WAIT2 :
+                flags.unused = 0;
+                maxTurn = TRIBE_WALK_TURN;
+                if (!alive || !alerted) {
+                    goalState = STATE_WAIT1;
+                } else if (targetCanAttack && targetDist < TRIBE_AXE_RANGE) {
+                    goalState = STATE_ATTACK4;
+                } else if (clear && targetDist >= TRIBE_AXE_RANGE && targetDist < TRIBE_DART_MAX_RANGE) {
+                    goalState = STATE_WAIT1;
+                } else {
+                    goalState = STATE_RUN;
+                }
+                break;
+
+            case STATE_WALK :
+                flags.unused = 0;
+                maxTurn = TRIBE_WALK_TURN;
+                if (!alerted) {
+                    if (goal < 0)
+                        goalState = STATE_WAIT1;
+                } else if (!alive || (clear && targetDist < TRIBE_DART_MAX_RANGE && targetInView)) {
+                    goalState = STATE_WAIT1;
+                } else if (targetDist > TRIBE_GUARD_RANGE) {
+                    goalState = STATE_RUN;
+                }
+                break;
+
+            case STATE_RUN :
+                flags.unused = 0;
+                maxTurn = TRIBE_RUN_TURN;
+                if (!alive || !alerted) {
+                    goalState = STATE_WAIT1;
+                } else if (targetCanAttack && targetDist < TRIBE_AXE_RANGE) {
+                    goalState = STATE_ATTACK6;
+                } else if (clear && targetDist < TRIBE_DART_MAX_RANGE * 0.75f && targetInView) {
+                    goalState = STATE_WAIT1;
+                }
+                break;
+
+            case STATE_ATTACK1 : // blowpipe shoot (a[11], fires poison dart at frame 16)
+                maxTurn = TRIBE_WALK_TURN;
+                if (animation.frameIndex >= TRIBE_DART_FIRE_FRAME)
+                    fireDart();
+                break;
+
+            case STATE_AIM4 :
+                flags.unused = 0;
+                maxTurn = TRIBE_WALK_TURN;
+                if (alive && targetCanAttack && targetDist < TRIBE_AXE_RANGE)
+                    goalState = STATE_ATTACK4;
+                break;
+
+            case STATE_ATTACK4 :
+            case STATE_ATTACK6 :
+                maxTurn = TRIBE_WALK_TURN;
+                meleeStrike(TRIBE_DART_MELEE_DAMAGE, TRIBE_AXE_RANGE);
+                break;
+        }
+        return goalState;
+    }
+};
+
+// TR3 aquatic Alligator / Crocodile (Coastal Village, Madubu Gorge, Lud's Gate): swims in 3D water using the
+// Fish base class, snaps at Lara within jaw range for 120 damage, and floats to the surface on death (as in
+// original CrocControl).
+#define ALLIGATOR_HP            42.0f
+#define ALLIGATOR_RADIUS        341
+#define ALLIGATOR_DEPTH         200.0f
+#define ALLIGATOR_DAMAGE        120.0f
+#define ALLIGATOR_TURN          (DEG2RAD * 3.0f * 30.0f)
+#define ALLIGATOR_ATTACK_RANGE  1024.0f
+#define ALLIGATOR_TOUCH_MASK    0x0300  // head (8) and lower jaw (9)
+#define ALLIGATOR_JOINT_HEAD    8
+#define ALLIGATOR_JOINT_JAW     9
+
+struct Alligator : Fish {
+
+    enum {
+        ANIM_DEATH = 4,
+    };
+
+    enum {
+        STATE_SWIM   = 1,
+        STATE_ATTACK = 2,
+        STATE_DEATH  = 3,
+    };
+
+    Alligator(IGame *game, int entity) : Fish(game, entity, ALLIGATOR_HP, ALLIGATOR_RADIUS, ALLIGATOR_DEPTH) {
+        jointHead  = ALLIGATOR_JOINT_HEAD;
+        stateDeath = STATE_DEATH;
+        animDeath  = ANIM_DEATH;
+        ai         = AI_FIXED;
+    }
+
+    virtual int getStateUnderwater() {
+        if (!think(false))
+            return state;
+
+        bool alive = target && target->health > 0.0f;
+
+        switch (state) {
+            case STATE_SWIM :
+                flags.unused = 0;
+                if (alive && targetInView && targetDist < ALLIGATOR_ATTACK_RANGE && !walledFrom(target))
+                    return STATE_ATTACK;
+                break;
+
+            case STATE_ATTACK :
+                if (animation.index == 2 && animation.frameIndex < 2)
+                    flags.unused = 0; // allow one bite per snap cycle
+                if (alive) {
+                    if (!flags.unused && ((touching() & ALLIGATOR_TOUCH_MASK) ||
+                        (animation.index == 2 && animation.frameIndex >= 8 && animation.frameIndex <= 20 && targetDist < ALLIGATOR_ATTACK_RANGE && targetInView))) {
+                        target->hit(ALLIGATOR_DAMAGE, this);
+                        game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), getJoint(ALLIGATOR_JOINT_JAW) * vec3(0.0f, 0.0f, 150.0f));
+                        flags.unused = 1;
+                    }
+                }
+                if (!alive || targetDist > ALLIGATOR_ATTACK_RANGE * 1.25f || !targetInView)
+                    return STATE_SWIM;
+                break;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        swim(ALLIGATOR_TURN);
+    }
+};
+
 #endif

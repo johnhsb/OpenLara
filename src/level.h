@@ -1632,7 +1632,8 @@ struct Level : IGame {
             case TR::Entity::ANIMATING_4           :
             case TR::Entity::ANIMATING_5           :
             case TR::Entity::ANIMATING_6           : return new AnimatingObject(this, index);
-            case TR::Entity::ENEMY_PIRANHAS        : return new PiranhaShoal(this, index);
+            case TR::Entity::ENEMY_PIRANHAS        :
+            case TR::Entity::ENEMY_FISH            : return new PiranhaShoal(this, index);
             case TR::Entity::BOAT                  : return new Boat(this, index);
             case TR::Entity::EARTHQUAKE            : return new Earthquake(this, index);
             case TR::Entity::MUTANT_EGG_SMALL      :
@@ -1682,6 +1683,9 @@ struct Level : IGame {
             case TR::Entity::ENEMY_COBRA            : return new Cobra(this, index);
             case TR::Entity::ENEMY_SHIVA            : return new Shiva(this, index);
             case TR::Entity::ENEMY_TONY             : return new Tony(this, index);
+            case TR::Entity::ENEMY_TRIBESMAN_AXE    : return new TribesmanAxe(this, index);
+            case TR::Entity::ENEMY_TRIBESMAN_DART   : return new TribesmanDart(this, index);
+            case TR::Entity::ENEMY_ALLIGATOR        : return new Alligator(this, index);
 
             case TR::Entity::CRYSTAL_PICKUP         : return new CrystalPickup(this, index);
             case TR::Entity::STONE_ITEM_1           :
@@ -1703,6 +1707,7 @@ struct Level : IGame {
             case TR::Entity::TRAP_SPIKES_WALL       : return new TrapSpikeWall(this, index);
             case TR::Entity::TRAP_SPIKES_VERT       :
             case TR::Entity::TRAP_SPIKES_CEILING    : return new TrapSpikeCeiling(this, index);
+            case TR::Entity::TRAP_SKELETON          : return new TrapSkeleton(this, index);
             case TR::Entity::TRAP_ICICLES           : return new TrapIcicle(this, index);
             case TR::Entity::ZIPLINE_HANDLE         : return new Zipline(this, index);
             case TR::Entity::VEHICLE_BOAT           : return new SpeedBoat(this, index);

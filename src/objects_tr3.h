@@ -290,12 +290,14 @@ struct PiranhaShoal : Controller {
     vec3  anchor;
     int   anchorRoom;
     vec3  range;
+    bool  hostile;
     bool  on;
     int   leaderAngle, leaderSpeed, angleTime, speedTime;
     int   hitWait;
     float tick;
 
-    PiranhaShoal(IGame *game, int entity) : Controller(game, entity), on(false), hitWait(0), tick(0.0f) {
+    PiranhaShoal(IGame *game, int entity) : Controller(game, entity), hostile(true), on(false), hitWait(0), tick(0.0f) {
+        hostile    = (getEntity().type == TR::Entity::ENEMY_PIRANHAS);
         anchor     = pos;
         anchorRoom = getRoomIndex();
         // the range comes with the level in the original (SetupShoal); for other TR3 levels derive it from the water pool bounds
@@ -412,7 +414,7 @@ struct PiranhaShoal : Controller {
 
     void step() {
         Character *lara = (Character*)game->getLara(anchor);
-        bool attack = inShoalWater(lara);
+        bool attack = hostile && inShoalWater(lara);
 
         if (hitWait)
             hitWait--;
@@ -559,17 +561,28 @@ struct PiranhaShoal : Controller {
             float size   = 192.0f + 128.0f * sinf(float(i) * (PI * 2.0f / 64.0f));
             vec3  back   = p - heading(ang, size);
 
-            // it glints as it turns
+            // it glints as it turns; tropical fish (ENEMY_FISH) carry colorful reef tints
             int shade = ang & 1023;
             shade = (shade < 256) ? (shade >> 2) : (shade < 512 ? ((512 - shade) >> 2) : 0);
             shade = min(shade + i, 128) + 80;
             uint8 c = uint8(shade >> 1);
+            Color32 col(c, c, c, 255);
+            if (!hostile) {
+                static const uint8 PAL[4][3] = {
+                    { 255, 200,  48 }, // golden yellow
+                    {  48, 224, 232 }, // reef cyan
+                    { 255, 108,  64 }, // coral orange
+                    {  80, 152, 255 }, // cobalt blue
+                };
+                const uint8 *p = PAL[i & 3];
+                col = Color32(uint8((int(c) * p[0]) >> 7), uint8((int(c) * p[1]) >> 7), uint8((int(c) * p[2]) >> 7), 255);
+            }
 
             mesh->addDynSpriteTri(seq.sStart + SHOAL_SPRITE + (i & 1),
                                   short3(int16(p.x), int16(p.y), int16(p.z)),
                                   short3(int16(back.x), int16(back.y - size), int16(back.z)),
                                   short3(int16(back.x), int16(back.y + size), int16(back.z)),
-                                  Color32(c, c, c, 255));
+                                  col);
         }
     }
 };
@@ -1366,6 +1379,35 @@ struct AnimatingObject : Controller {
             updateLights(true);
         } else {
             updateLights(false);
+        }
+    }
+};
+
+// TR3 TrapSkeleton (OID 94): in Coastal Village a one-shot springing spiked skeleton/log ambush trap
+// (a[0] st=0 -> a[1] st=1 swings out -> a[2] st=0 rests); in Antarctica a looping triggered mechanical trap
+// (a[0] st=0 -> a[1] st=1 -> a[2] st=1 loops until deactivated). Deals damage on contact while in state 1.
+#define TRAP_SKELETON_DAMAGE    150.0f
+#define TRAP_SKELETON_COOLDOWN  0.5f
+
+struct TrapSkeleton : Controller {
+    float hitCooldown;
+
+    TrapSkeleton(IGame *game, int entity) : Controller(game, entity), hitCooldown(0.0f) {}
+
+    virtual void update() {
+        if (hitCooldown > 0.0f)
+            hitCooldown = max(0.0f, hitCooldown - Core::deltaTime);
+
+        animation.setState(isActive() ? 1 : 0);
+        updateAnimation(true);
+
+        if (state == 1 && hitCooldown <= 0.0f) {
+            Character *lara = (Character*)game->getLara(pos);
+            if (lara && lara->health > 0.0f && touchLara(this, lara)) {
+                lara->hit(TRAP_SKELETON_DAMAGE, this);
+                game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), lara->pos - vec3(0.0f, 384.0f, 0.0f));
+                hitCooldown = TRAP_SKELETON_COOLDOWN;
+            }
         }
     }
 };

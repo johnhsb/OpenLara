@@ -268,17 +268,23 @@ struct Dart : Controller {
     vec3 dir;
     bool armed;
 
+    void updateDir() {
+        float cx = cosf(angle.x);
+        dir = vec3(sinf(angle.y) * cx, -sinf(angle.x), cosf(angle.y) * cx);
+    }
+
     Dart(IGame *game, int entity) : Controller(game, entity), armed(true) {
-        dir = vec3(sinf(angle.y), 0, cosf(angle.y));
+        updateDir();
         activate();
     }
 
     virtual void setSaveData(const SaveEntity &data) {
         Controller::setSaveData(data);
-        dir = vec3(sinf(angle.y), 0, cosf(angle.y));
+        updateDir();
     }
 
     virtual void update() {
+        updateDir();
         float speed = (level->version & TR::VER_TR3) ? DART_SPEED_TR3 : animation.getSpeed();
         velocity = dir * speed;
         pos = pos + velocity * (Core::deltaTime * 30.0f);
@@ -301,7 +307,7 @@ struct Dart : Controller {
 
         TR::Level::FloorInfo info;
         getFloorInfo(getRoomIndex(), pos, info);
-        if (pos.y >= info.floor) {
+        if (pos.y >= info.floor || (angle.x != 0.0f && pos.y <= info.ceiling)) {
             game->addEntity(TR::Entity::RICOCHET, getRoomIndex(), pos - dir * 64.0f); // with wall offset
             game->removeEntity(this);
         }
