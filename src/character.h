@@ -136,6 +136,26 @@ struct Character : Controller {
         angle.x = clamp(angle.x + delta, -PI * 0.49f, PI * 0.49f);
     }
 
+    virtual void onAlert(bool hurtByLaraFlag = false) {}
+
+    // tomb3 box.cpp:1513-1533 (AlertAllGuards): alerts all active creatures of the same type
+    static void alertAllGuards(TR::Entity::Type type, bool hurtByLaraFlag = false) {
+        for (Controller *c = Controller::first; c; c = c->next) {
+            if (c->getEntity().type == type && c->flags.state == TR::Entity::asActive)
+                ((Character*)c)->onAlert(hurtByLaraFlag);
+        }
+    }
+
+    // tomb3 box.cpp:22-51 (AlertNearbyGuards): alerts all active creatures in the same room or within ~3600 units
+    static void alertNearbyGuards(const vec3 &origin, int roomIndex) {
+        for (Controller *c = Controller::first; c; c = c->next) {
+            if (!c->getEntity().isEnemy() || c->flags.state != TR::Entity::asActive)
+                continue;
+            if (c->getRoomIndex() == roomIndex || (c->pos - origin).length2() < SQR(3600.0f))
+                ((Character*)c)->onAlert(false);
+        }
+    }
+
     virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
         if (getEntity().isEnemy() && health > 0.0f && health <= damage)
             saveStats.kills++;

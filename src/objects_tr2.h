@@ -2803,15 +2803,27 @@ struct FlareItem : Controller {
 #define ROCKET_RADIUS       1536.0f
 #define SND_TR3_ROCKET_LOOP 79
 
+#define PROJ_MAX_PUFFS      24
+
 struct Projectile : Controller {
+    struct Puff {
+        vec3  pos, vel;
+        float sizeStart, sizeEnd;
+        float life, lifeMax;
+        vec3  colA, colB;
+    };
+
     Controller *owner;
     float      speed;
     float      fallSpeed;
     float      damage;
     float      fuse; // TR3 grenade 4-second (120-tick) fuse (tomb3 lara1gun.cpp:444-668)
+    Puff       puffs[PROJ_MAX_PUFFS];
+    int        puffCursor;
     EffectLight light;
 
-    Projectile(IGame *game, int entity) : Controller(game, entity), owner(NULL), speed(0.0f), fallSpeed(0.0f), damage(0.0f), fuse(0.0f) {
+    Projectile(IGame *game, int entity) : Controller(game, entity), owner(NULL), speed(0.0f), fallSpeed(0.0f), damage(0.0f), fuse(0.0f), puffCursor(0) {
+        memset(puffs, 0, sizeof(puffs));
         activate();
     }
 
@@ -2842,7 +2854,7 @@ struct Projectile : Controller {
             fallSpeed = 0.0f;
             fuse      = 4.0f; // 120 ticks at 30 Hz
         } else if (isRocket()) {
-            speed     = ROCKET_SPEED_MIN;
+            speed     = (level->version & TR::VER_TR3) ? 16.0f : ROCKET_SPEED_MIN; // tomb3 lara1gun.cpp:890
             fallSpeed = 0.0f;
         } else {
             speed     = HARPOON_SPEED * cosf(angle.x);
@@ -2878,6 +2890,9 @@ struct Projectile : Controller {
             c = c->next;
         }
 
+        if (level->version & TR::VER_TR3)
+            Character::alertNearbyGuards(p, getRoomIndex());
+
         if (isRocket())
             game->shakeCamera(0.7f);
 
@@ -2885,15 +2900,66 @@ struct Projectile : Controller {
         game->removeEntity(this);
     }
 
+    void spawnTrailPuff(const vec3 &p, const vec3 &v, float s0, float s1, float lifeSec, const vec3 &cA, const vec3 &cB) {
+        Puff &q = puffs[puffCursor];
+        puffCursor = (puffCursor + 1) % PROJ_MAX_PUFFS;
+        q.pos = p;
+        q.vel = v;
+        q.sizeStart = s0;
+        q.sizeEnd   = s1;
+        q.life      = lifeSec;
+        q.lifeMax   = lifeSec;
+        q.colA      = cA;
+        q.colB      = cB;
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (type == Shader::SPRITE) {
+            if (Core::pass != Core::passCompose || !(level->version & TR::VER_TR3))
+                return;
+            int16 m = level->getModelIndex(TR::Entity::MISC_SPRITES);
+            if (m >= 0) return;
+            const TR::SpriteSequence &seq = level->spriteSequences[-m - 1];
+            mesh->dynBegin();
+            for (int i = 0; i < PROJ_MAX_PUFFS; i++) {
+                const Puff &q = puffs[i];
+                if (q.life <= 0.0f) continue;
+                float t = 1.0f - (q.life / q.lifeMax);
+                vec3  c = q.colA.lerp(q.colB, t) * (1.0f - t);
+                float s = lerp(q.sizeStart, q.sizeEnd, t);
+                vec3  v = q.pos - Core::viewPos.xyz();
+                if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f) continue;
+                int f = min(int(t * 3.99f), int(seq.sCount) - 1);
+                Color32 col(uint8(clamp(c.x, 0.0f, 255.0f)), uint8(clamp(c.y, 0.0f, 255.0f)), uint8(clamp(c.z, 0.0f, 255.0f)), 255);
+                mesh->addDynSpriteSized(seq.sStart + f, short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(1.0f, s)), col);
+            }
+            mesh->dynEnd();
+            return;
+        }
+        Controller::render(frustum, mesh, type, caustics);
+    }
+
     virtual void update() {
         float k = Core::deltaTime * 30.0f;
         bool underwater = getRoom().flags.water;
+
+        for (int i = 0; i < PROJ_MAX_PUFFS; i++) {
+            Puff &q = puffs[i];
+            if (q.life <= 0.0f) continue;
+            q.life -= Core::deltaTime;
+            q.pos  += q.vel * k;
+        }
 
         if (isGrenade()) {
             if (level->version & TR::VER_TR3) {
                 fuse -= Core::deltaTime;
                 fallSpeed += 3.0f * k;
                 speed = max(0.0f, speed - 0.5f * k);
+                if (speed > 4.0f || fabsf(fallSpeed) > 4.0f) {
+                    angle.z += 18.0f * DEG2RAD * k;
+                    spawnTrailPuff(pos, vec3((randf() - 0.5f) * 4.0f, -4.0f, (randf() - 0.5f) * 4.0f),
+                                   24.0f, 72.0f, 0.45f, vec3(190.0f, 190.0f, 190.0f), vec3(70.0f, 70.0f, 70.0f));
+                }
             } else {
                 speed = max(0.0f, speed - k);
                 if (speed < GRENADE_FALL_SPEED)
@@ -2901,11 +2967,19 @@ struct Projectile : Controller {
             }
         } else if (isRocket()) {
             float maxSpeed = (underwater && (level->version & TR::VER_TR3)) ? 128.0f : ROCKET_SPEED_MAX;
-            speed = min(maxSpeed, speed + ROCKET_ACCEL * k);
+            if (level->version & TR::VER_TR3)
+                speed = min(maxSpeed, speed + (speed * 0.25f + 4.0f) * k); // tomb3 lara1gun.cpp:200-222
+            else
+                speed = min(maxSpeed, speed + ROCKET_ACCEL * k);
             game->playSound(SND_TR3_ROCKET_LOOP, pos, Sound::PAN | Sound::UNIQUE);
             light.set(level, entity, getRoomIndex(), pos, FIRE_LIGHT_COLOR * 1.2f, 2560.0f);
-            if (randf() < 0.6f)
+            if (level->version & TR::VER_TR3) {
+                vec3 back = pos - getDir() * 48.0f;
+                spawnTrailPuff(back, vec3((randf() - 0.5f) * 8.0f, -6.0f, (randf() - 0.5f) * 8.0f),
+                               36.0f, 112.0f, 0.45f, vec3(255.0f, 180.0f, 64.0f), vec3(110.0f, 110.0f, 110.0f));
+            } else if (randf() < 0.6f) {
                 game->addEntity(underwater ? TR::Entity::BUBBLE : TR::Entity::SMOKE, getRoomIndex(), pos - getDir() * 64.0f);
+            }
         } else {
             if (!underwater)
                 fallSpeed += GRAVITY * 0.5f * k;

@@ -3475,7 +3475,26 @@ struct Lara : Character {
                     bool isAnti = (info.trigger == TR::Level::Trigger::ANTIPAD || info.trigger == TR::Level::Trigger::ANTITRIGGER);
                     if (flags.once && !((level->version & TR::VER_TR3) && isAnti))
                         break;
-                    controller->timer = timer;
+
+                    if (level->version & TR::VER_TR3) {
+                        // tomb3 control.cpp:1152-1203: timer-as-config for spikes/pendulum/firehead, dart emitter re-trigger guard, earthquake antitrigger reset
+                        if (!isAnti && e.type == TR::Entity::TRAP_DART_EMITTER && flags.active == TR::ACTIVE)
+                            break;
+                        if (isAnti && e.type == TR::Entity::EARTHQUAKE) {
+                            controller->timer = 0.0f;
+                            flags.unused = 0;
+                        }
+                        if (!isAnti && (e.type == TR::Entity::TRAP_SPIKES_CEILING || e.type == TR::Entity::TRAP_SPIKES_VERT ||
+                                        e.type == TR::Entity::TRAP_SWING_BOX || e.type == TR::Entity::TRAP_SWING_BAG ||
+                                        e.type == TR::Entity::DRAGON_STATUE)) {
+                            flags.unused = int(info.trigInfo.timer);
+                            controller->timer = 0.0f;
+                        } else {
+                            controller->timer = timer;
+                        }
+                    } else {
+                        controller->timer = timer;
+                    }
 
                     if (info.trigger == TR::Level::Trigger::SWITCH)
                         flags.active ^= info.trigInfo.mask;

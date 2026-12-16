@@ -192,16 +192,31 @@ struct Monkey : Enemy {
                 goal = -1;
             } else if (goalType() != want)
                 findGoal(want, true);
-            else if (goalReached())
+            else if (goalReached()) {
+                game->checkTrigger(this, true); // tomb3 box.cpp:1625-1631: reaching patrol marker fires heavy trigger
                 patrol2 = !patrol2;
+            }
         } else if (aiBits & BIT_AMBUSH) {
             if ((aiBits & BIT_MODIFY) || hurtByLara) {
                 if (goalType() != TR::Entity::AI_AMBUSH)
                     findGoal(TR::Entity::AI_AMBUSH, false);
+                else if (goalReached()) {
+                    game->checkTrigger(this, true); // tomb3 box.cpp:1653-1663: reaching ambush marker fires heavy trigger
+                    aiBits &= ~BIT_AMBUSH;
+                    goal = -1;
+                }
             } else
                 goal = -1;
         } else if (aiBits & BIT_FOLLOW) {
-            goal = -1;
+            if (hurtByLara) {
+                aiBits &= ~BIT_FOLLOW;
+                goal = -1;
+            } else if (goalType() != TR::Entity::AI_FOLLOW) {
+                findGoal(TR::Entity::AI_FOLLOW, false);
+            } else if (goalReached()) {
+                aiBits &= ~BIT_FOLLOW;
+                goal = -1;
+            }
         } else if (held < 0) {
             if (hurtByLara)
                 goal = -1; // she comes first
@@ -297,9 +312,19 @@ struct Monkey : Enemy {
         updateSwap();
     }
 
-    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
-        if (enemy && enemy->getEntity().isLara() && damage > 0.0f)
+    virtual void onAlert(bool hurtByLaraFlag = false) {
+        if (hurtByLaraFlag)
             hurtByLara = true;
+        aiBits &= ~(BIT_GUARD | BIT_PATROL);
+    }
+
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        if (enemy && enemy->getEntity().isLara() && damage > 0.0f) {
+            bool wasFriendly = !hurtByLara;
+            hurtByLara = true;
+            if (wasFriendly)
+                Character::alertAllGuards(TR::Entity::ENEMY_MONKEY, true); // tomb3 monkey.cpp:105-106
+        }
         Enemy::hit(damage, enemy, hitType);
         if (health <= 0.0f)
             leave(false);
@@ -605,8 +630,8 @@ struct Cobra : Enemy {
 #define SHIVA_GUARD_TIME    3.0f
 #define SHIVA_ATTACK_RANGE  1280.0f // sqrt(0x190000) in original ShivaControl
 #define SHIVA_CHOP_RANGE    1365.0f // sqrt(0x1C6E39) in original ShivaControl
-#define SHIVA_TOUCH_L       ((1 << 10) | (1 << 13) | (1 << 16))
-#define SHIVA_TOUCH_R       ((1 << 19) | (1 << 22) | (1 << 25))
+#define SHIVA_TOUCH_L       ((1 << 10) | (1 << 13))   // 0x2400 (tomb3 shiva.cpp:17)
+#define SHIVA_TOUCH_R       ((1 << 22) | (1 << 25))   // 0x2400000 (tomb3 shiva.cpp:18)
 #define SHIVA_JOINT_L       10
 #define SHIVA_JOINT_R       22
 #define SHIVA_STATUE_MASK   0x07FFFFFF
@@ -616,6 +641,7 @@ struct Shiva : Enemy {
     enum {
         ANIM_WAIT       = 0,
         ANIM_STATUE     = 14,
+        ANIM_KILL       = 18,
         ANIM_DEATH      = 22,
     };
 
@@ -630,6 +656,7 @@ struct Shiva : Enemy {
         STATE_CHOP      = 7,
         STATE_WALK_BACK = 8,
         STATE_DEATH     = 9,
+        STATE_KILL      = 10,
     };
 
     float  maxTurn;
@@ -767,7 +794,12 @@ struct Shiva : Enemy {
                     goalState = STATE_CHOP;
                 else if (guarding)
                     goalState = STATE_WAIT_DEF;
-                else if (mood == MOOD_SLEEP || mood == MOOD_ESCAPE) {
+                else if (mood == MOOD_ESCAPE) {
+                    if (targetInView && targetDist < 1024.0f)
+                        goalState = STATE_WALK_BACK; // tomb3 shiva.cpp:221-233
+                    else if (randControl() < 1024)
+                        goalState = STATE_WALK;
+                } else if (mood == MOOD_SLEEP) {
                     if (randControl() < 1024)
                         goalState = STATE_WALK;
                 } else
@@ -807,16 +839,28 @@ struct Shiva : Enemy {
             case STATE_ATTACK_R :
                 maxTurn = SHIVA_WALK_TURN;
                 slash(SHIVA_SLASH_DAMAGE, SHIVA_JOINT_R);
+                if (target && target->health <= 0.0f && hitDealt)
+                    return animation.setAnim(ANIM_KILL); // tomb3 shiva.cpp:374-388
                 break;
 
             case STATE_ATTACK_L :
                 maxTurn = SHIVA_WALK_TURN;
                 slash(SHIVA_SLASH_DAMAGE, SHIVA_JOINT_L);
+                if (target && target->health <= 0.0f && hitDealt)
+                    return animation.setAnim(ANIM_KILL);
                 break;
 
             case STATE_CHOP :
                 maxTurn = SHIVA_WALK_TURN;
                 slash(SHIVA_CHOP_DAMAGE, SHIVA_JOINT_L);
+                if (target && target->health <= 0.0f && hitDealt)
+                    return animation.setAnim(ANIM_KILL);
+                break;
+
+            case STATE_KILL :
+                maxTurn = 0.0f;
+                if (target && (animation.frameIndex == 10 || animation.frameIndex == 21 || animation.frameIndex == 33))
+                    game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), target->pos - vec3(0.0f, 384.0f, 0.0f));
                 break;
 
             case STATE_WALK_BACK :
@@ -899,8 +943,8 @@ struct Shiva : Enemy {
 #define TONY_WAKE_DIST          (7.0f * 1024.0f)
 #define TONY_CLOSE_DIST         (2.5f * 1024.0f)
 #define TONY_TURN               (DEG2RAD * 5.0f * 30.0f)
-#define TONY_FIREBALL_DAMAGE    25.0f
-#define TONY_METEOR_DAMAGE      30.0f
+#define TONY_FIREBALL_DAMAGE    200.0f  // tomb3 tonyboss.cpp:492-493
+#define TONY_METEOR_DAMAGE      200.0f
 #define TONY_SPLASH_DAMAGE      12.0f
 #define TONY_RING_DAMAGE        25.0f
 #define TONY_LIGHT_RADIUS       4096.0f
@@ -1007,7 +1051,7 @@ struct Tony : Enemy {
     }
 
     virtual bool isActiveTarget() {
-        return health > 0.0f && state != STATE_WAIT && state != STATE_RISE && !exploded && Enemy::isActiveTarget();
+        return health > 0.0f && flipped && state != STATE_WAIT && state != STATE_RISE && !exploded && Enemy::isActiveTarget();
     }
 
     virtual void deactivate(bool removeFromList = false) {
@@ -1027,15 +1071,15 @@ struct Tony : Enemy {
         memset(fireballs, 0, sizeof(fireballs));
         memset(puffs, 0, sizeof(puffs));
         ring.active = false;
-        flipped     = level->state.flags.flipped || state >= STATE_FLOAT;
-        exploded    = (health <= 0.0f && animation.frameIndex >= 120);
+        flipped     = level->state.flags.flipped;
+        exploded    = (health <= 0.0f && animation.frameIndex >= 110);
         fired       = false;
         visibleMask = exploded ? 0 : 0xFFFFFFFF;
     }
 
     virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
-        if (state == STATE_WAIT || state == STATE_RISE || health <= 0.0f)
-            return;
+        if (!flipped || state == STATE_WAIT || state == STATE_RISE || health <= 0.0f)
+            return; // tomb3 tonyboss.cpp:611-612: invulnerable until BIGBOOM frame 56 completes
 
         // bypass Enemy::hit's immediate dropCarried() so the Infada Stone drops when Tony explodes at death frame 120
         Character::hit(damage, enemy, hitType);
@@ -1243,16 +1287,7 @@ struct Tony : Enemy {
     virtual void doCustomCommand(int curFrame, int prevFrame) {
         Character *lara = target ? target : (Character*)game->getLara(pos);
 
-        if (state == STATE_RISE && !flipped && curFrame >= 27) {
-            flipped = true;
-            if (!level->state.flags.flipped)
-                game->flipMap();
-            game->shakeCamera(0.8f);
-            spawnRing(false, 5632.0f, 3200.0f);
-            spawnBurst(getJoint(TONY_JOINT_CHEST).pos, 16, 48.0f, 160.0f);
-        }
-
-        if (state == STATE_ATTACK_1 && !fired && curFrame >= 26) {
+        if (state == STATE_ATTACK_1 && !fired && curFrame >= 28) {
             fired = true;
             vec3 hand = getJoint(TONY_JOINT_HAND_R).pos;
             vec3 aim  = lara ? (lara->pos - vec3(0.0f, 448.0f, 0.0f)) : (pos + getDir() * 2048.0f);
@@ -1261,7 +1296,7 @@ struct Tony : Enemy {
             spawnBurst(hand, 6, 20.0f, 80.0f);
         }
 
-        if (state == STATE_ATTACK_2 && !fired && curFrame >= 34) {
+        if (state == STATE_ATTACK_2 && !fired && curFrame >= 40) {
             fired = true;
             vec3 hands = (getJoint(TONY_JOINT_HAND_L).pos + getJoint(TONY_JOINT_HAND_R).pos) * 0.5f;
             vec3 aim   = lara ? lara->pos : (pos + getDir() * 2048.0f);
@@ -1269,14 +1304,18 @@ struct Tony : Enemy {
             spawnBurst(hands, 8, 24.0f, 96.0f);
         }
 
-        if (state == STATE_ATTACK_3 && !fired && curFrame >= 53) {
-            fired = true;
-            game->shakeCamera(0.5f);
-            spawnRing(true, 5632.0f, 2400.0f);
-            spawnBurst(getJoint(TONY_JOINT_CHEST).pos, 12, 36.0f, 128.0f);
+        if (state == STATE_ATTACK_3 && !fired && curFrame >= 56) {
+            // tomb3 tonyboss.cpp:707-711, 752-765: one-time BIGBOOM intro flips the cavern to lava and ends invulnerability
+            fired   = true;
+            flipped = true;
+            if (!level->state.flags.flipped)
+                game->flipMap();
+            game->shakeCamera(0.8f);
+            spawnRing(false, 5632.0f, 3200.0f);
+            spawnBurst(getJoint(TONY_JOINT_CHEST).pos, 16, 48.0f, 160.0f);
         }
 
-        if (state == STATE_DEATH && !exploded && curFrame >= 120) {
+        if (state == STATE_DEATH && !exploded && curFrame >= 110) {
             exploded    = true;
             visibleMask = 0;
             game->shakeCamera(1.0f);
@@ -1301,19 +1340,17 @@ struct Tony : Enemy {
 
             case STATE_FLOAT :
                 fired = false;
+                if (!flipped)
+                    return STATE_ATTACK_3; // tomb3 tonyboss.cpp:659-663: one-time BIGBOOM intro after RISE
                 if (!target || target->health <= 0.0f)
                     break;
                 attackTimer -= 1.0f / 30.0f;
                 if (attackTimer <= 0.0f && fabsf(targetAngle) < PI * 0.35f) {
                     attackTimer = 0.7f + randf() * 0.8f;
                     int r = randControl();
-                    if (targetDist < TONY_CLOSE_DIST)
-                        return (r < 0x8000) ? STATE_ATTACK_3 : STATE_ATTACK_1;
-                    if (r < 0x8800)
-                        return STATE_ATTACK_2; // signature ceiling-bounce meteor shower
-                    if (r < 0xD800)
-                        return STATE_ATTACK_1; // direct targeted fireball
-                    return STATE_ATTACK_3;     // expanding fire shockwave ring
+                    if (r < 0x8000)
+                        return STATE_ATTACK_2; // ceiling-bounce meteor shower (ROCKZAPP)
+                    return STATE_ATTACK_1;     // direct targeted fireball (ZAPP)
                 }
                 break;
 
@@ -1562,10 +1599,17 @@ struct TribesmanBase : Enemy {
         return false;
     }
 
+    virtual void onAlert(bool hurtByLaraFlag = false) {
+        alerted = true;
+        aiBits &= ~(BIT_GUARD | BIT_PATROL);
+        goal = -1;
+    }
+
     void updatePatrolGoal() {
         if (alerted || !(aiBits & (BIT_PATROL | BIT_AMBUSH)))
             return;
         if (goal >= 0 && fabsf(goalP.x - pos.x) < TRIBE_MARKER_REACH && fabsf(goalP.z - pos.z) < TRIBE_MARKER_REACH) {
+            game->checkTrigger(this, true); // tomb3 box.cpp:1625-1663
             goal = -1;
             if (aiBits & BIT_PATROL)
                 patrol2 = !patrol2;
@@ -3331,12 +3375,19 @@ struct NevadaBrawler : Enemy {
         }
     }
 
+    virtual void onAlert(bool hurtByLaraFlag = false) {
+        alerted = true;
+        if (hurtByLaraFlag)
+            hurtByLara = true;
+    }
+
     virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
         if (enemy && enemy->getEntity().isLara())
             hurtByLara = true;
         if (!alerted) {
             alerted = true;
             game->playSound(SND_TR3_AMERICAN_HOY, pos, Sound::PAN);
+            Character::alertAllGuards(getEntity().type, isFriendlyToLara() && hurtByLara);
         }
         Enemy::hit(damage, enemy, hitType);
     }

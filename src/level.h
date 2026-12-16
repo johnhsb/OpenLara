@@ -3296,7 +3296,7 @@ struct Level : IGame {
 
         bool isModel;
 
-        if (entity.type == TR::Entity::ENEMY_TONY && mesh->transparent == 2) {
+        if ((entity.type == TR::Entity::ENEMY_TONY || ((level.version & TR::VER_TR3) && (entity.type == TR::Entity::BULLET_ROCKET || entity.type == TR::Entity::GRENADE_BULLET))) && mesh->transparent == 2) {
             if (Core::pass == Core::passCompose)
                 controller->render(camera->frustum, mesh, Shader::SPRITE, room.flags.water);
             return;
