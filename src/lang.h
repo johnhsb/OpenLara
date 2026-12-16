@@ -306,6 +306,9 @@ enum StringID {
     , STR_TR3_SUB_CUT8  // 70 Delivery Truck
     , STR_TR3_SUB_CUT11 // 71 Penthouse
     , STR_TR3_SUB_CUT7  // 72 Ravine
+    , STR_TR3_SUB_INTRO // FMV Intr_Eng.rpl
+    , STR_TR3_SUB_SAIL  // FMV Sail_Eng.rpl
+    , STR_TR3_SUB_CRASH // FMV Crsh_Eng.rpl
 // TR1 levels
     , STR_TR1_GYM
     , STR_TR1_LEVEL1
@@ -737,7 +740,98 @@ enum StringID {
     "[18980]She don't look much@like one of them." \
     "[20860]Maybe she's an@eco-terrorist or something." \
     "[22980]And they wear hot pants, huh?" \
-    "[25520]"
+    "[25520]" \
+    /* INTRO FMV (Intr_Eng.rpl) */ , \
+    "[61500]I've been yelling myself hoarse@on this radio every day." \
+    "[65000]It's just the weather dumps on us@frequently here," \
+    "[67800]and maybe my transmission@doesn't get through, I don't know." \
+    "[70500]I can't understand one word@of what you say, Willard." \
+    "[74000]It's all going swell, sir!" \
+    "[81500]Get the bit up! Get it out!" \
+    "[84500]" \
+    "[88500]Turn it off! Off!" \
+    "[90500]Hey! Switch it off!" \
+    "[94500]" \
+    "[107000]I think you better come@and check out site two." \
+    "[110800]But what about this?" \
+    "[112200]Blow through it." \
+    "[115200]Find more meteorite?" \
+    "[117000]Nah. Something a little@younger than that." \
+    "[122500]Oh, no... Billy!" \
+    "[125000]I don't want you to set@that explosive, do you hear me?" \
+    "[127500]I do not want you to set@that explosive!" \
+    "[130500]" \
+    "[131500]Wretched pyros..." \
+    "[134500]" \
+    "[146200]This place has a busy history." \
+    "[149800]" \
+    /* SAIL FMV (Sail_Eng.rpl) */ , \
+    "[4000]Hey!" \
+    "[6000]" \
+    "[10000]I don't want to be misrepresented@by that retarded researcher@you've just been with, uh..." \
+    "[14800]Lara." \
+    "[15800]I'm Dr. Willard. I'd come to converse@with Tony myself," \
+    "[19000]but I saw you were doing a rather@more creditable job, I think." \
+    "[22000]Indeed, I'm inspired.@I'd like to offer you other work." \
+    "[25000]What? Shoot the breeze with@some of your other boys? No thanks." \
+    "[28800]Fortunately, they were the only@lab rats we let loose into the field." \
+    "[32800]No, my request is for three@other artifacts like this." \
+    "[36500]The Infada tribe only had one@artifact of this type. It's unique." \
+    "[40800]Anyway, what would your@interest in it be?" \
+    "[43200]I'll show you." \
+    "[45500]It's not from India,@rather an island near Antarctica." \
+    "[49200]It is in fact meteorite rock that@has been fashioned and used by Polynesians" \
+    "[53500]who were once settled there@many, many years ago." \
+    "[56200]See that? That's unique.@An unknown material." \
+    "[59800]So how did it end up here?" \
+    "[61800]Formed from the planets,@sculpted by Polynesians,@distributed by goons." \
+    "[67000]Our excavations and investigations@have led us to this:" \
+    "[70000]A sailor's diary from Charles Darwin's@expedition on the HMS Beagle." \
+    "[75200]August 14th, 1834." \
+    "[78200]This voyage is getting too boring@for me to go on with this journal." \
+    "[82000]Me adventures at sea@are an embarrassment." \
+    "[85000]The only tales I'll have to tell@are hours of bird watching," \
+    "[88800]picking and pressing flowers," \
+    "[91000]following them blasphemous ideas@of the guv'nor, Darwin." \
+    "[95800]But this don't even concern me now.@I just want food." \
+    "[99800]Something more than@vegetable broth in me." \
+    "[103000]Today, we five have made a pact." \
+    "[105800]The only sampling we're gonna be@doing is for meat..." \
+    "[109800]Pure, solid, blood-rich meat." \
+    "[114000]" \
+    "[125500]The snow's run out!@The tracks have gone!" \
+    "[128000]Just keep going!@We're on its trail!" \
+    "[131000]" \
+    "[151500]There's something here!" \
+    "[154000]" \
+    "[157200]Look, another one!@What d'you reckon they're worth?" \
+    "[161500]" \
+    "[167500]Too late! There's only four.@None for you!" \
+    "[172000]" \
+    "[188000]Come on, come on! Hurry!" \
+    "[191500]" \
+    "[197000]Steven! Faster!@Come on, quick!" \
+    "[203000]" \
+    "[221500]Nobody better say nothing@about this to the guv'nor," \
+    "[224500]else we'll be back having to hunt@down that creature for his samples." \
+    "[228200]Paul fell down a crevasse, okay?" \
+    "[230800]Okay, Steven. Amen." \
+    "[234500]Steven was to be the only@survivor of the four." \
+    "[237800]When he arrived back in London,@he superstitiously sold off his artifact," \
+    "[242200]having seen his pals murdered@or killed with theirs." \
+    "[245200]One here in India, one in the South@Pacific, and one in Nevada." \
+    "[248800]The places where I'd like you to go." \
+    "[251000]Sounds good to me." \
+    "[253500]" \
+    /* CRASH FMV (Crsh_Eng.rpl) */ , \
+    "[10800]This is Hamlet to base.@Come in, base." \
+    "[14200]Come in, base." \
+    "[16200]Dead air, ma'am.@Gotta get down. This is too much." \
+    "[21500]" \
+    "[29500]Hold on back there!" \
+    "[32000]" \
+    "[46500]That was hairy." \
+    "[50000]"
 
 // TR2 item names (English, the other languages fall back to them)
 #define STR_TR2_ITEMS \

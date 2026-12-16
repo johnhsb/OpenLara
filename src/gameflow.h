@@ -1236,7 +1236,11 @@ namespace TR {
             case LVL_TR1_4     : return STR_TR1_SUB_LIFT;
             case LVL_TR1_10A   : return STR_TR1_SUB_CANYON;
             case LVL_TR1_CUT_4 : return STR_TR1_SUB_PRISON;
-            default            : return STR_EMPTY;
+        // TR3
+            case LVL_TR3_TITLE  : return isGameEnded ? STR_EMPTY : STR_TR3_SUB_INTRO;
+            case LVL_TR3_SHORE  : return STR_TR3_SUB_SAIL;
+            case LVL_TR3_ANTARC : return STR_TR3_SUB_CRASH;
+            default             : return STR_EMPTY;
         }
     }
 
