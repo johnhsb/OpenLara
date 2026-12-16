@@ -536,6 +536,8 @@ struct Lara : Character {
     SpeedBoat         *boat;
     Snowmobile        *skidoo;
     Quadbike          *quad;
+    BigGun            *bigGun;
+    Kayak             *kayak;
     const TR::Model   *animModel; // Lara's own animation model (LARA, not LARA_SKIN on TR3/TR4)
     float             skidooGunTime;
     DetonatorBox      *detonator;
@@ -763,6 +765,8 @@ struct Lara : Character {
         boat         = NULL;
         skidoo       = NULL;
         quad         = NULL;
+        bigGun       = NULL;
+        kayak        = NULL;
         skidooGunTime = 0.0f;
         itemHolster  = TR::Entity::NONE;
         hitTimer     = 0.0f;
@@ -1041,7 +1045,7 @@ struct Lara : Character {
     }
 
     virtual bool inVehicle() const {
-        return boat || skidoo || quad;
+        return boat || skidoo || quad || bigGun || kayak;
     }
 
     virtual bool getSaveData(SaveEntity &data) {
@@ -1049,7 +1053,7 @@ struct Lara : Character {
             return false;
 
         Character::getSaveData(data);
-        if (boat || skidoo || quad || extraAnim) { // the vehicle rides and the special animations aren't saved
+        if (boat || skidoo || quad || bigGun || kayak || extraAnim) { // the vehicle rides and the special animations aren't saved
             data.animIndex = ANIM_STAND;
             data.animFrame = 0;
         }
@@ -1077,7 +1081,7 @@ struct Lara : Character {
     virtual void setSaveData(const SaveEntity &data) {
         // restore Lara's own model before Character::setSaveData applies data.animIndex,
         // otherwise a saved Model-0 anim index would index past the vehicle/extra model's anims
-        bool restoreModel = extraAnim || boat || skidoo || quad;
+        bool restoreModel = extraAnim || boat || skidoo || quad || bigGun || kayak;
         if (extraAnim) {
             extraAnim = false;
             detonator = NULL;
@@ -1094,6 +1098,14 @@ struct Lara : Character {
         if (quad) {
             quad->dismount();
             quad = NULL;
+        }
+        if (bigGun) {
+            bigGun->dismount();
+            bigGun = NULL;
+        }
+        if (kayak) {
+            kayak->dismount();
+            kayak = NULL;
         }
         if (restoreModel)
             animation.setModel(animModel);
@@ -1218,13 +1230,17 @@ struct Lara : Character {
 
         // off a vehicle she rides (the fly cheat on the boat): it lets her go and she takes back her own model,
         // the model of the ride has none of her animations
-        bool ownModel = extraAnim || boat || skidoo || quad;
+        bool ownModel = extraAnim || boat || skidoo || quad || bigGun || kayak;
         if (boat)
             boat->dismount();
         if (skidoo)
             skidoo->dismount();
         if (quad)
             quad->dismount();
+        if (bigGun)
+            bigGun->dismount();
+        if (kayak)
+            kayak->dismount();
 
         keyHole = NULL;
         keyItem = NULL;
@@ -1232,6 +1248,8 @@ struct Lara : Character {
         boat    = NULL;
         skidoo  = NULL;
         quad    = NULL;
+        bigGun  = NULL;
+        kayak   = NULL;
         detonator = NULL;
         airlock   = NULL;
         extraAnim = false;
@@ -2772,7 +2790,7 @@ struct Lara : Character {
         animation.overrideMask = 0;
         int oldState = state;
 
-        if (!boat && !skidoo && !quad)
+        if (!boat && !skidoo && !quad && !bigGun && !kayak)
         switch (hitType) {
             case TR::HIT_FALL : {
                 animation.setState(STATE_DEATH);
@@ -3180,7 +3198,7 @@ struct Lara : Character {
 
 
     bool checkInteraction(Controller *controller, const TR::Limits::Limit *limit, bool action, bool align = true) {
-        if (boat || skidoo || quad)
+        if (boat || skidoo || quad || bigGun || kayak)
             return false;
         // TR3: ducked or on all fours she picks up too (with the same box)
         bool ducked = limit == &TR::Limits::PICKUP && (state == STATE_DUCK || state == STATE_ALL4S);
@@ -4090,7 +4108,7 @@ struct Lara : Character {
 
     // a sphere of doom throws her out of it as from a fall start (as in the original)
     virtual void blastAway(const vec3 &center, float radius) {
-        if (health <= 0.0f || extraAnim || boat || skidoo || quad)
+        if (health <= 0.0f || extraAnim || boat || skidoo || quad || bigGun || kayak)
             return;
         float a = atan2f(pos.x - center.x, pos.z - center.z);
         angle   = vec3(0.0f, fabsf(clampAngle(angle.y - a)) < PIH ? a : a + PI, 0.0f);
@@ -4982,6 +5000,277 @@ struct Lara : Character {
 
         if (getOff)
             dismountQuad(false);
+    }
+
+// TR3 Crash Site mounted cannon (BigGunControl)
+    void mountBigGun(BigGun *bg) {
+        const TR::Model *model = getLaraModel(TR::Entity::LARA_UPV);
+        if (!model) return;
+        bigGun = bg;
+        bigGun->mount(this);
+        animation.setModel(model);
+        animation.setAnim(0);
+        pos             = bg->pos;
+        angle           = vec3(0.0f, bg->angle.y, 0.0f);
+        roomIndex       = bg->getRoomIndex();
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
+    }
+
+    void dismountBigGun() {
+        if (!bigGun) return;
+        bigGun->dismount();
+        bigGun = NULL;
+        animation.setModel(animModel);
+        animation.setAnim(ANIM_STAND);
+        angle.x  = angle.z = 0.0f;
+        velocity = vec3(0.0f);
+        speed    = 0.0f;
+        stand    = STAND_GROUND;
+        updateRoom();
+    }
+
+    void updateBigGun() {
+        lastInput = input;
+        input = getInput();
+        if (!bigGun) return;
+
+        BigGun *bg = bigGun;
+        if (bg->fireCount > 0.0f)
+            bg->fireCount = max(0.0f, bg->fireCount - Core::deltaTime);
+
+        bool rollInput = (input & (FORTH | BACK)) == (FORTH | BACK) || Input::state[camera->cameraIndex][cRoll];
+        bg->tickAccum += Core::deltaTime * 30.0f;
+        while (bg->tickAccum >= 1.0f) {
+            bg->tickAccum -= 1.0f;
+            if (bg->gunFlags & 1) {
+                if (health <= 0.0f || rollInput) {
+                    bg->gunFlags = 2;
+                } else if ((input & ACTION) && bg->fireCount <= 0.0f) {
+                    bg->fireRocket();
+                    bg->fireCount = 26.0f / 30.0f;
+                } else {
+                    if (input & LEFT) {
+                        if (bg->rotYAdd > 0) bg->rotYAdd >>= 1;
+                        bg->rotYAdd = max(-64, bg->rotYAdd - 8);
+                    } else if (input & RIGHT) {
+                        if (bg->rotYAdd < 0) bg->rotYAdd >>= 1;
+                        bg->rotYAdd = min(64, bg->rotYAdd + 8);
+                    } else {
+                        bg->rotYAdd -= bg->rotYAdd >> 2;
+                        if (abs(bg->rotYAdd) < 8) bg->rotYAdd = 0;
+                    }
+                    bg->rotY = clamp(bg->rotY + (bg->rotYAdd >> 2), -544, 544);
+                    if (abs(bg->rotY) >= 544) bg->rotYAdd = 0;
+
+                    if ((input & FORTH) && bg->rotX < 59)
+                        bg->rotX++;
+                    else if ((input & BACK) && bg->rotX > 0)
+                        bg->rotX--;
+                }
+            } else if (bg->gunFlags & 2) {
+                if (bg->rotX < 30) bg->rotX++;
+                else if (bg->rotX > 30) bg->rotX--;
+                else {
+                    animation.setAnim(1);
+                    bg->gunFlags = 4;
+                }
+            }
+        }
+
+        if (animation.state == BigGun::STATE_UPDOWN) {
+            animation.setAnim(2, -bg->rotX);
+            bg->syncAnim(2, bg->rotX);
+            if (!(bg->gunFlags & 6))
+                bg->gunFlags = 1;
+        } else {
+            updateAnimation(true);
+            bg->syncAnim(animation.index, animation.frameIndex);
+            if ((bg->gunFlags & 4) && animation.isEnded) {
+                dismountBigGun();
+                return;
+            }
+        }
+
+        bg->angle.y = bg->startAngleY + float(bg->rotY * 45) * (PI * 2.0f / 65536.0f);
+        pos         = bg->pos;
+        angle       = vec3(0.0f, bg->angle.y, 0.0f);
+        roomIndex   = bg->getRoomIndex();
+        updateLights();
+        if (camera->mode == ICamera::MODE_FOLLOW)
+            camera->setAngle(-15, 0);
+    }
+
+// TR3 Madubu Gorge kayak (KayakControl)
+    void mountKayak(Kayak *ky, int side) {
+        const TR::Model *model = getLaraModel(TR::Entity::LARA_UPV);
+        if (!model) return;
+        kayak = ky;
+        kayak->mount(this);
+        animation.setModel(model);
+        animation.setAnim(side > 0 ? Kayak::ANIM_CLIMBIN_R : Kayak::ANIM_CLIMBIN_L);
+        pos             = ky->pos;
+        angle           = vec3(0.0f, ky->angle.y, 0.0f);
+        roomIndex       = ky->getRoomIndex();
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
+    }
+
+    void dismountKayak(int dirSign) {
+        if (!kayak) return;
+        angle.x = angle.z = 0.0f;
+        angle.y += (dirSign < 0) ? -PI * 0.5f : PI * 0.5f;
+        pos     += vec3(sinf(angle.y), 0.0f, cosf(angle.y)) * 400.0f;
+        kayak->dismount();
+        kayak = NULL;
+        animation.setModel(animModel);
+        animation.setAnim(ANIM_FALL_FORTH);
+        velocity = vec3(0.0f);
+        speed    = 0.0f;
+        stand    = STAND_AIR;
+        updateRoom();
+    }
+
+    void updateKayak() {
+        lastInput = input;
+        input = getInput();
+        if (!kayak) return;
+
+        Kayak *ky = kayak;
+        int prevFrame = animation.frameIndex;
+        bool rollInput  = (input & (FORTH | BACK)) == (FORTH | BACK) || Input::state[camera->cameraIndex][cRoll];
+        bool stepLInput = (input & (WALK | LEFT))  == (WALK | LEFT);
+        bool stepRInput = (input & (WALK | RIGHT)) == (WALK | RIGHT);
+
+        switch (animation.state) {
+            case Kayak::STATE_POSE :
+                if (health <= 0.0f) {
+                    animation.setState(Kayak::STATE_DEATHIN);
+                } else if (rollInput) {
+                    if (input & LEFT)
+                        animation.setAnim(Kayak::ANIM_CLIMBOUTL);
+                    else if (input & RIGHT)
+                        animation.setAnim(Kayak::ANIM_CLIMBOUTR);
+                } else if (input & FORTH) {
+                    ky->forwardMode = true;
+                    ky->turnMode    = false;
+                    animation.setState((input & RIGHT) ? Kayak::STATE_RIGHT : Kayak::STATE_LEFT);
+                } else if (input & BACK) {
+                    ky->forwardMode = false;
+                    animation.setState(Kayak::STATE_BACK);
+                } else if (input & LEFT) {
+                    ky->forwardMode = false;
+                    ky->turnMode    = true;
+                    animation.setState(Kayak::STATE_LEFT);
+                } else if (input & RIGHT) {
+                    ky->forwardMode = false;
+                    ky->turnMode    = true;
+                    animation.setState(Kayak::STATE_RIGHT);
+                } else if (stepLInput) {
+                    animation.setState(Kayak::STATE_TURNL);
+                } else if (stepRInput) {
+                    animation.setState(Kayak::STATE_TURNR);
+                }
+                break;
+
+            case Kayak::STATE_LEFT :
+                if (ky->forwardMode) {
+                    animation.setState((input & FORTH) ? Kayak::STATE_RIGHT : Kayak::STATE_POSE);
+                } else if (!(input & LEFT)) {
+                    animation.setState(Kayak::STATE_POSE);
+                }
+                if (prevFrame < 7 && animation.frameIndex >= 7) {
+                    if (ky->forwardMode) {
+                        ky->rot = max(-0x1000000, ky->rot - 0x800000);
+                        ky->vel += 0x180000;
+                    } else if (ky->turnMode) {
+                        ky->rot = max(-0x1000000, ky->rot - 0x1000000);
+                    } else {
+                        ky->rot = max(-0xC00000, ky->rot - 0xC00000);
+                        ky->vel += 0x100000;
+                    }
+                }
+                break;
+
+            case Kayak::STATE_RIGHT :
+                if (ky->forwardMode) {
+                    animation.setState((input & FORTH) ? Kayak::STATE_LEFT : Kayak::STATE_POSE);
+                } else if (!(input & RIGHT)) {
+                    animation.setState(Kayak::STATE_POSE);
+                }
+                if (prevFrame < 7 && animation.frameIndex >= 7) {
+                    if (ky->forwardMode) {
+                        ky->rot = min(0x1000000, ky->rot + 0x800000);
+                        ky->vel += 0x180000;
+                    } else if (ky->turnMode) {
+                        ky->rot = min(0x1000000, ky->rot + 0x1000000);
+                    } else {
+                        ky->rot = min(0xC00000, ky->rot + 0xC00000);
+                        ky->vel += 0x100000;
+                    }
+                }
+                break;
+
+            case Kayak::STATE_BACK :
+                if (!(input & BACK))
+                    animation.setState(Kayak::STATE_POSE);
+                if (prevFrame < 7 && animation.frameIndex >= 7)
+                    ky->vel -= 0x140000;
+                break;
+
+            case Kayak::STATE_TURNL :
+                if (!stepLInput)
+                    animation.setState(Kayak::STATE_POSE);
+                else {
+                    ky->rot = max(-0x1000000, ky->rot - 0x180000);
+                    ky->vel = max(0, ky->vel - KAYAK_FRICTION);
+                }
+                break;
+
+            case Kayak::STATE_TURNR :
+                if (!stepRInput)
+                    animation.setState(Kayak::STATE_POSE);
+                else {
+                    ky->rot = min(0x1000000, ky->rot + 0x180000);
+                    ky->vel = max(0, ky->vel - KAYAK_FRICTION);
+                }
+                break;
+
+            case Kayak::STATE_CLIMBOUTL :
+                if (animation.frameIndex >= 83 || animation.isEnded) {
+                    dismountKayak(-1);
+                    return;
+                }
+                break;
+
+            case Kayak::STATE_CLIMBOUTR :
+                if (animation.frameIndex >= 83 || animation.isEnded) {
+                    dismountKayak(1);
+                    return;
+                }
+                break;
+        }
+
+        updateAnimation(true);
+        ky->syncAnim(animation.index, animation.frameIndex);
+
+        pos       = ky->pos + vec3(0.0f, 32.0f, 0.0f);
+        angle     = vec3(ky->angle.x, ky->angle.y, ky->angle.z * 0.5f);
+        roomIndex = ky->getRoomIndex();
+
+        checkTrigger(this, false);
+        game->checkTrigger(ky, true);
+        updateLights();
+
+        if (camera->mode == ICamera::MODE_FOLLOW)
+            camera->setAngle(-30, 0);
     }
 
     Zipline* getZipline() {
@@ -6917,6 +7206,10 @@ struct Lara : Character {
                 updateSkidoo();
             else if (quad)
                 updateQuad();
+            else if (bigGun)
+                updateBigGun();
+            else if (kayak)
+                updateKayak();
             else if (extraAnim)
                 updateExtra();
             else
@@ -7278,7 +7571,7 @@ struct Lara : Character {
         collisionOffset = vec3(0.0f);
 
         bool hitWall = checkCollisions();
-        if (boat || skidoo || quad)
+        if (boat || skidoo || quad || bigGun || kayak)
             return;
 
         if (hitWall || (velocity + flowVelocity + collisionOffset).length2() >= 1.0f) { // TODO: stop & smash anim
@@ -7404,7 +7697,7 @@ struct Lara : Character {
             controller->touchedBy(controller->collide(this, false));
 
 
-            if ((e.type == TR::Entity::VEHICLE_SNOWMOBILE_RED || e.type == TR::Entity::VEHICLE_SNOWMOBILE_BLACK) && !skidoo && !boat && !quad) {
+            if ((e.type == TR::Entity::VEHICLE_SNOWMOBILE_RED || e.type == TR::Entity::VEHICLE_SNOWMOBILE_BLACK) && !inVehicle()) {
                 int anim = skidooGetOn((Snowmobile*)controller);
                 if (anim) {
                     mountSkidoo((Snowmobile*)controller, anim);
@@ -7412,10 +7705,27 @@ struct Lara : Character {
                 }
             }
 
-            if (e.type == TR::Entity::VEHICLE_QUADBIKE && !quad && !skidoo && !boat) {
+            if (e.type == TR::Entity::VEHICLE_QUADBIKE && !inVehicle()) {
                 int anim = quadGetOn((Quadbike*)controller);
                 if (anim) {
                     mountQuad((Quadbike*)controller, anim);
+                    return false;
+                }
+            }
+
+            if (e.type == TR::Entity::BIG_GUN && !inVehicle()) {
+                BigGun *bg = (BigGun*)controller;
+                if ((input & ACTION) && emptyHands() && bg->canMount(this)) {
+                    mountBigGun(bg);
+                    return false;
+                }
+            }
+
+            if (e.type == TR::Entity::VEHICLE_KAYAK && !inVehicle()) {
+                Kayak *ky = (Kayak*)controller;
+                int side = ((input & ACTION) && emptyHands()) ? ky->canMount(this) : 0;
+                if (side) {
+                    mountKayak(ky, side);
                     return false;
                 }
             }

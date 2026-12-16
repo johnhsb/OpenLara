@@ -1912,4 +1912,1237 @@ struct Alligator : Fish {
     }
 };
 
+// TR3 Coastal Village Killer Whale (Orca): non-hostile underwater creature (DONT_TARGET in original OrcaControl).
+#define ORCA_RADIUS         341
+#define ORCA_DEPTH          204.0f
+#define ORCA_TURN           (2.0f * DEG2RAD)
+#define ORCA_BUTT_RANGE     768.0f
+#define ORCA_FAR_RANGE      1536.0f
+#define ORCA_ROLL_ANGLE     (112.5f * DEG2RAD)
+
+struct Orca : Fish {
+
+    enum {
+        STATE_SLOW      = 0,
+        STATE_FAST      = 1,
+        STATE_JUMP      = 2,
+        STATE_SPLASH    = 3,
+        STATE_SLOW_BUTT = 4,
+        STATE_FAST_BUTT = 5,
+        STATE_BREACH    = 6,
+        STATE_ROLL180   = 7,
+    };
+
+    float maxTurn;
+    bool  rolled;
+    float rippleTimer;
+
+    Orca(IGame *game, int entity) : Fish(game, entity, 1000.0f, ORCA_RADIUS, ORCA_DEPTH), maxTurn(ORCA_TURN), rolled(false), rippleTimer(0.0f) {
+        jointHead  = -1;
+        stateDeath = STATE_SLOW;
+        animDeath  = 0;
+        ai         = AI_FIXED;
+    }
+
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        // DONT_TARGET in original OrcaControl: immune to damage
+    }
+
+    virtual int getStateUnderwater() {
+        if (!think(false))
+            return state;
+
+        bool bored = !target || (target->stand != STAND_UNDERWATER);
+
+        switch (state) {
+            case STATE_SLOW :
+                flags.unused = 0;
+                maxTurn      = ORCA_TURN;
+                rolled       = false;
+                if (bored)
+                    return (randControl() & 0xFF) ? STATE_SLOW : STATE_JUMP;
+                if (targetInView && targetDist < ORCA_BUTT_RANGE)
+                    return STATE_SLOW_BUTT;
+                if (targetDist > ORCA_FAR_RANGE) {
+                    if (fabsf(targetAngle) >= ORCA_ROLL_ANGLE)
+                        return STATE_ROLL180;
+                    return (randControl() & 0x3F) ? STATE_FAST : STATE_BREACH;
+                }
+                break;
+
+            case STATE_FAST :
+                flags.unused = 0;
+                maxTurn      = ORCA_TURN;
+                rolled       = false;
+                if (bored)
+                    return (randControl() & 0xFF) ? STATE_SLOW : STATE_JUMP;
+                if (targetInView && targetDist < ORCA_FAR_RANGE)
+                    return STATE_SLOW;
+                if (targetDist > ORCA_FAR_RANGE && !(randControl() & 0x7F))
+                    return STATE_JUMP;
+                if (targetDist > ORCA_FAR_RANGE && !targetInView)
+                    return STATE_SLOW;
+                break;
+
+            case STATE_ROLL180 :
+                maxTurn = 0.0f;
+                if (!rolled && animation.frameIndex >= 59) {
+                    angle.x = -angle.x;
+                    angle.y += PI;
+                    rolled = true;
+                }
+                break;
+
+            default :
+                rolled = false;
+                break;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        swim(maxTurn);
+
+        rippleTimer -= Core::deltaTime;
+        if (rippleTimer <= 0.0f) {
+            rippleTimer = 4.0f / 30.0f;
+            if (getModel() && getModel()->mCount > 5) {
+                vec3 p = getJoint(5) * vec3(-32.0f, 16.0f, -300.0f);
+                float surf = getSurface();
+                if (surf > -30000.0f && p.y < surf + 64.0f)
+                    game->waterDrop(vec3(p.x, surf, p.z), 96.0f, 0.25f);
+            }
+        }
+    }
+};
+
+// TR3 Crash Site Compsognathus (Compy): initially timid pack dinosaur (InitialiseCompy / CompyControl).
+// Flees when Lara moves fast, rolls, or shoots them until pack aggression flips on, or gathers around a dead raptor (ANIMATING_6).
+#define COMPY_HP                10
+#define COMPY_RADIUS            102
+#define COMPY_DAMAGE            90.0f
+#define COMPY_TOUCH_MASK        0x0004
+#define COMPY_JOINT_HEAD        2
+#define COMPY_TURN_STOP         (3.0f * DEG2RAD)
+#define COMPY_TURN_RUN          (10.0f * DEG2RAD)
+
+struct Compy : Enemy {
+
+    enum {
+        ANIM_DEATH = 6,
+    };
+
+    enum {
+        STATE_STOP   = 0,
+        STATE_RUN    = 1,
+        STATE_JUMP   = 2,
+        STATE_ATTACK = 3,
+        STATE_DEATH  = 4,
+    };
+
+    float maxTurn;
+    float lifeTimer;
+    float scareDelay;
+    int   deadRaptorIdx;
+
+    static float &scaredTimer() { static float t = 0.0f; return t; }
+    static bool  &attackLara()  { static bool  a = false; return a; }
+
+    Compy(IGame *game, int entity) : Enemy(game, entity, COMPY_HP, COMPY_RADIUS, 50.0f, 1.0f),
+        maxTurn(COMPY_TURN_STOP), lifeTimer(0.0f), scareDelay(0.0f), deadRaptorIdx(-1) {
+        ai         = AI_FIXED;
+        jointChest = 1;
+        jointHead  = COMPY_JOINT_HEAD;
+        attackLara()  = false;
+        scaredTimer() = 0.0f;
+    }
+
+    int findDeadRaptor() {
+        if (deadRaptorIdx >= 0)
+            return deadRaptorIdx;
+        int myRoom = getRoomIndex();
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            if (e.type == TR::Entity::ANIMATING_6 && e.room == myRoom) {
+                deadRaptorIdx = i;
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    virtual int getStateDeath() {
+        if (state == STATE_DEATH)
+            return state;
+        return animation.setAnim(ANIM_DEATH);
+    }
+
+    virtual int getStateGround() {
+        if (!think(false))
+            return state;
+
+        lifeTimer += Core::deltaTime;
+        int deadIdx = findDeadRaptor();
+
+        bool laraMoving = target && (target->velocity.length() > 15.0f * 30.0f || target->state == 19); // AS_ROLL
+        if (scaredTimer() <= 0.0f && !attackLara() && ((targetInView && laraMoving) || wound)) {
+            scareDelay    = ((entity & 7) * 4) / 30.0f;
+            scaredTimer() = 280.0f / 30.0f;
+        } else if (scaredTimer() > 0.0f) {
+            if (scareDelay > 0.0f) {
+                scareDelay -= Core::deltaTime;
+            } else {
+                scaredTimer() = max(0.0f, scaredTimer() - Core::deltaTime);
+            }
+            if (randControl() < 0x1F && lifeTimer > 6.0f)
+                attackLara() = true;
+        }
+
+        if (wound && lifeTimer > 200.0f / 30.0f && randControl() < 0xC1C)
+            attackLara() = true;
+
+        bool scared = (scaredTimer() > 0.0f && scareDelay <= 0.0f);
+        bool aggro  = attackLara();
+
+        // When bored and a dead raptor (ANIMATING_6) is in the room, gather around it
+        float effDist = targetDist;
+        bool  effView = targetInView;
+        if (!aggro && !scared && deadIdx >= 0 && (!target || targetDist > 2048.0f)) {
+            const TR::Entity &dr = level->entities[deadIdx];
+            vec3 d = vec3(float(dr.x), float(dr.y), float(dr.z)) - pos;
+            effDist = sqrtf(d.x * d.x + d.z * d.z);
+            effView = d.dot(getDir()) > 0.0f;
+            waypoint = vec3(float(dr.x), float(dr.y), float(dr.z));
+        } else if (scared && target) {
+            vec3 away = pos - target->pos;
+            away.y = 0.0f;
+            if (away.length2() > 1.0f)
+                away = away.normal();
+            waypoint = pos + away * 1024.0f;
+        }
+
+        float stopRange = aggro ? 768.0f : 1024.0f;
+
+        switch (state) {
+            case STATE_STOP :
+                flags.unused = 0;
+                maxTurn      = COMPY_TURN_STOP;
+                if (scared)
+                    return (randControl() < 0x1000) ? STATE_JUMP : STATE_RUN;
+                if (aggro && target && target->health > 0.0f) {
+                    if (effDist < 682.0f)
+                        return (randControl() < 0x4000) ? STATE_ATTACK : STATE_JUMP;
+                    if (effDist > stopRange)
+                        return STATE_RUN;
+                } else if (deadIdx >= 0) {
+                    if (effView && effDist < 590.0f)
+                        return (randControl() < 0x4000) ? STATE_ATTACK : STATE_JUMP;
+                    if (effDist > 590.0f)
+                        return STATE_RUN;
+                } else if (effDist > stopRange) {
+                    return STATE_RUN;
+                }
+                break;
+
+            case STATE_RUN :
+                flags.unused = 0;
+                maxTurn      = COMPY_TURN_RUN;
+                if (!scared && fabsf(targetAngle) < 67.5f * DEG2RAD && effDist < stopRange)
+                    return STATE_STOP;
+                break;
+
+            case STATE_JUMP   :
+            case STATE_ATTACK :
+                maxTurn = COMPY_TURN_RUN;
+                if (!flags.unused) {
+                    if (aggro && target && (touching() & COMPY_TOUCH_MASK)) {
+                        flags.unused = 1;
+                        target->hit(COMPY_DAMAGE, this);
+                        game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), getJoint(COMPY_JOINT_HEAD) * vec3(0.0f));
+                    } else if (deadIdx >= 0 && effView && effDist < 341.0f) {
+                        flags.unused = 1;
+                        game->addEntity(TR::Entity::BLOOD, getRoomIndex(), getJoint(COMPY_JOINT_HEAD) * vec3(0.0f));
+                    }
+                }
+                break;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        if (maxTurn > 0.0f)
+            turn(false, maxTurn);
+        Enemy::updatePosition();
+    }
+};
+
+// TR3 Crash Site Velociraptor (RaptorControl): fights both Lara and other creatures (soldiers/raptors),
+// uses random death animations 9/10, bite mask 0xFF7C00, 100 dmg to Lara / 25 dmg to creatures.
+#define RAPTOR3_HP              90
+#define RAPTOR3_RADIUS          341
+#define RAPTOR3_BITE_DAMAGE     100.0f
+#define RAPTOR3_CREATURE_DMG    25.0f
+#define RAPTOR3_TOUCH_MASK      0xFF7C00
+#define RAPTOR3_JOINT_JAW       22
+#define RAPTOR3_BITE_RANGE      600.0f
+#define RAPTOR3_LUNGE_RANGE     1536.0f
+#define RAPTOR3_TURN_WALK       (2.0f * DEG2RAD)
+#define RAPTOR3_TURN_RUN        (4.0f * DEG2RAD)
+
+struct RaptorTR3 : Enemy {
+
+    enum {
+        ANIM_DEATH_1 = 9,
+        ANIM_DEATH_2 = 10,
+    };
+
+    enum {
+        STATE_STOP    = 1,
+        STATE_WALK    = 2,
+        STATE_RUN     = 3,
+        STATE_ATTACK1 = 4,
+        STATE_DEATH   = 5,
+        STATE_WARNING = 6,
+        STATE_ATTACK2 = 7,
+        STATE_ATTACK3 = 8,
+    };
+
+    float maxTurn;
+    bool  roarAfterKill;
+
+    RaptorTR3(IGame *game, int entity) : Enemy(game, entity, RAPTOR3_HP, RAPTOR3_RADIUS, 600.0f, 1.0f),
+        maxTurn(0.0f), roarAfterKill(false) {
+        ai         = AI_FIXED;
+        jointChest = 20;
+        jointHead  = 21;
+    }
+
+    virtual Character* chooseTarget() {
+        Character *lara = Enemy::chooseTarget();
+        Character *best = lara;
+        float bestDist2 = lara ? (lara->pos - pos).length2() : 1e18f;
+
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            if (i == entity || !e.controller || !e.isEnemy())
+                continue;
+            if (e.type == TR::Entity::ENEMY_RAPTOR || e.type == TR::Entity::ENEMY_COMPSOGNATHUS)
+                continue;
+            Character *c = (Character*)e.controller;
+            if (c->health <= 0.0f || c->flags.state != TR::Entity::asActive)
+                continue;
+            float d2 = (c->pos - pos).length2();
+            if (d2 < bestDist2) {
+                bestDist2 = d2;
+                best      = c;
+            }
+        }
+        return best;
+    }
+
+    virtual int getStateDeath() {
+        if (state == STATE_DEATH)
+            return state;
+        return animation.setAnim(randControl() > 0x4000 ? ANIM_DEATH_1 : ANIM_DEATH_2);
+    }
+
+    virtual int getStateGround() {
+        if (!think(false))
+            return state;
+
+        bool alive = target && target->health > 0.0f;
+        bool isLaraTarget = alive && (target->getEntity().type == TR::Entity::LARA);
+
+        switch (state) {
+            case STATE_STOP :
+                flags.unused = 0;
+                maxTurn      = 0.0f;
+                if (roarAfterKill) {
+                    roarAfterKill = false;
+                    return STATE_WARNING;
+                }
+                if (alive) {
+                    if ((isLaraTarget && (touching() & RAPTOR3_TOUCH_MASK)) || (targetInView && targetDist < RAPTOR3_BITE_RANGE))
+                        return STATE_ATTACK3;
+                    if (targetInView && targetDist < RAPTOR3_LUNGE_RANGE)
+                        return STATE_ATTACK1;
+                    return STATE_RUN;
+                }
+                return STATE_WALK;
+
+            case STATE_WALK :
+                flags.unused = 0;
+                maxTurn      = RAPTOR3_TURN_WALK;
+                if (alive)
+                    return STATE_STOP;
+                if (targetInView && randControl() < 128)
+                    return STATE_WARNING;
+                break;
+
+            case STATE_RUN :
+                flags.unused = 0;
+                maxTurn      = RAPTOR3_TURN_RUN;
+                if (!alive)
+                    return STATE_STOP;
+                if ((isLaraTarget && (touching() & RAPTOR3_TOUCH_MASK)) || roarAfterKill)
+                    return STATE_STOP;
+                if (targetInView && targetDist < RAPTOR3_LUNGE_RANGE)
+                    return (randControl() < 0x2000) ? STATE_STOP : STATE_ATTACK2;
+                if (targetInView && randControl() < 128)
+                    return STATE_STOP;
+                break;
+
+            case STATE_ATTACK1 :
+            case STATE_ATTACK3 :
+            case STATE_ATTACK2 :
+                maxTurn = RAPTOR3_TURN_WALK;
+                if (!flags.unused && alive) {
+                    if (isLaraTarget) {
+                        if (touching() & RAPTOR3_TOUCH_MASK) {
+                            flags.unused = 1;
+                            target->hit(RAPTOR3_BITE_DAMAGE, this);
+                            game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), getJoint(RAPTOR3_JOINT_JAW) * vec3(0.0f, 66.0f, 318.0f));
+                            if (target->health <= 0.0f)
+                                roarAfterKill = true;
+                        }
+                    } else if (fabsf(target->pos.x - pos.x) < 512.0f && fabsf(target->pos.y - pos.y) < 512.0f && fabsf(target->pos.z - pos.z) < 512.0f) {
+                        flags.unused = 1;
+                        target->hit(RAPTOR3_CREATURE_DMG, this);
+                        game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), getJoint(RAPTOR3_JOINT_JAW) * vec3(0.0f, 66.0f, 318.0f));
+                        if (target->health <= 0.0f)
+                            roarAfterKill = true;
+                    }
+                }
+                break;
+
+            case STATE_WARNING :
+                maxTurn = 0.0f;
+                return STATE_STOP;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        if (maxTurn > 0.0f)
+            turn(false, maxTurn);
+        Enemy::updatePosition();
+    }
+};
+
+// TR3 Crash Site T-Rex (DinoControl): 800 HP, attracted to active flares and raptors,
+// loses track of Lara if she stands still/crouches without a flare for 4s (sniffs/roars), instant-kill bite on jaw mask 0x3000.
+#define TREX3_HP                800
+#define TREX3_RADIUS            512
+#define TREX3_PIVOT             1800.0f
+#define TREX3_TOUCH_MASK        0x3000
+#define TREX3_JOINT_JAW         13
+#define TREX3_BITE_RANGE        1500.0f
+#define TREX3_TURN_WALK         (2.0f * DEG2RAD)
+#define TREX3_TURN_RUN          (4.0f * DEG2RAD)
+
+struct TRexTR3 : Enemy {
+
+    enum {
+        STATE_STOP          = 1,
+        STATE_WALK          = 2,
+        STATE_RUN           = 3,
+        STATE_DEATH         = 5,
+        STATE_ROAR          = 6,
+        STATE_ATTACK2       = 7,
+        STATE_KILL          = 8,
+        STATE_LONGROARSTART = 9,
+        STATE_LONGROARMID   = 10,
+        STATE_LONGROAREND   = 11,
+        STATE_SNIFFSTART    = 12,
+        STATE_SNIFFMID      = 13,
+        STATE_SNIFFEND      = 14,
+    };
+
+    float maxTurn;
+    float detectTimer; // counts down from 4s when Lara stands still / ducks without a flare
+    int   sniffCount;
+    bool  hurtByLara;
+    float contactTick;
+
+    TRexTR3(IGame *game, int entity) : Enemy(game, entity, TREX3_HP, TREX3_RADIUS, TREX3_PIVOT, 1.0f),
+        maxTurn(0.0f), detectTimer(4.0f), sniffCount(3), hurtByLara(false), contactTick(0.0f) {
+        ai         = AI_FIXED;
+        jointChest = 11;
+        jointHead  = 12;
+    }
+
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        if (enemy && enemy->getEntity().type == TR::Entity::LARA)
+            hurtByLara = true;
+        Enemy::hit(damage, enemy, hitType);
+    }
+
+    virtual Character* chooseTarget() {
+        Character *lara = Enemy::chooseTarget();
+        if (hurtByLara)
+            return lara;
+        Character *best = NULL;
+        float bestDist2 = 4096.0f * 4096.0f;
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            if (i == entity || !e.controller || e.type != TR::Entity::ENEMY_RAPTOR)
+                continue;
+            Character *c = (Character*)e.controller;
+            if (c->health <= 0.0f || c->flags.state != TR::Entity::asActive)
+                continue;
+            float d2 = (c->pos - pos).length2();
+            if (d2 < bestDist2) {
+                bestDist2 = d2;
+                best      = c;
+            }
+        }
+        return best ? best : lara;
+    }
+
+    virtual int getStateDeath() {
+        if (state == STATE_DEATH)
+            return state;
+        return (state == STATE_STOP) ? STATE_DEATH : STATE_STOP;
+    }
+
+    virtual int getStateGround() {
+        if (!think(false))
+            return state;
+
+        bool alive = target && target->health > 0.0f;
+        bool isLaraTarget = alive && (target->getEntity().type == TR::Entity::LARA);
+
+        // Contact damage when brushing against Lara (10/tick running, 1/tick otherwise)
+        if (isLaraTarget && touching()) {
+            contactTick += Core::deltaTime * 30.0f;
+            if (contactTick >= 1.0f) {
+                int ticks = int(contactTick);
+                contactTick -= float(ticks);
+                target->hit(float((state == STATE_RUN ? 10 : 1) * ticks), this);
+            }
+        }
+
+        // Motion-based detection: standing still or crouching without hit lets Lara hide
+        if (isLaraTarget && !wound && (target->state == 2 || target->state == 71) && target->velocity.length2() < 1.0f) {
+            detectTimer = max(0.0f, detectTimer - Core::deltaTime);
+        } else {
+            detectTimer = 4.0f;
+            sniffCount  = 3;
+        }
+
+        switch (state) {
+            case STATE_STOP :
+                flags.unused = 0;
+                maxTurn      = 0.0f;
+                if (!alive || (isLaraTarget && detectTimer <= 0.0f && sniffCount <= 0))
+                    return STATE_WALK;
+                if (targetInView && targetDist < TREX3_BITE_RANGE) {
+                    if (!isLaraTarget || detectTimer > 0.0f)
+                        return STATE_ATTACK2;
+                    if (sniffCount > 0)
+                        return (randControl() & 1) ? STATE_LONGROARSTART : STATE_SNIFFSTART;
+                }
+                return STATE_RUN;
+
+            case STATE_WALK :
+                maxTurn = TREX3_TURN_WALK;
+                if (alive && (!isLaraTarget || detectTimer > 0.0f))
+                    return STATE_STOP;
+                if (targetInView && randControl() < 256)
+                    return STATE_ROAR;
+                break;
+
+            case STATE_RUN :
+                maxTurn = TREX3_TURN_RUN;
+                if (!alive)
+                    return STATE_STOP;
+                if (targetInView && targetDist < TREX3_BITE_RANGE * 2.5f)
+                    return STATE_STOP;
+                if (targetInView && randControl() < 256)
+                    return STATE_STOP;
+                break;
+
+            case STATE_ROAR :
+                maxTurn = 0.0f;
+                return STATE_STOP;
+
+            case STATE_ATTACK2 :
+                maxTurn = TREX3_TURN_WALK;
+                if (isLaraTarget) {
+                    if (touching() & TREX3_TOUCH_MASK) {
+                        game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), getJoint(TREX3_JOINT_JAW) * vec3(0.0f, 32.0f, 64.0f));
+                        target->hit(10000.0f, this);
+                        return STATE_KILL;
+                    }
+                } else if (!flags.unused && alive && animation.frameIndex >= 20) {
+                    vec3 mouth = pos + getDir() * TREX3_PIVOT;
+                    if ((target->pos - mouth).length() < 800.0f) {
+                        flags.unused = 1;
+                        target->hit(50.0f, this);
+                        game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), getJoint(TREX3_JOINT_JAW) * vec3(0.0f, 32.0f, 64.0f));
+                    }
+                }
+                return STATE_STOP;
+
+            case STATE_KILL :
+                maxTurn = 0.0f;
+                break;
+
+            case STATE_LONGROARSTART :
+                maxTurn = 0.0f;
+                if (sniffCount > 0 && animation.frameIndex == 0)
+                    sniffCount--;
+                return STATE_LONGROAREND;
+
+            case STATE_SNIFFSTART :
+                maxTurn = 0.0f;
+                if (sniffCount > 0 && animation.frameIndex == 0)
+                    sniffCount--;
+                return STATE_SNIFFMID;
+
+            case STATE_SNIFFMID :
+                maxTurn = 0.0f;
+                if (animation.frameIndex == 0) {
+                    if ((randControl() & 1) && sniffCount > 0 && detectTimer <= 0.0f) {
+                        sniffCount--;
+                        return STATE_SNIFFMID;
+                    }
+                    return STATE_SNIFFEND;
+                }
+                break;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        if (maxTurn > 0.0f)
+            turn(false, maxTurn);
+        Enemy::updatePosition();
+    }
+};
+
+// TR3 Crash Site Allied Soldier (STHPAC_MERCENARY, InitialiseArmySMG / ArmySMGControl):
+// Friendly to Lara unless shot by her; targets nearby dinosaurs (raptors, T-Rex, compys) with SMG bursts (dmg 28).
+#define ARMY_HP                 30
+#define ARMY_RADIUS             102
+#define ARMY_SHOT_DAMAGE        28.0f
+#define ARMY_SHOOT_RANGE        3072.0f
+#define ARMY_RUN_RANGE          2048.0f
+#define ARMY_TURN_WALK          (5.0f * DEG2RAD)
+#define ARMY_TURN_RUN           (10.0f * DEG2RAD)
+#define ARMY_JOINT_GUN          7
+#define ARMY_JOINT_HEAD         9
+
+struct ArmySMG : Enemy {
+
+    enum {
+        ANIM_STOP  = 12,
+        ANIM_DEATH = 19,
+    };
+
+    enum {
+        STATE_STOP   = 1,
+        STATE_WALK   = 2,
+        STATE_RUN    = 3,
+        STATE_WAIT   = 4,
+        STATE_SHOOT1 = 5,
+        STATE_SHOOT2 = 6,
+        STATE_DEATH  = 7,
+        STATE_AIM1   = 8,
+        STATE_AIM2   = 9,
+        STATE_AIM3   = 10,
+        STATE_SHOOT3 = 11,
+    };
+
+    float maxTurn;
+    float fireTimer;
+    bool  hurtByLara;
+    bool  alerted;
+    int   aiBits;
+
+    ArmySMG(IGame *game, int entity) : Enemy(game, entity, ARMY_HP, ARMY_RADIUS, 0.0f, 1.0f),
+        maxTurn(0.0f), fireTimer(0.0f), hurtByLara(false), alerted(false), aiBits(0) {
+        ai         = AI_FIXED;
+        jointChest = 0;
+        jointHead  = ARMY_JOINT_HEAD;
+        animation.setAnim(ANIM_STOP);
+
+        const TR::Entity &me = getEntity();
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            int bit = TribesmanBase::markerBit(e.type);
+            if (!bit || (aiBits & bit) || e.room != me.room || e.x != me.x || e.z != me.z)
+                continue;
+            aiBits |= bit;
+        }
+    }
+
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        if (enemy && enemy->getEntity().type == TR::Entity::LARA) {
+            hurtByLara = true;
+            alertAllSoldiers();
+        }
+        Enemy::hit(damage, enemy, hitType);
+    }
+
+    void alertAllSoldiers() {
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            if (e.type == TR::Entity::ENEMY_MERCENARY && e.controller) {
+                ArmySMG *ally = (ArmySMG*)e.controller;
+                ally->hurtByLara = true;
+                ally->alerted    = true;
+                ally->aiBits    &= ~(TribesmanBase::BIT_GUARD | TribesmanBase::BIT_PATROL);
+            }
+        }
+    }
+
+    virtual Character* chooseTarget() {
+        if (hurtByLara)
+            return Enemy::chooseTarget();
+
+        Character *best = NULL;
+        float bestDist2 = 1e18f;
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            if (i == entity || !e.controller || !e.isEnemy())
+                continue;
+            if (e.type == TR::Entity::ENEMY_MERCENARY)
+                continue;
+            Character *c = (Character*)e.controller;
+            if (c->health <= 0.0f || c->flags.state != TR::Entity::asActive)
+                continue;
+            float d2 = (c->pos - pos).length2();
+            if (d2 < bestDist2) {
+                bestDist2 = d2;
+                best      = c;
+            }
+        }
+        return best;
+    }
+
+    void fireBurst() {
+        if (!target || target->health <= 0.0f)
+            return;
+        vec3 gunPos = getJoint(ARMY_JOINT_GUN) * vec3(0.0f, 300.0f, 64.0f);
+        game->playSound(TR::SND_UZIS_SHOT, pos, Sound::PAN);
+        if (target->getEntity().type == TR::Entity::LARA) {
+            if (randf() < 0.55f) {
+                target->hit(ARMY_SHOT_DAMAGE, this);
+                game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), target->pos - vec3(0.0f, 384.0f, 0.0f));
+            }
+        } else {
+            target->hit(ARMY_SHOT_DAMAGE, this);
+            game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), target->pos - vec3(0.0f, 256.0f, 0.0f));
+        }
+        // Brief muzzle dynamic light
+        getRoom().addDynLight(entity, vec4(gunPos, 0.0f), vec4(0.75f, 0.5f, 0.125f, 1.0f / 1536.0f));
+    }
+
+    virtual int getStateDeath() {
+        if (state == STATE_DEATH)
+            return state;
+        return animation.setAnim(ANIM_DEATH);
+    }
+
+    virtual int getStateGround() {
+        if (!think(false))
+            return state;
+
+        bool alive     = target && target->health > 0.0f;
+        bool canShoot  = alive && targetInView && targetDist < ARMY_SHOOT_RANGE && !walledFrom(target);
+
+        switch (state) {
+            case STATE_STOP :
+                fireTimer = 0.0f;
+                maxTurn   = 0.0f;
+                if (aiBits & TribesmanBase::BIT_GUARD) {
+                    if (!(randControl() & 0xFF))
+                        return STATE_WAIT;
+                    return STATE_STOP;
+                }
+                if (aiBits & TribesmanBase::BIT_PATROL)
+                    return STATE_WALK;
+                if (canShoot)
+                    return (randControl() < 0x4000) ? STATE_AIM1 : STATE_AIM3;
+                if (alive)
+                    return (targetDist > ARMY_RUN_RANGE) ? STATE_RUN : STATE_WALK;
+                return STATE_STOP;
+
+            case STATE_WALK :
+                fireTimer = 0.0f;
+                maxTurn   = ARMY_TURN_WALK;
+                if (aiBits & TribesmanBase::BIT_PATROL)
+                    return STATE_WALK;
+                if (aiBits & TribesmanBase::BIT_GUARD)
+                    return STATE_STOP;
+                if (canShoot)
+                    return (targetDist < ARMY_SHOOT_RANGE * 0.8f) ? STATE_STOP : STATE_AIM2;
+                if (!alive)
+                    return STATE_STOP;
+                if (targetDist > ARMY_RUN_RANGE)
+                    return STATE_RUN;
+                break;
+
+            case STATE_RUN :
+                maxTurn = ARMY_TURN_RUN;
+                if (aiBits & TribesmanBase::BIT_GUARD)
+                    return STATE_WALK;
+                if (!alive || canShoot || targetDist < ARMY_RUN_RANGE)
+                    return STATE_WALK;
+                break;
+
+            case STATE_WAIT :
+                fireTimer = 0.0f;
+                maxTurn   = 0.0f;
+                if (canShoot)
+                    return STATE_SHOOT1;
+                if (!(randControl() & 0xFF) || alive)
+                    return STATE_STOP;
+                break;
+
+            case STATE_AIM1 :
+            case STATE_AIM3 :
+                fireTimer = 0.0f;
+                maxTurn   = ARMY_TURN_WALK;
+                if (canShoot)
+                    return (state == STATE_AIM1) ? STATE_SHOOT1 : STATE_SHOOT3;
+                return STATE_STOP;
+
+            case STATE_AIM2 :
+                fireTimer = 0.0f;
+                maxTurn   = ARMY_TURN_WALK;
+                if (canShoot)
+                    return STATE_SHOOT2;
+                return STATE_WALK;
+
+            case STATE_SHOOT1 :
+            case STATE_SHOOT2 :
+            case STATE_SHOOT3 :
+                maxTurn = ARMY_TURN_WALK;
+                if (state == STATE_SHOOT3 && !canShoot)
+                    return STATE_STOP;
+                fireTimer -= Core::deltaTime;
+                if (fireTimer <= 0.0f) {
+                    fireBurst();
+                    fireTimer = 5.0f / 30.0f;
+                }
+                if (!canShoot)
+                    return STATE_STOP;
+                break;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        if (maxTurn > 0.0f)
+            turn(false, maxTurn);
+        Enemy::updatePosition();
+    }
+};
+
+// TR3 Madubu Gorge & Temple of Puna Lizard Man (LIZARD_MAN, LizManControl):
+// 36 HP, melee swipe (120 dmg, mask 0x20), bite (100 dmg, mask 0xC00), and toxic green gas breath (PUNCH0, frames 7..28).
+// Also tracks summon state when spawned by Puna (TribeBoss).
+#define LIZMAN_HP               36
+#define LIZMAN_RADIUS           204
+#define LIZMAN_SWIPE_DAMAGE     120.0f
+#define LIZMAN_BITE_DAMAGE      100.0f
+#define LIZMAN_GAS_DAMAGE       6.0f
+#define LIZMAN_SWIPE_MASK       0x0020
+#define LIZMAN_BITE_MASK        0x0C00
+#define LIZMAN_JOINT_SWIPE      5
+#define LIZMAN_JOINT_GAS        9
+#define LIZMAN_JOINT_BITE       10
+#define LIZMAN_SWIPE_RANGE      768.0f
+#define LIZMAN_BITE_RANGE       1536.0f
+#define LIZMAN_GAS_RANGE        2560.0f
+#define LIZMAN_TURN_WALK        (10.0f * DEG2RAD)
+#define LIZMAN_TURN_RUN         (4.0f * DEG2RAD)
+
+struct LizardMan : Enemy {
+
+    enum {
+        ANIM_DEATH = 26,
+    };
+
+    enum {
+        STATE_STOP   = 1,
+        STATE_WALK   = 2,
+        STATE_PUNCH2 = 3,
+        STATE_AIM2   = 4,
+        STATE_WAIT   = 5,
+        STATE_AIM1   = 6,
+        STATE_AIM0   = 7,
+        STATE_PUNCH1 = 8,
+        STATE_PUNCH0 = 9,
+        STATE_RUN    = 10,
+        STATE_DEATH  = 11,
+        STATE_CLIMB3 = 12,
+        STATE_CLIMB1 = 13,
+        STATE_CLIMB2 = 14,
+        STATE_FALL3  = 15,
+    };
+
+    float maxTurn;
+    float gasTick;
+    bool  summoned;
+    int   deathFrames;
+
+    static bool &summonActive() { static bool a = false; return a; }
+
+    LizardMan(IGame *game, int entity) : Enemy(game, entity, LIZMAN_HP, LIZMAN_RADIUS, 0.0f, 1.0f),
+        maxTurn(0.0f), gasTick(0.0f), summoned(false), deathFrames(0) {
+        ai         = AI_FIXED;
+        jointChest = 1;
+        jointHead  = 9;
+    }
+
+    virtual int getStateDeath() {
+        if (state == STATE_DEATH) {
+            if (summoned && animation.frameIndex >= 50) {
+                flags.invisible = true;
+                summonActive()  = false;
+                deactivate();
+            }
+            return state;
+        }
+        return animation.setAnim(ANIM_DEATH);
+    }
+
+    virtual int getStateGround() {
+        if (!think(false))
+            return state;
+
+        bool alive = target && target->health > 0.0f;
+
+        switch (state) {
+            case STATE_STOP :
+                flags.unused = 0;
+                maxTurn      = 0.0f;
+                if (!alive)
+                    return (randControl() < 0x4000) ? STATE_WALK : STATE_WAIT;
+                if (targetInView && targetDist < LIZMAN_SWIPE_RANGE)
+                    return STATE_AIM1;
+                if (targetInView && targetDist < LIZMAN_GAS_RANGE && !walledFrom(target))
+                    return STATE_AIM0;
+                return STATE_RUN;
+
+            case STATE_WALK :
+                maxTurn = LIZMAN_TURN_WALK;
+                if (!alive)
+                    return (randControl() < 256) ? STATE_STOP : STATE_WALK;
+                if (targetInView && targetDist < LIZMAN_SWIPE_RANGE)
+                    return STATE_STOP;
+                if (targetInView && targetDist < LIZMAN_BITE_RANGE)
+                    return STATE_AIM2;
+                if (targetInView && targetDist < LIZMAN_GAS_RANGE && !walledFrom(target))
+                    return STATE_STOP;
+                if (targetDist > 2048.0f)
+                    return STATE_RUN;
+                break;
+
+            case STATE_RUN :
+                maxTurn = LIZMAN_TURN_RUN;
+                if (!alive)
+                    return STATE_WALK;
+                if (targetInView && targetDist < LIZMAN_SWIPE_RANGE)
+                    return STATE_STOP;
+                if (targetInView && targetDist < LIZMAN_GAS_RANGE && !walledFrom(target))
+                    return STATE_STOP;
+                if (targetInView && targetDist < 2048.0f)
+                    return STATE_WALK;
+                break;
+
+            case STATE_WAIT :
+                maxTurn = 0.0f;
+                if (alive || randControl() < 256)
+                    return STATE_STOP;
+                break;
+
+            case STATE_AIM1 :
+                maxTurn      = LIZMAN_TURN_WALK;
+                flags.unused = 0;
+                if (alive && targetInView && targetDist < LIZMAN_SWIPE_RANGE)
+                    return STATE_PUNCH1;
+                return STATE_STOP;
+
+            case STATE_AIM2 :
+                maxTurn      = LIZMAN_TURN_WALK;
+                flags.unused = 0;
+                if (alive && targetInView && targetDist < LIZMAN_BITE_RANGE)
+                    return STATE_PUNCH2;
+                return STATE_WALK;
+
+            case STATE_AIM0 :
+                maxTurn = LIZMAN_TURN_RUN;
+                if (alive && targetInView && targetDist < LIZMAN_GAS_RANGE && !walledFrom(target))
+                    return STATE_PUNCH0;
+                return STATE_STOP;
+
+            case STATE_PUNCH1 :
+                maxTurn = 0.0f;
+                if (!flags.unused && alive && (touching() & LIZMAN_SWIPE_MASK)) {
+                    flags.unused = 1;
+                    target->hit(LIZMAN_SWIPE_DAMAGE, this);
+                    game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), getJoint(LIZMAN_JOINT_SWIPE).pos);
+                }
+                if (alive && targetDist < LIZMAN_BITE_RANGE)
+                    return STATE_PUNCH2;
+                return STATE_STOP;
+
+            case STATE_PUNCH2 :
+                maxTurn = 0.0f;
+                if (flags.unused != 2 && alive && (touching() & LIZMAN_BITE_MASK)) {
+                    flags.unused = 2;
+                    target->hit(LIZMAN_BITE_DAMAGE, this);
+                    game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), getJoint(LIZMAN_JOINT_BITE) * vec3(0.0f, -120.0f, 120.0f));
+                }
+                return STATE_STOP;
+
+            case STATE_PUNCH0 :
+                maxTurn = LIZMAN_TURN_RUN;
+                if (animation.frameIndex >= 7 && animation.frameIndex <= 28) {
+                    gasTick += Core::deltaTime * 30.0f;
+                    if (gasTick >= 2.0f) {
+                        gasTick -= 2.0f;
+                        vec3 mouth = getJoint(LIZMAN_JOINT_GAS) * vec3(0.0f, -64.0f, 56.0f);
+                        vec3 dir   = getDir();
+                        game->addEntity(TR::Entity::SMOKE, getRoomIndex(), mouth + dir * (128.0f + randf() * 256.0f));
+                        getRoom().addDynLight(entity, vec4(mouth + dir * 256.0f, 0.0f), vec4(0.0f, 0.65f, 0.15f, 1.0f / 1536.0f));
+                        if (alive && targetInView && targetDist < LIZMAN_GAS_RANGE * 0.75f && fabsf(targetAngle) < 25.0f * DEG2RAD && !walledFrom(target)) {
+                            target->hit(LIZMAN_GAS_DAMAGE, this, TR::HIT_DART);
+                        }
+                    }
+                }
+                if (animation.frameIndex > 28)
+                    return STATE_STOP;
+                break;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        if (maxTurn > 0.0f)
+            turn(false, maxTurn);
+        Enemy::updatePosition();
+    }
+};
+
+// TR3 Temple of Puna Boss (TRIBEBOSS / ENEMY_PUNA, InitialiseTribeBoss / TribeBossControl):
+// 200 HP seated boss in a rotating throne. Protected by an energy shield while idle (state 0);
+// drops shield to fire lethal blue lightning beams (state 1, up to 4 times) or summon a LizardMan with green lightning (state 2).
+// On death (anim 3, frame 120), explodes and drops the Ora Dagger artifact via dropCarried().
+#define PUNA_HP                 200
+#define PUNA_RADIUS             102
+#define PUNA_WAKE_DIST          2048.0f
+#define PUNA_TURN_SPEED         (3.0f * DEG2RAD * 30.0f)
+#define PUNA_BEAM_DAMAGE        180.0f
+
+struct Puna : Enemy {
+
+    enum {
+        ANIM_DEATH = 3,
+    };
+
+    enum {
+        STATE_IDLE   = 0,
+        STATE_BEAM   = 1,
+        STATE_SUMMON = 2,
+        STATE_DEATH  = 3,
+    };
+
+    bool  attackFlag;
+    bool  shieldOn;
+    bool  exploded;
+    bool  beamFired;
+    int   attackHeadCount;
+    int   summonSide;      // 1 or 2
+    int   lizmanIdx;
+    float attackCount;
+    float deathShake;
+    vec3  beamTarget;
+
+    Puna(IGame *game, int entity) : Enemy(game, entity, PUNA_HP, PUNA_RADIUS, 50.0f, 1.0f),
+        attackFlag(false), shieldOn(true), exploded(false), beamFired(false),
+        attackHeadCount(0), summonSide(0), lizmanIdx(-1), attackCount(0.0f), deathShake(0.0f), beamTarget(0.0f) {
+        ai = AI_FIXED;
+        LizardMan::summonActive() = false;
+        int myRoom = getRoomIndex();
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            if (e.type == TR::Entity::ENEMY_LIZARD_MAN && e.room == myRoom) {
+                lizmanIdx = i;
+                break;
+            }
+        }
+    }
+
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        if (shieldOn && health > 0.0f) {
+            // Deflected by Puna's energy shield
+            game->addEntity(TR::Entity::RICOCHET, getRoomIndex(), pos - vec3(0.0f, 512.0f, 0.0f));
+            game->playSound(TR::SND_RICOCHET, pos, Sound::PAN);
+            return;
+        }
+        Enemy::hit(damage, enemy, hitType);
+    }
+
+    void summonLizardMan() {
+        if (lizmanIdx < 0 || !level->entities[lizmanIdx].controller)
+            return;
+        static const vec3 summonCoords[2] = {
+            vec3(61952.0f, -5376.0f, 62976.0f),
+            vec3(61952.0f, -5376.0f, 52736.0f)
+        };
+        int side = (summonSide == 2) ? 1 : 0;
+        LizardMan *lm = (LizardMan*)level->entities[lizmanIdx].controller;
+        lm->pos             = summonCoords[side];
+        lm->angle           = vec3(0.0f, side == 0 ? -PI : 0.0f, 0.0f);
+        lm->roomIndex       = getRoomIndex();
+        lm->health          = LIZMAN_HP;
+        lm->flags.invisible = false;
+        lm->flags.state     = TR::Entity::asActive;
+        lm->summoned        = true;
+        lm->animation.setAnim(0);
+        lm->activate();
+        LizardMan::summonActive() = true;
+        game->addEntity(TR::Entity::SMOKE, getRoomIndex(), summonCoords[side]);
+    }
+
+    virtual int getStateDeath() {
+        if (state == STATE_DEATH)
+            return state;
+        shieldOn = false;
+        return animation.setAnim(ANIM_DEATH);
+    }
+
+    virtual int getStateGround() {
+        if (!think(false))
+            return state;
+
+        bool alive = target && target->health > 0.0f;
+
+        if (!attackFlag && alive && targetDist < PUNA_WAKE_DIST)
+            attackFlag = true;
+
+        bool lizActive = LizardMan::summonActive();
+
+        switch (state) {
+            case STATE_IDLE :
+                attackCount = 0.0f;
+                beamFired   = false;
+                shieldOn    = true;
+                if (!attackFlag || !alive)
+                    break;
+
+                if (lizActive) {
+                    // Turn toward front (-90 deg) and wait behind shield while LizardMan fights
+                    float diff = clampAngle(-PI * 0.5f - angle.y);
+                    angle.y += diff * clamp(Core::deltaTime * 4.0f, 0.0f, 1.0f);
+                    break;
+                }
+
+                if (attackHeadCount < 4) {
+                    float w = PUNA_TURN_SPEED * Core::deltaTime;
+                    angle.y += clamp(targetAngle, -w, w);
+                    if (fabsf(targetAngle) < 6.0f * DEG2RAD) {
+                        beamTarget = target->pos - vec3(0.0f, 384.0f, 0.0f);
+                        shieldOn   = false;
+                        attackHeadCount++;
+                        return STATE_BEAM;
+                    }
+                } else {
+                    static const vec3 summonCoords[2] = {
+                        vec3(61952.0f, -5376.0f, 62976.0f),
+                        vec3(61952.0f, -5376.0f, 52736.0f)
+                    };
+                    static const float summonYaw[2] = { 57344.0f * (PI * 2.0f / 65536.0f), 40960.0f * (PI * 2.0f / 65536.0f) };
+                    if (!summonSide) {
+                        float d0 = (target->pos - summonCoords[0]).length2();
+                        float d1 = (target->pos - summonCoords[1]).length2();
+                        summonSide = (d0 > d1) ? 1 : 2;
+                    }
+                    int idx = summonSide - 1;
+                    float diff = clampAngle(summonYaw[idx] - angle.y);
+                    if (fabsf(diff) > 3.0f * DEG2RAD) {
+                        angle.y += diff * clamp(Core::deltaTime * 2.5f, 0.0f, 1.0f);
+                    } else {
+                        angle.y         = summonYaw[idx];
+                        beamTarget      = summonCoords[idx];
+                        shieldOn        = false;
+                        attackHeadCount = 0;
+                        return STATE_SUMMON;
+                    }
+                }
+                break;
+
+            case STATE_BEAM :
+                shieldOn    = false;
+                attackCount += 90.0f * Core::deltaTime;
+                if (!beamFired && attackCount >= 48.0f) {
+                    beamFired = true;
+                    vec3 origin = (getModel() && getModel()->mCount > 8) ? (getJoint(8) * vec3(8.0f, 32.0f, 400.0f)) : (pos - vec3(0.0f, 512.0f, 0.0f));
+                    game->playSound(TR::SND_EXPLOSION, origin, Sound::PAN);
+                    game->addEntity(TR::Entity::RICOCHET, getRoomIndex(), beamTarget);
+                    // Blue lightning burst along the beam path
+                    for (int s = 1; s <= 4; s++) {
+                        vec3 pt = origin.lerp(beamTarget, float(s) * 0.25f);
+                        game->addEntity(TR::Entity::SPARKLES, getRoomIndex(), pt);
+                    }
+                    if (alive && (target->pos - vec3(0.0f, 384.0f, 0.0f) - beamTarget).length() < 512.0f && !walledFrom(target)) {
+                        target->hit(PUNA_BEAM_DAMAGE, this);
+                    }
+                }
+                if (attackCount >= 96.0f)
+                    return STATE_IDLE;
+                break;
+
+            case STATE_SUMMON :
+                shieldOn    = false;
+                attackCount += (attackCount < 64.0f ? 60.0f : 90.0f) * Core::deltaTime;
+                if (!beamFired && attackCount >= 64.0f) {
+                    beamFired = true;
+                    summonLizardMan();
+                    summonSide = 0;
+                }
+                if (attackCount >= 110.0f)
+                    return STATE_IDLE;
+                break;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        vec3 center = pos - vec3(0.0f, 640.0f, 0.0f);
+        if (state == STATE_DEATH) {
+            if (!exploded && animation.frameIndex >= 120) {
+                exploded    = true;
+                visibleMask = 0;
+                game->shakeCamera(1.0f);
+                game->playSound(TR::SND_EXPLOSION, center, Sound::PAN);
+                game->addEntity(TR::Entity::EXPLOSION, getRoomIndex(), center);
+                dropCarried();
+                deactivate();
+                return;
+            }
+            if (!exploded) {
+                deathShake = min(11.0f * DEG2RAD, deathShake + 15.0f * DEG2RAD * Core::deltaTime);
+                angle.z    = (randf() * 2.0f - 1.0f) * deathShake;
+            }
+            return;
+        }
+
+        // Dynamic light for shield / lightning charge
+        if (state == STATE_BEAM)
+            getRoom().addDynLight(entity, vec4(center, 0.0f), vec4(0.1f, 0.55f, 0.95f, 1.0f / 3072.0f));
+        else if (state == STATE_SUMMON)
+            getRoom().addDynLight(entity, vec4(center, 0.0f), vec4(0.1f, 0.9f, 0.35f, 1.0f / 3072.0f));
+        else if (shieldOn && attackFlag)
+            getRoom().addDynLight(entity, vec4(center, 0.0f), vec4(0.05f, 0.35f, 0.7f, 1.0f / 2048.0f));
+
+        animation.overrideMask = 0;
+    }
+};
+
 #endif

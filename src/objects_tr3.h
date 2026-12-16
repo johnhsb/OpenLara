@@ -414,7 +414,20 @@ struct PiranhaShoal : Controller {
 
     void step() {
         Character *lara = (Character*)game->getLara(anchor);
-        bool attack = hostile && inShoalWater(lara);
+        // Check if a dropped raptor carcass is in the water (Crash Site puzzle, as in original CarcassItem)
+        Controller *carcass = NULL;
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            if (e.type == TR::Entity::ENEMY_RAPTOR_HUNG && e.controller && ((Controller*)e.controller)->isActive()) {
+                int r = ((Controller*)e.controller)->getRoomIndex();
+                if (r >= 0 && r < level->roomsCount && level->rooms[r].flags.water) {
+                    carcass = (Controller*)e.controller;
+                    break;
+                }
+            }
+        }
+        bool attack = hostile && (carcass != NULL || inShoalWater(lara));
+        vec3 targetPos = carcass ? carcass->pos : (lara ? lara->pos : anchor);
 
         if (hitWait)
             hitWait--;
@@ -426,7 +439,7 @@ struct PiranhaShoal : Controller {
         }
 
         if (attack) {
-            l.angle     = angleTo(lara->pos.x - (anchor.x + l.pos.x), lara->pos.z - (anchor.z + l.pos.z));
+            l.angle     = angleTo(targetPos.x - (anchor.x + l.pos.x), targetPos.z - (anchor.z + l.pos.z));
             leaderAngle = l.angle;
             leaderSpeed = 192 + rnd(0x3F);
         }
@@ -485,13 +498,14 @@ struct PiranhaShoal : Controller {
 
             if (attack) {
                 vec3  p = anchor + f.pos;
-                float dx = p.x - lara->pos.x, dz = p.z - lara->pos.z, dy = fabsf(p.y - lara->pos.y);
+                float dx = p.x - targetPos.x, dz = p.z - targetPos.z, dy = fabsf(p.y - targetPos.y);
                 if (dx * dx + dz * dz <= SQR(SHOAL_BITE_RANGE) && dy <= SHOAL_BITE_RANGE) {
                     if (!hitWait) {
-                        game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), p);
+                        game->addEntity(TR::Entity::BLOOD, carcass ? carcass->getRoomIndex() : lara->getRoomIndex(), p);
                         hitWait = SHOAL_BLOOD_WAIT;
                     }
-                    lara->hit(SHOAL_BITE_DAMAGE, this);
+                    if (!carcass && lara)
+                        lara->hit(SHOAL_BITE_DAMAGE, this);
                 }
             }
 
@@ -1409,6 +1423,466 @@ struct TrapSkeleton : Controller {
                 hitCooldown = TRAP_SKELETON_COOLDOWN;
             }
         }
+    }
+};
+
+// TR3 Crash Site Hanging Raptor Carcass (CARCASS / ENEMY_RAPTOR_HUNG, CarcassControl):
+// Falls when triggered, tumbles into water with a splash, and distracts piranha shoals once submerged.
+struct Carcass : Controller {
+    float fallSpeed;
+    float tickAccum;
+    bool  landed;
+
+    Carcass(IGame *game, int entity) : Controller(game, entity), fallSpeed(0.0f), tickAccum(0.0f), landed(false) {}
+
+    virtual void update() {
+        if (!isActive() || landed)
+            return;
+
+        tickAccum += Core::deltaTime * 30.0f;
+        while (tickAccum >= 1.0f && !landed) {
+            tickAccum -= 1.0f;
+            int16 oldRoom = getRoomIndex();
+            bool  wasWater = (oldRoom >= 0 && oldRoom < level->roomsCount) && level->rooms[oldRoom].flags.water;
+
+            pos.y += fallSpeed;
+            int16 newRoom = oldRoom;
+            TR::Level::FloorInfo info;
+            getFloorInfo(newRoom, pos, info);
+            if (newRoom != oldRoom && newRoom >= 0 && newRoom < level->roomsCount)
+                roomIndex = newRoom;
+
+            bool isWater = (roomIndex >= 0 && roomIndex < level->roomsCount) && level->rooms[roomIndex].flags.water;
+
+            float floorH = info.floor - 64.0f;
+            if (pos.y >= floorH) {
+                pos.y     = floorH;
+                fallSpeed = 0.0f;
+                angle.z   = 135.0f * DEG2RAD;
+                landed    = true;
+                break;
+            }
+
+            float rotStep = (isWater ? fallSpeed * 8.0f : fallSpeed * 2.0f) * (PI * 2.0f / 65536.0f);
+            angle.z = min(135.0f * DEG2RAD, angle.z + rotStep);
+
+            fallSpeed = min(wasWater ? 64.0f : 512.0f, fallSpeed + (isWater ? 1.0f : 8.0f));
+
+            if (isWater && !wasWater) {
+                float surf = float(level->rooms[roomIndex].info.yTop);
+                game->waterDrop(vec3(pos.x, surf, pos.z), 192.0f, 0.5f);
+                game->addEntity(TR::Entity::WATER_SPLASH, roomIndex, vec3(pos.x, surf, pos.z));
+                game->playSound(TR::SND_WATER_SPLASH, pos, Sound::PAN);
+                fallSpeed = 16.0f;
+                pos.y     = surf + 1.0f;
+            }
+        }
+        updateLights();
+    }
+};
+
+// TR3 Crash Site Raptor Emitter (RAPTOR_EMITTER / RESPAWN_RAPTOR, InitialiseRaptorEmitter / RaptorEmitterControl):
+// Respawns up to 3 dead/inactive raptors (marked with AI_MODIFY) at this emitter every 255 ticks while timer > 0 and Lara > 4096 away.
+struct RaptorEmitter : Controller {
+    int   raptorIdx[3];
+    int   raptorCount;
+    bool  scanned;
+    float cooldown;
+
+    RaptorEmitter(IGame *game, int entity) : Controller(game, entity), raptorCount(0), scanned(false) {
+        raptorIdx[0] = raptorIdx[1] = raptorIdx[2] = -1;
+        cooldown = float(96 * (entity & 3)) / 30.0f;
+    }
+
+    virtual void update() {
+        if (!isActive() || timer <= 0.0f)
+            return;
+
+        if (!scanned) {
+            scanned = true;
+            for (int i = 0; i < level->entitiesBaseCount && raptorCount < 3; i++) {
+                const TR::Entity &e = level->entities[i];
+                if (e.type != TR::Entity::ENEMY_RAPTOR)
+                    continue;
+                // Check if co-located with an AI_MODIFY marker
+                bool hasModify = false;
+                for (int j = 0; j < level->entitiesBaseCount; j++) {
+                    const TR::Entity &m = level->entities[j];
+                    if (m.type == TR::Entity::AI_MODIFY && m.room == e.room && m.x == e.x && m.z == e.z) {
+                        hasModify = true;
+                        break;
+                    }
+                }
+                if (hasModify)
+                    raptorIdx[raptorCount++] = i;
+            }
+            return;
+        }
+
+        if (raptorCount == 0)
+            return;
+
+        // Find a dead or inactive raptor slot to respawn
+        int slot = -1;
+        for (int i = 0; i < raptorCount; i++) {
+            Character *c = (Character*)level->entities[raptorIdx[i]].controller;
+            if (c && (c->health <= 0.0f || !c->isActive())) {
+                slot = raptorIdx[i];
+                break;
+            }
+        }
+        if (slot < 0)
+            return;
+
+        Controller *lara = game->getLara(pos);
+        if (lara) {
+            float dx = lara->pos.x - pos.x;
+            float dz = lara->pos.z - pos.z;
+            if (dx * dx + dz * dz < 4096.0f * 4096.0f)
+                return;
+        }
+
+        if (cooldown > 0.0f) {
+            cooldown -= Core::deltaTime;
+            return;
+        }
+
+        cooldown = 255.0f / 30.0f;
+        timer   -= 1.0f;
+
+        Character *r = (Character*)level->entities[slot].controller;
+        r->pos       = pos;
+        r->angle     = angle;
+        r->roomIndex = getRoomIndex();
+        r->health    = 90.0f;
+        r->flags.invisible = false;
+        r->flags.state     = TR::Entity::asActive;
+        r->animation.setAnim(0);
+        r->activate();
+    }
+};
+
+// TR3 Crash Site Mounted Cannon (BIGGUN / BIG_GUN, BigGunInitialise / BigGunCollision / BigGunControl / FireBigGun):
+// Lara mounts with Action (dist^2 <= 30000), aims yaw (+/- 544 * 45 units) & pitch (RotX 0..59, default 30),
+// fires rockets (26 tick cooldown) with Action, and dismounts with Roll after returning pitch to 30.
+struct BigGun : Controller {
+
+    enum {
+        STATE_GETON  = 0,
+        STATE_GETOFF = 1,
+        STATE_UPDOWN = 2,
+        STATE_RECOIL = 3,
+    };
+
+    Character *driver;
+    int        rotX;       // 0..59, neutral = 30
+    int        rotY;       // -544..544 (45 TR units per step)
+    int        rotYAdd;
+    float      startAngleY;
+    float      fireCount;  // seconds remaining on 26-tick cooldown
+    int        gunFlags;   // 1 = aiming, 2 = centering to dismount, 4 = dismounting
+    float      tickAccum;
+
+    BigGun(IGame *game, int entity) : Controller(game, entity),
+        driver(NULL), rotX(30), rotY(0), rotYAdd(0), startAngleY(angle.y), fireCount(0.0f), gunFlags(0), tickAccum(0.0f) {}
+
+    bool canMount(Character *lara) const {
+        if (driver || !lara || lara->health <= 0.0f || lara->stand != Character::STAND_GROUND)
+            return false;
+        float dx = lara->pos.x - pos.x;
+        float dz = lara->pos.z - pos.z;
+        return (dx * dx + dz * dz) <= 30000.0f && fabsf(lara->pos.y - pos.y) < 512.0f;
+    }
+
+    void mount(Character *lara) {
+        driver    = lara;
+        gunFlags  = 0;
+        rotX      = 30;
+        rotYAdd   = 0;
+        fireCount = 0.0f;
+        tickAccum = 0.0f;
+        animation.setAnim(0);
+        activate();
+    }
+
+    void dismount() {
+        driver    = NULL;
+        gunFlags  = 0;
+        rotYAdd   = 0;
+        fireCount = 0.0f;
+        deactivate();
+    }
+
+    void fireRocket() {
+        vec3 muzzle = (getModel() && getModel()->mCount > 2) ? (getJoint(2) * vec3(0.0f, 0.0f, 256.0f)) : (pos + getDir() * 256.0f);
+        float pitchRad = float(32 - rotX) * DEG2RAD;
+        vec3 dir(sinf(angle.y) * cosf(pitchRad), -sinf(pitchRad), cosf(angle.y) * cosf(pitchRad));
+        Projectile *rocket = (Projectile*)game->addEntity(TR::Entity::BULLET_ROCKET, getRoomIndex(), muzzle, 0);
+        if (rocket)
+            rocket->launch(driver ? (Controller*)driver : (Controller*)this, dir.normal(), 30.0f);
+        game->playSound(TR::SND_EXPLOSION, muzzle, Sound::PAN);
+        for (int i = 0; i < 4; i++)
+            game->addEntity(TR::Entity::SMOKE, getRoomIndex(), muzzle + vec3(randf() * 64.0f - 32.0f, randf() * 64.0f - 32.0f, randf() * 64.0f - 32.0f));
+        getRoom().addDynLight(entity, vec4(muzzle, 0.0f), vec4(1.0f, 0.7f, 0.25f, 1.0f / 3072.0f));
+    }
+
+    void syncAnim(int index, int frame) {
+        if (getModel() && index >= 0)
+            animation.setAnim(index, -frame);
+    }
+
+    virtual void update() {
+        if (!driver) {
+            deactivate();
+            return;
+        }
+        updateLights();
+    }
+};
+
+// TR3 Madubu Gorge Kayak (KAYAK / VEHICLE_KAYAK, KayakInitialise / KayakCollision / KayakControl / KayakToBackground):
+// Uses shared Vehicle fixed 30 Hz step dynamics, river current sink forces, paddle propulsion, waterfall landing damage,
+// and LARA_UPV (slot 11) animations for mounting, paddling, and dismounting.
+#define KAYAK_MAX_VEL       0x380000
+#define KAYAK_FRICTION      0x8000
+#define KAYAK_ROT_FRICTION  0x50000
+
+struct Kayak : Vehicle {
+
+    enum {
+        STATE_BACK      = 0,
+        STATE_POSE      = 1,
+        STATE_LEFT      = 2,
+        STATE_RIGHT     = 3,
+        STATE_CLIMBIN   = 4,
+        STATE_DEATHIN   = 5,
+        STATE_FORWARD   = 6,
+        STATE_ROLL      = 7,
+        STATE_DROWNIN   = 8,
+        STATE_JUMPOUT   = 9,
+        STATE_TURNL     = 10,
+        STATE_TURNR     = 11,
+        STATE_CLIMBINR  = 12,
+        STATE_CLIMBOUTL = 13,
+        STATE_CLIMBOUTR = 14,
+    };
+
+    enum {
+        ANIM_POSE      = 2,
+        ANIM_CLIMBIN_R = 3,
+        ANIM_CLIMBOUTL = 24,
+        ANIM_TURNL     = 26,
+        ANIM_TURNR     = 27,
+        ANIM_CLIMBIN_L = 28,
+        ANIM_CLIMBOUTR = 32,
+    };
+
+    int   vel;
+    int   rot;
+    int   fallL, fallR, fallF;
+    int   waterY;
+    bool  trueWater;
+    bool  forwardMode;
+    bool  turnMode;
+    int   curVelX, curVelZ;
+    int   rippleTick;
+
+    Kayak(IGame *game, int entity) : Vehicle(game, entity),
+        vel(0), rot(0), fallL(0), fallR(0), fallF(0), waterY(0), trueWater(true),
+        forwardMode(false), turnMode(false), curVelX(0), curVelZ(0), rippleTick(0) {
+        reset();
+    }
+
+    void reset() {
+        resetPos();
+        speed = fallSpeed = vel = rot = fallL = fallR = fallF = curVelX = curVelZ = 0;
+        waterY = y;
+    }
+
+    int canMount(Character *lara) const {
+        if (driver || !lara || lara->health <= 0.0f)
+            return 0;
+        if (lara->stand != Character::STAND_GROUND && lara->stand != Character::STAND_ONWATER)
+            return 0;
+        float dx = lara->pos.x - pos.x;
+        float dz = lara->pos.z - pos.z;
+        if (dx * dx + dz * dz > 130000.0f || fabsf(lara->pos.y - pos.y) > 512.0f)
+            return 0;
+        float relAng = clampAngle(atan2f(pos.x - lara->pos.x, pos.z - lara->pos.z) - angle.y);
+        return (relAng >= 0.0f) ? -1 : 1;
+    }
+
+    void mount(Character *lara) {
+        driver      = lara;
+        control     = false;
+        forwardMode = false;
+        turnMode    = false;
+        waterY      = y;
+        activate();
+    }
+
+    void dismount() {
+        driver  = NULL;
+        control = false;
+        vel     = 0;
+        rot     = 0;
+        speed   = 0;
+        deactivate();
+    }
+
+    int testWaterOrFloor(int ox, int oz, int &outX, int &outY, int &outZ) {
+        float c = cosf(float(rotY) * (PI * 2.0f / 65536.0f));
+        float s = sinf(float(rotY) * (PI * 2.0f / 65536.0f));
+        outX = x + int(oz * s + ox * c);
+        outZ = z + int(oz * c - ox * s);
+        outY = y;
+        int16 r = getRoomIndex();
+        TR::Level::FloorInfo info;
+        getFloorInfo(r, vec3(float(outX), float(y), float(outZ)), info);
+        TR::Room::Sector *ws = level->getWaterLevelSector(r, vec3(float(outX), float(y), float(outZ)));
+        if (ws)
+            return int(ws->ceiling * 256.0f) - 5;
+        return int(info.floor);
+    }
+
+    int kayakDynamics(int h, int fs, int &py) {
+        if (h <= py) {
+            int kick = (h - py) << 2;
+            if (kick < -80) kick = -80;
+            fs += (kick - fs) >> 3;
+            if (py > h) py = h;
+        } else {
+            py += fs;
+            if (py <= h)
+                fs += 6;
+            else {
+                py = h;
+                fs = 0;
+            }
+        }
+        return fs;
+    }
+
+    void applyCurrent() {
+        // Apply water sink current if Lara/Kayak is over a sink trigger (as in DoCurrent)
+        int16 r = getRoomIndex();
+        TR::Level::FloorInfo info;
+        getFloorInfo(r, vec3(float(x), float(y), float(z)), info);
+        if (info.trigCmdCount > 0 && info.trigCmd) {
+            for (int i = 0; i < info.trigCmdCount; i++) {
+                const TR::FloorData::TriggerCommand &cmd = info.trigCmd[i];
+                if (cmd.action == TR::Action::FLOW && cmd.args < level->camerasCount) {
+                    const TR::Camera &sink = level->cameras[cmd.args];
+                    float dx = float(sink.x - x);
+                    float dz = float(sink.z - z);
+                    float len = sqrtf(dx * dx + dz * dz);
+                    if (len > 1.0f) {
+                        float sp = float(sink.room) * 64.0f;
+                        int tx = int((dx / len) * sp);
+                        int tz = int((dz / len) * sp);
+                        curVelX += (tx - curVelX) >> 4;
+                        curVelZ += (tz - curVelZ) >> 4;
+                    }
+                    x += curVelX >> 8;
+                    z += curVelZ >> 8;
+                    return;
+                }
+            }
+        }
+        curVelX -= curVelX >> (abs(curVelX) > 16 ? 4 : (abs(curVelX) > 8 ? 3 : 2));
+        curVelZ -= curVelZ >> (abs(curVelZ) > 16 ? 4 : (abs(curVelZ) > 8 ? 3 : 2));
+        if (abs(curVelX) < 4) curVelX = 0;
+        if (abs(curVelZ) < 4) curVelZ = 0;
+        x += curVelX >> 8;
+        z += curVelZ >> 8;
+    }
+
+    virtual void step() {
+        int oldFall = fallSpeed;
+        int oldX = x, oldZ = z;
+
+        if (vel > 0) {
+            vel = max(0, vel - KAYAK_FRICTION);
+        } else if (vel < 0) {
+            vel = min(0, vel + KAYAK_FRICTION);
+        }
+        vel   = clamp(vel, -KAYAK_MAX_VEL, KAYAK_MAX_VEL);
+        speed = vel >> 16;
+
+        if (rot < 0)
+            rot = min(0, rot + KAYAK_ROT_FRICTION);
+        else if (rot > 0)
+            rot = max(0, rot - KAYAK_ROT_FRICTION);
+
+        rotY = int16(rotY + (rot >> 16));
+
+        float a = float(rotY) * (PI * 2.0f / 65536.0f);
+        x += int(float(speed) * sinf(a));
+        z += int(float(speed) * cosf(a));
+        applyCurrent();
+
+        // Wall collision check: revert XZ if running into a solid wall/rock
+        int16 r = getRoomIndex();
+        TR::Level::FloorInfo info;
+        getFloorInfo(r, vec3(float(x), float(y), float(z)), info);
+        if (info.floor < y - 256 || info.ceiling > y - 256) {
+            x   = oldX;
+            z   = oldZ;
+            vel = -vel / 4;
+        }
+
+        int fx, fy, fz, lx, ly, lz, rx, ry, rz;
+        int hf = testWaterOrFloor(0, 1024, fx, fy, fz);
+        int hl = testWaterOrFloor(-128, 128, lx, ly, lz);
+        int hr = testWaterOrFloor(128, 128, rx, ry, rz);
+
+        TR::Room::Sector *ws = level->getWaterLevelSector(r, vec3(float(x), float(y), float(z)));
+        if (ws) {
+            trueWater = true;
+            waterY    = int(ws->ceiling * 256.0f) - 5;
+        } else {
+            trueWater = false;
+            waterY    = int(info.floor);
+        }
+
+        fallL     = kayakDynamics(hl, fallL, ly);
+        fallR     = kayakDynamics(hr, fallR, ry);
+        fallF     = kayakDynamics(hf, fallF, fy);
+        fallSpeed = kayakDynamics(waterY, fallSpeed, y);
+
+        int midLR = (ry + ly) >> 1;
+        rotX = int16(tatan(1024, y - fy));
+        rotZ = int16(tatan(128, midLR - ly));
+
+        int damage = oldFall - fallSpeed;
+        if (damage > 128 && fallSpeed == 0 && trueWater) {
+            if (damage > 160 && driver)
+                driver->hit(float((damage - 160) << 3), this);
+            game->waterDrop(vec3(float(x), float(waterY), float(z)), 192.0f, 0.5f);
+            game->addEntity(TR::Entity::WATER_SPLASH, r, vec3(float(x), float(waterY), float(z)));
+            game->playSound(TR::SND_WATER_SPLASH, pos, Sound::PAN);
+        }
+
+        if (r >= 0 && r < level->roomsCount)
+            roomIndex = r;
+
+        rippleTick++;
+        if (trueWater && (rippleTick & 7) == 0 && (speed != 0 || curVelX != 0 || curVelZ != 0))
+            game->waterDrop(vec3(float(x), float(waterY), float(z)), 96.0f, 0.2f);
+    }
+
+    void syncAnim(int index, int frame) {
+        if (getModel() && index >= 0)
+            animation.setAnim(index, -frame);
+    }
+
+    virtual void update() {
+        if (!driver) {
+            deactivate();
+            return;
+        }
+        updateSteps();
+        updateLights();
     }
 };
 

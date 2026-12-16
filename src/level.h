@@ -1537,8 +1537,8 @@ struct Level : IGame {
             case TR::Entity::ENEMY_LION_FEMALE     : return new Lion(this, index);
             case TR::Entity::ENEMY_RAT_LAND        :
             case TR::Entity::ENEMY_RAT_WATER       : return new Rat(this, index);
-            case TR::Entity::ENEMY_REX             : return new Rex(this, index);
-            case TR::Entity::ENEMY_RAPTOR          : return new Raptor(this, index);
+            case TR::Entity::ENEMY_REX             : return (level.version & TR::VER_TR3) ? (Controller*)new TRexTR3(this, index) : (Controller*)new Rex(this, index);
+            case TR::Entity::ENEMY_RAPTOR          : return (level.version & TR::VER_TR3) ? (Controller*)new RaptorTR3(this, index) : (Controller*)new Raptor(this, index);
             case TR::Entity::ENEMY_MUTANT_1        :
             case TR::Entity::ENEMY_MUTANT_2        :
             case TR::Entity::ENEMY_MUTANT_3        : return new Mutant(this, index);
@@ -1719,6 +1719,13 @@ struct Level : IGame {
             case TR::Entity::ENEMY_TRIBESMAN_AXE    : return new TribesmanAxe(this, index);
             case TR::Entity::ENEMY_TRIBESMAN_DART   : return new TribesmanDart(this, index);
             case TR::Entity::ENEMY_ALLIGATOR        : return new Alligator(this, index);
+            case TR::Entity::ENEMY_WHALE            : return new Orca(this, index);
+            case TR::Entity::ENEMY_COMPSOGNATHUS    : return new Compy(this, index);
+            case TR::Entity::ENEMY_MERCENARY        : return new ArmySMG(this, index);
+            case TR::Entity::ENEMY_LIZARD_MAN       : return new LizardMan(this, index);
+            case TR::Entity::ENEMY_PUNA             : return new Puna(this, index);
+            case TR::Entity::ENEMY_RAPTOR_HUNG      : return new Carcass(this, index);
+            case TR::Entity::RESPAWN_RAPTOR         : return new RaptorEmitter(this, index);
 
             case TR::Entity::CRYSTAL_PICKUP         : return new CrystalPickup(this, index);
             case TR::Entity::STONE_ITEM_1           :
@@ -1747,6 +1754,8 @@ struct Level : IGame {
             case TR::Entity::VEHICLE_SNOWMOBILE_RED : return new Snowmobile(this, index);
             case TR::Entity::VEHICLE_SNOWMOBILE_BLACK : return new Snowmobile(this, index);
             case TR::Entity::VEHICLE_QUADBIKE       : return new Quadbike(this, index);
+            case TR::Entity::VEHICLE_KAYAK          : return new Kayak(this, index);
+            case TR::Entity::BIG_GUN                : return new BigGun(this, index);
             case TR::Entity::GONDOLA                : return new Gondola(this, index);
             case TR::Entity::TRAP_MINE              : return new TrapMine(this, index);
             case TR::Entity::SOUND_BIRD             :

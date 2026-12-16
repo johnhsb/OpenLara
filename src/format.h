@@ -2476,7 +2476,8 @@ namespace TR {
                    (type >= ENEMY_DOG && type <= ENEMY_DRAGON_BACK) ||
                    (type >= ENEMY_SHARK && type <= ENEMY_MONK_2 && type != VEHICLE_SNOWMOBILE_BLACK) ||
                    type == ENEMY_MONKEY || type == ENEMY_COBRA || type == ENEMY_SHIVA || type == ENEMY_VULTURE || type == ENEMY_TONY ||
-                   type == ENEMY_TRIBESMAN_AXE || type == ENEMY_TRIBESMAN_DART || type == ENEMY_ALLIGATOR; // TR3, as they get their controllers
+                   type == ENEMY_TRIBESMAN_AXE || type == ENEMY_TRIBESMAN_DART || type == ENEMY_ALLIGATOR ||
+                   type == ENEMY_COMPSOGNATHUS || type == ENEMY_LIZARD_MAN || type == ENEMY_PUNA || type == ENEMY_MERCENARY; // TR3, as they get their controllers
         }
 
         bool isBigEnemy() const {
