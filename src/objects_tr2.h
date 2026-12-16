@@ -149,8 +149,13 @@ struct TrapBladeStatue : Controller {
 // the end of a swing once the trigger is off
 struct TrapPendulum : Controller {
     int touchBits;
+    EffectLight light;
 
     TrapPendulum(IGame *game, int entity) : Controller(game, entity), touchBits(0) {}
+
+    virtual ~TrapPendulum() {
+        light.off(level, entity);
+    }
 
     virtual void touchedBy(int mask) {
         touchBits |= mask;
@@ -160,15 +165,20 @@ struct TrapPendulum : Controller {
         if (!isActive() && animation.frameIndex >= animation.framesCount - 1) {
             animation.setAnim(0);
             touchBits = 0;
+            light.off(level, entity);
             deactivate(true);
             return;
         }
+
+        bool flaming = (level->version & TR::VER_TR3) && (flags.unused != 0); // tomb3 traps.cpp:1058-1082
+        if (flaming)
+            light.set(level, entity, getRoomIndex(), getBoundingBox().center(), FIRE_LIGHT_COLOR, 2560.0f);
 
         Character *lara = (Character*)game->getLara(pos);
         int touch = touchBits | touchLara(this, lara);
         touchBits = 0;
         if (touch && lara->health > 0.0f)
-            lara->hit(PENDULUM_DAMAGE * 30.0f * Core::deltaTime, this, TR::HIT_BLADE);
+            lara->hit(PENDULUM_DAMAGE * 30.0f * Core::deltaTime, this, flaming ? TR::HIT_LAVA : TR::HIT_BLADE);
 
         updateAnimation(true);
     }
@@ -431,10 +441,12 @@ struct TrapSpikeWall : Controller {
         int sndHit  = (level->version & TR::VER_TR3) ? SND_TR3_SPIKE_HIT  : SND_TR2_FLESH_WOUND;
 
         if (!isActive()) {
-            const TR::Entity &e = getEntity();
-            roomIndex = e.room;
-            pos       = vec3(float(e.x), float(e.y), float(e.z));
-            finished  = false;
+            if (!(level->version & TR::VER_TR3)) { // tomb3 traps.cpp:484-508: TR3 spike wall does not reset when deactivated
+                const TR::Entity &e = getEntity();
+                roomIndex = e.room;
+                pos       = vec3(float(e.x), float(e.y), float(e.z));
+                finished  = false;
+            }
             Sound::stop(sndMove, &pos);
         } else if (!finished) {
             int16 roomIdx = getRoomIndex();
@@ -473,14 +485,20 @@ struct TrapSpikeCeiling : Controller {
         int sndHit  = (level->version & TR::VER_TR3) ? SND_TR3_SPIKE_HIT  : SND_TR2_FLESH_WOUND;
 
         if (!isActive()) {
-            const TR::Entity &e = getEntity();
-            roomIndex = e.room;
-            pos       = vec3(float(e.x), float(e.y), float(e.z));
-            finished  = false;
+            if (!(level->version & TR::VER_TR3)) { // tomb3 traps.cpp:529-564: TR3 ceiling spikes do not reset when deactivated
+                const TR::Entity &e = getEntity();
+                roomIndex = e.room;
+                pos       = vec3(float(e.x), float(e.y), float(e.z));
+                finished  = false;
+            }
             Sound::stop(sndMove, &pos);
         } else if (!finished) {
+            bool fastMode = (level->version & TR::VER_TR3) && (flags.unused == 1);
+            float spd = fastMode ? 10.0f : SPIKE_CEILING_SPEED;
+            if (fastMode)
+                updateAnimation(true);
             int16 roomIdx = getRoomIndex();
-            vec3 p = pos + vec3(0.0f, SPIKE_CEILING_SPEED * 30.0f * Core::deltaTime, 0.0f);
+            vec3 p = pos + vec3(0.0f, spd * 30.0f * Core::deltaTime, 0.0f);
             TR::Room::Sector *sector = level->getSector(roomIdx, p);
             if (level->getFloor(sector, p) < p.y + 1024.0f) {
                 finished = true;
@@ -2857,8 +2875,9 @@ struct Projectile : Controller {
             speed     = (level->version & TR::VER_TR3) ? 16.0f : ROCKET_SPEED_MIN; // tomb3 lara1gun.cpp:890
             fallSpeed = 0.0f;
         } else {
-            speed     = HARPOON_SPEED * cosf(angle.x);
-            fallSpeed = HARPOON_SPEED * -sinf(angle.x);
+            float hSpeed = (level->version & TR::VER_TR3) ? (getRoom().flags.water ? 128.0f : 256.0f) : HARPOON_SPEED;
+            speed     = hSpeed * cosf(angle.x);
+            fallSpeed = hSpeed * -sinf(angle.x);
             angle.x   = 0.0f;
         }
     }
@@ -2883,9 +2902,17 @@ struct Projectile : Controller {
         float radius = (level->version & TR::VER_TR3) ? 1024.0f : (isRocket() ? ROCKET_RADIUS : GRENADE_RADIUS);
         Controller *c = Controller::first;
         while (c) {
+            TR::Entity::Type t = c->getEntity().type;
             if (c != owner && c->getEntity().isEnemy() && ((Character*)c)->isActiveTarget()) {
                 if (c->getBoundingBox().intersect(Sphere(p, radius)))
                     ((Character*)c)->hit(damage, owner, TR::HIT_EXPLOSION);
+            } else if ((level->version & TR::VER_TR3) && (t == TR::Entity::WINDOW_1 || t == TR::Entity::WINDOW_2 || t == TR::Entity::ENEMY_RAPTOR_HUNG)) {
+                if (c->getBoundingBox().intersect(Sphere(p, radius))) {
+                    if (t == TR::Entity::ENEMY_RAPTOR_HUNG)
+                        c->activate();
+                    else
+                        ((BreakableWindow*)c)->hit(damage, owner, TR::HIT_EXPLOSION);
+                }
             }
             c = c->next;
         }

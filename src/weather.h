@@ -88,6 +88,7 @@ struct Weather {
         switch (id) {
             case TR::LVL_TR3_JUNGLE   :
             case TR::LVL_TR3_QUADCHAS :
+            case TR::LVL_TR3_RAPIDS   :
             case TR::LVL_TR3_ROOFS    :
             case TR::LVL_TR3_OFFICE   : return RAIN;
             case TR::LVL_TR3_ANTARC   :

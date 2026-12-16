@@ -2940,7 +2940,7 @@ struct Tiger : Enemy {
             case STATE_ATTACK_2 :
             case STATE_ATTACK_3 :
                 if (flags.unused == 0 && (touching() & HIT_MASK)) {
-                    bite(26, vec3(19.0f, -13.0f, 3.0f), TIGER_DAMAGE);
+                    bite(26, vec3(19.0f, -13.0f, 3.0f), (level->version & TR::VER_TR3) ? 90 : TIGER_DAMAGE);
                     flags.unused = 1;
                 }
         }

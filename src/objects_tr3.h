@@ -1099,7 +1099,8 @@ struct FireEmitter : Controller {
 
     FireEmitter(IGame *game, int entity) : Controller(game, entity), on(false), cycle(FIRE_EMITTER_CYCLE), tick(0.0f), sleepTime(0.0f) {
         memset(puffs, 0, sizeof(puffs));
-        periodic = (getEntity().type == TR::Entity::PARTICLE_FIRE_3);
+        // tomb3 traps.cpp:348-374, 452-472: FLAME_EMITTER3 (PARTICLE_FIRE_3) is continuous flickering floor fire, not periodic
+        periodic = false;
     }
 
     virtual ~FireEmitter() {

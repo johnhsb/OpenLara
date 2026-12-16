@@ -1567,6 +1567,9 @@ struct TrapSpikes : Controller {
     }
 
     virtual void update() {
+        if ((level->id == TR::LVL_TR3_SHORE || level->id == TR::LVL_TR3_RAPIDS) && flags.active == TR::ACTIVE)
+            updateAnimation(true); // tomb3 traps.cpp:78-97: animated floor spikes in Coastal Village & Madubu Gorge
+
         if (getRoom().flags.water)
             return;
 

@@ -1467,6 +1467,12 @@ struct Lara : Character {
         if (wpnCurrent == TR::Entity::HARPOON && (stand == STAND_UNDERWATER || stand == STAND_ONWATER))
             return state != STATE_UNDERWATER_DEATH && state != STATE_DIVE && state != STATE_WATER_OUT && state != STATE_PICK_UP && state != STATE_SWITCH_DOWN && state != STATE_SWITCH_UP && state != STATE_USE_KEY && state != STATE_USE_PUZZLE;
 
+        if ((level->version & TR::VER_TR3) && state == STATE_DUCK &&
+            (wpnCurrent == TR::Entity::SHOTGUN || wpnCurrent == TR::Entity::MP5 ||
+             wpnCurrent == TR::Entity::ROCKET || wpnCurrent == TR::Entity::GRENADE ||
+             wpnCurrent == TR::Entity::HARPOON))
+            return false; // tomb3 larafire.cpp:721-723: no two-handed weapons while ducking
+
         return    !zipline // both hands hold the handle
                && !extraAnim
                && animation.index != ANIM_CLIMB_3
@@ -3639,6 +3645,13 @@ struct Lara : Character {
                     }
                     break;
                 case TR::Action::CLEAR_BODIES :
+                    if (level->version & TR::VER_TR3) {
+                        for (Controller *c = Controller::first; c; c = c->next) {
+                            const TR::Entity &e = c->getEntity();
+                            if (e.isEnemy() && ((Character*)c)->health <= 0.0f && c->flags.state != TR::Entity::asActive)
+                                c->flags.invisible = true;
+                        }
+                    }
                     break;
                 case TR::Action::FLYBY :
                     cmdIndex++; // TODO

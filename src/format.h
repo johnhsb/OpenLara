@@ -2305,6 +2305,8 @@ namespace TR {
                 REMAP_3( BLOCK_4              );
                 REMAP_3( WINDOW_1             );
                 REMAP_3( WINDOW_2             );
+                case Entity::UNUSED_TR3_103   : return Entity::WINDOW_1; // SMASH_OBJECT2
+                case Entity::UNUSED_TR3_104   : return Entity::WINDOW_2; // SMASH_OBJECT3
                 REMAP_3( TRAP_CEILING_1       );
                 REMAP_3( TRAP_SPINDLE         );
                 case Entity::TR3_AVALANCHE    : return Entity::TRAP_BOULDERS;
