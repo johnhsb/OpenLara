@@ -1886,4 +1886,560 @@ struct Kayak : Vehicle {
     }
 };
 
+// TR3 Bat Swarm Emitter (Madubu Gorge, Aldwych, All Hallows): one-shot emitter spawning 32 ambient flapping
+// bats that fly along the emitter heading, accelerate and climb, and play SFX_BATS_1 (tomb3 BatEmitterControl).
+#define BAT_SWARM_COUNT     32
+#define SND_TR3_BATS_1      169
+
+struct BatSwarm : Controller {
+    struct Bat {
+        vec3  pos;
+        float angle;
+        float speed;
+        float wingPhase;
+        float life;
+        bool  active;
+    };
+
+    Bat  bats[BAT_SWARM_COUNT];
+    bool spawned;
+    int  tickCount;
+
+    BatSwarm(IGame *game, int entity) : Controller(game, entity), spawned(false), tickCount(0) {
+        memset(bats, 0, sizeof(bats));
+    }
+
+    virtual void update() {
+        if (!spawned) {
+            spawned = true;
+            float baseAng = angle.y - PI * 0.5f;
+            for (int i = 0; i < BAT_SWARM_COUNT; i++) {
+                Bat &b = bats[i];
+                b.pos       = pos + vec3((randf() - 0.5f) * 512.0f, 1.0f + randf() * 255.0f, (randf() - 0.5f) * 512.0f);
+                b.angle     = baseAng + (randf() - 0.5f) * (PI / 16.0f);
+                b.speed     = 64.0f + randf() * 31.0f;
+                b.wingPhase = randf() * PI * 2.0f;
+                b.life      = 144.0f + randf() * 7.0f;
+                b.active    = true;
+            }
+        }
+
+        float dt = Core::deltaTime * 30.0f;
+        tickCount++;
+        bool anyAlive = false;
+
+        for (int i = 0; i < BAT_SWARM_COUNT; i++) {
+            Bat &b = bats[i];
+            if (!b.active) continue;
+            anyAlive = true;
+
+            b.pos.x -= cosf(b.angle) * b.speed * dt;
+            b.pos.z += sinf(b.angle) * b.speed * dt;
+            b.pos.y -= randf() * 3.0f * dt;
+            b.wingPhase += 11.0f * (PI * 2.0f / 64.0f) * dt;
+
+            if (b.life < 128.0f) {
+                b.pos.y -= (4.0f + float(i >> 1)) * dt;
+                if ((rand() & 3) == 0) {
+                    b.angle += (randf() - 0.5f) * (PI / 8.0f);
+                    b.speed += randf() * 3.0f;
+                }
+            }
+            b.speed = min(300.0f, b.speed + 12.0f * dt);
+            b.life -= 0.5f * dt;
+
+            if ((i & 3) == 0 && (rand() & 7) == 0)
+                game->playSound(SND_TR3_BATS_1, b.pos, Sound::PAN);
+
+            if (b.life <= 0.0f)
+                b.active = false;
+        }
+
+        if (!anyAlive)
+            deactivate();
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (!spawned || Core::pass != Core::passCompose || type != Shader::SPRITE)
+            return;
+        int16 m = level->getModelIndex(TR::Entity::MISC_SPRITES);
+        if (m >= 0) return;
+        const TR::SpriteSequence &seq = level->spriteSequences[-m - 1];
+        int spriteIdx = seq.sStart + min(12, int(seq.sCount) - 1);
+        if (spriteIdx < 0 || spriteIdx >= level->spriteTexturesCount)
+            return;
+
+        mesh->dynBegin();
+        for (int i = 0; i < BAT_SWARM_COUNT; i++) {
+            const Bat &b = bats[i];
+            if (!b.active) continue;
+            float flap = sinf(b.wingPhase) * 16.0f;
+            vec3 p = b.pos - vec3(0.0f, 512.0f + flap, 0.0f);
+            vec3 rel = p - Core::viewPos.xyz();
+            if (fabsf(rel.x) > 30000.0f || fabsf(rel.y) > 30000.0f || fabsf(rel.z) > 30000.0f) continue;
+            mesh->addDynSpriteSized(spriteIdx, short3(int16(rel.x), int16(rel.y), int16(rel.z)), 48, Color32(248, 160, 96, 255));
+        }
+        mesh->dynEnd();
+    }
+};
+
+// TR3 Electric Fence (Nevada Desert, City): invisible emitter spanning a thin lethal AABB along its facing
+// with random cyan sparks and instant electrocution on contact (tomb3 ControlElectricFence).
+struct ElectricFence : Controller {
+    EffectLight light;
+    float sparkTimer;
+
+    ElectricFence(IGame *game, int entity) : Controller(game, entity), sparkTimer(0.0f) {
+        flags.invisible = true;
+    }
+
+    virtual ~ElectricFence() {
+        light.off(level, entity);
+    }
+
+    virtual void update() {
+        if (flags.active != TR::ACTIVE) {
+            light.off(level, entity);
+            return;
+        }
+
+        Character *lara = (Character*)game->getLara(pos);
+        if (!lara) return;
+        if (fabsf(lara->pos.x - pos.x) > 20480.0f || fabsf(lara->pos.z - pos.z) > 20480.0f) {
+            light.off(level, entity);
+            return;
+        }
+
+        // Compute fence AABB & spark line from 90-degree orientation
+        int dir = ((int(floorf((angle.y * RAD2DEG + 45.0f) / 90.0f)) % 4) + 4) % 4;
+        float cx, cz, hx, hz, ex, ez, xa, za;
+        switch (dir) {
+            case 0 : cx = pos.x + 512.0f; cz = pos.z + 512.0f; hx = 1056.0f; hz =  128.0f; ex = cx - 992.0f; ez = cz;          xa = 1024.0f; za = 0.0f;    break;
+            case 1 : cx = pos.x + 512.0f; cz = pos.z - 512.0f; hx =  128.0f; hz = 1056.0f; ex = cx;          ez = cz - 992.0f; xa = 0.0f;    za = 1024.0f; break;
+            case 2 : cx = pos.x - 512.0f; cz = pos.z - 512.0f; hx = 1056.0f; hz =  128.0f; ex = cx - 992.0f; ez = cz;          xa = 1024.0f; za = 0.0f;    break;
+            default: cx = pos.x - 512.0f; cz = pos.z + 512.0f; hx =  128.0f; hz = 1056.0f; ex = cx;          ez = cz - 992.0f; xa = 0.0f;    za = 1024.0f; break;
+        }
+
+        sparkTimer -= Core::deltaTime;
+        if (sparkTimer <= 0.0f) {
+            sparkTimer = 0.4f + randf() * 1.0f;
+            vec3 sp(ex + randf() * xa * 2.0f, pos.y - randf() * 2560.0f, ez + randf() * za * 2.0f);
+            if (level->id == TR::LVL_TR3_OFFICE)
+                sp.y = pos.y - randf() * 32.0f;
+            game->addEntity(TR::Entity::SPARKLES, getRoomIndex(), sp);
+            light.set(level, entity, getRoomIndex(), sp, vec3(0.0f, 0.85f, 1.0f), 1536.0f);
+        } else if (sparkTimer < 0.25f) {
+            light.off(level, entity);
+        }
+
+        if (level->id != TR::LVL_TR3_OFFICE && lara->health > 0.0f) {
+            if (lara->pos.x >= cx - hx && lara->pos.x <= cx + hx &&
+                lara->pos.z >= cz - hz && lara->pos.z <= cz + hz &&
+                lara->pos.y >= pos.y - 3072.0f && lara->pos.y <= pos.y + 32.0f) {
+                lara->hit(1001.0f, this, TR::HIT_LIGHTNING);
+                for (int i = 0; i < 6; i++) {
+                    vec3 sp = lara->pos + vec3((randf() - 0.5f) * 512.0f, -randf() * 768.0f, (randf() - 0.5f) * 512.0f);
+                    game->addEntity(TR::Entity::SPARKLES, lara->getRoomIndex(), sp);
+                }
+            }
+        }
+    }
+};
+
+// TR3 Security Laser Beams (High Security Compound, Area 51):
+//   TRIPWIRE        (SECURITY_LASER_ALARM)  -> green,  0 dmg, alerts turrets & alarms
+//   ELECTRIC_WIRE   (SECURITY_LASER_DEADLY) -> yellow, 10 HP/frame + blood + alerts
+//   KILLER_TRIPWIRE (SECURITY_LASER_KILLER) -> orange-red, instant kill + blood + alerts
+// (tomb3 LaserControl / S_DrawLaser).
+struct SecurityLaser : Controller {
+    int  beamCount;
+    bool initialized;
+    EffectLight light;
+
+    SecurityLaser(IGame *game, int entity) : Controller(game, entity), beamCount(1), initialized(false) {}
+
+    virtual ~SecurityLaser() {
+        light.off(level, entity);
+    }
+
+    static void triggerSecurityAlarm(IGame *game) {
+        for (Controller *c = Controller::first; c; c = c->next) {
+            TR::Entity::Type t = c->getEntity().type;
+            if (t == TR::Entity::GUN_TURRET && c->flags.active == TR::ACTIVE) {
+                c->flags.unused = 1; // really_active = 1
+                c->activate();
+            } else if (t == TR::Entity::SOUND_ALARM && c->flags.active == TR::ACTIVE) {
+                c->activate();
+            }
+        }
+    }
+
+    vec3 getBeamOffset() const {
+        int dir = ((int(floorf((angle.y * RAD2DEG + 45.0f) / 90.0f)) % 4) + 4) % 4;
+        switch (dir) {
+            case 0 : return vec3(   0.0f, 0.0f,  511.0f);
+            case 1 : return vec3( 511.0f, 0.0f,    0.0f);
+            case 2 : return vec3(   0.0f, 0.0f, -511.0f);
+            default: return vec3(-511.0f, 0.0f,    0.0f);
+        }
+    }
+
+    vec3 traceBeamEnd(const vec3 &start, const vec3 &stepDir) {
+        int16 room = getRoomIndex();
+        vec3 cur = start;
+        for (int s = 1; s <= 128; s++) {
+            vec3 next = start + stepDir * (float(s) * 128.0f);
+            if (level->isBlocked(room, next))
+                return cur;
+            cur = next;
+        }
+        return cur;
+    }
+
+    virtual void update() {
+        if (flags.active != TR::ACTIVE) {
+            light.off(level, entity);
+            return;
+        }
+        if (!initialized) {
+            initialized = true;
+            int cnt = int(timer) & 7;
+            beamCount = (cnt > 0) ? cnt : 1;
+            timer = 0.0f; // prevent auto-deactivation
+        }
+
+        Character *lara = (Character*)game->getLara(pos);
+        if (!lara || lara->health <= 0.0f)
+            return;
+
+        vec3 off     = getBeamOffset();
+        vec3 stepDir = -off.normal();
+        Box  lbox    = lara->getBoundingBox();
+        bool hitLara = false;
+
+        for (int b = 0; b < beamCount; b++) {
+            vec3 s = pos + off - vec3(0.0f, float(b) * 256.0f, 0.0f);
+            vec3 e = traceBeamEnd(s, stepDir);
+
+            vec3 bmin(min(s.x, e.x) - 24.0f, min(s.y, e.y) - 24.0f, min(s.z, e.z) - 24.0f);
+            vec3 bmax(max(s.x, e.x) + 24.0f, max(s.y, e.y) + 24.0f, max(s.z, e.z) + 24.0f);
+            if (lbox.min.x <= bmax.x && lbox.max.x >= bmin.x &&
+                lbox.min.y <= bmax.y && lbox.max.y >= bmin.y &&
+                lbox.min.z <= bmax.z && lbox.max.z >= bmin.z) {
+                hitLara = true;
+                TR::Entity::Type t = getEntity().type;
+                if (t == TR::Entity::KILLER_TRIPWIRE) {
+                    lara->hit(1001.0f, this, TR::HIT_LIGHTNING);
+                    game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), vec3(lara->pos.x, s.y, lara->pos.z));
+                } else if (t == TR::Entity::ELECTRIC_WIRE) {
+                    lara->hit(10.0f * Core::deltaTime * 30.0f, this);
+                    game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), vec3(lara->pos.x, s.y, lara->pos.z));
+                }
+            }
+        }
+
+        if (hitLara)
+            triggerSecurityAlarm(game);
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (flags.active != TR::ACTIVE || Core::pass != Core::passCompose || type != Shader::SPRITE)
+            return;
+        int16 m = level->getModelIndex(TR::Entity::MISC_SPRITES);
+        if (m >= 0) return;
+        const TR::SpriteSequence &seq = level->spriteSequences[-m - 1];
+        int spriteIdx = seq.sStart + min(11, int(seq.sCount) - 1);
+        if (spriteIdx < 0 || spriteIdx >= level->spriteTexturesCount)
+            return;
+
+        Color32 col;
+        TR::Entity::Type et = getEntity().type;
+        if (et == TR::Entity::TRIPWIRE)
+            col = Color32(0, 220, 40, 255);      // Green (alarm)
+        else if (et == TR::Entity::ELECTRIC_WIRE)
+            col = Color32(240, 220, 0, 255);     // Yellow (deadly)
+        else
+            col = Color32(255, 64, 0, 255);      // Orange-red (killer)
+
+        vec3 off     = getBeamOffset();
+        vec3 stepDir = -off.normal();
+
+        mesh->dynBegin();
+        for (int b = 0; b < beamCount; b++) {
+            vec3 s = pos + off - vec3(0.0f, float(b) * 256.0f, 0.0f);
+            vec3 e = traceBeamEnd(s, stepDir);
+            float dist = (e - s).length();
+            int segs = clamp(int(dist / 96.0f), 4, 48);
+            for (int i = 0; i <= segs; i++) {
+                vec3 p = s.lerp(e, float(i) / float(segs));
+                vec3 rel = p - Core::viewPos.xyz();
+                if (fabsf(rel.x) > 30000.0f || fabsf(rel.y) > 30000.0f || fabsf(rel.z) > 30000.0f) continue;
+                mesh->addDynSpriteSized(spriteIdx, short3(int16(rel.x), int16(rel.y), int16(rel.z)), 28, col);
+            }
+        }
+        mesh->dynEnd();
+    }
+};
+
+// TR3 Area 51 Sweeping Laser (AREA51_LASER): patrols +/-2560 units along initial heading with smooth accel/decel
+// and 32-tick endpoint pause, flickers meshes 2 & 4, emits red light, deals 25 HP/tick on contact (tomb3 ControlArea51Laser).
+struct LaserSweeper : Controller {
+    vec3  origin;
+    vec3  target;
+    float dir;
+    float vel;
+    float pauseTimer;
+    EffectLight light;
+
+    LaserSweeper(IGame *game, int entity) : Controller(game, entity), origin(pos), dir(1.0f), vel(0.0f), pauseTimer(0.0f) {
+        vec3 fwd(sinf(angle.y), 0.0f, cosf(angle.y));
+        target = origin + fwd * 2560.0f;
+    }
+
+    virtual ~LaserSweeper() {
+        light.off(level, entity);
+    }
+
+    virtual void update() {
+        if (flags.active != TR::ACTIVE) {
+            light.off(level, entity);
+            return;
+        }
+
+        float dt = Core::deltaTime * 30.0f;
+        vec3 fwd(sinf(angle.y), 0.0f, cosf(angle.y));
+
+        if (fabsf(pos.x - target.x) < 768.0f && fabsf(pos.z - target.z) < 768.0f && pauseTimer <= 0.0f) {
+            pauseTimer = 32.0f;
+            target = origin - fwd * (2560.0f * dir);
+        }
+
+        if (pauseTimer > 0.0f) {
+            vel *= powf(0.75f, dt);
+            if (fabsf(vel) <= 4.0f) {
+                vel = 0.0f;
+                pauseTimer -= dt;
+                if (pauseTimer <= 0.0f) {
+                    pauseTimer = 0.0f;
+                    dir = -dir;
+                }
+            }
+        } else {
+            vel = clamp(vel + 5.0f * dir * dt, -512.0f, 512.0f);
+        }
+
+        pos += fwd * (vel * 0.25f * dt);
+        updateRoom();
+        updateAnimation(true);
+
+        // Flicker beam meshes 2 and 4
+        visibleMask = 0xFFFFFFFFu ^ uint32(rand() & 0x14);
+        light.set(level, entity, getRoomIndex(), pos - vec3(0.0f, 64.0f, 0.0f), vec3(0.85f, 0.08f, 0.02f), 2048.0f);
+
+        Character *lara = (Character*)game->getLara(pos);
+        if (lara && lara->health > 0.0f) {
+            Box box = getBoundingBox();
+            box.expand(vec3(64.0f));
+            if (box.intersect(lara->getBoundingBox())) {
+                lara->hit(25.0f * dt, this);
+                for (int i = 0; i < 3; i++)
+                    game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), vec3(lara->pos.x, pos.y - 32.0f - randf() * 255.0f, lara->pos.z));
+            }
+        }
+        updateLights();
+    }
+};
+
+// TR3 Area 51 Swinging Hook (HOOK): animated swinging trap dealing 50 HP + blood on contact (tomb3 HookControl).
+struct SwingingHook : Controller {
+    SwingingHook(IGame *game, int entity) : Controller(game, entity) {}
+
+    virtual void update() {
+        if (flags.active != TR::ACTIVE) return;
+        updateAnimation(true);
+        updateLights();
+
+        Character *lara = (Character*)game->getLara(pos);
+        if (lara && lara->health > 0.0f && getBoundingBox().intersect(lara->getBoundingBox())) {
+            lara->hit(50.0f * Core::deltaTime * 30.0f, this);
+            game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), lara->pos - vec3(0.0f, 512.0f, 0.0f));
+        }
+    }
+};
+
+// TR3 Fan / Small Fan (FAN, SMALL_FAN): spins when active (state 0), stops when deactivated (state 1),
+// deals instant kill in Thames Wharf or 200 HP/tick elsewhere on blade contact (tomb3 PropellerControl).
+#define SND_TR3_UW_FAN_ON    227
+#define SND_TR3_UW_FAN_STOP  228
+#define SND_TR3_SMALL_FAN_ON 229
+
+struct TR3Fan : Controller {
+    bool wasSpinning;
+
+    TR3Fan(IGame *game, int entity) : Controller(game, entity), wasSpinning(false) {}
+
+    virtual void update() {
+        bool isLarge = (getEntity().type == TR::Entity::TR3_FAN);
+        bool active  = (flags.active == TR::ACTIVE) && !flags.invisible;
+
+        if (active) {
+            animation.setState(0);
+            wasSpinning = true;
+        } else {
+            if (wasSpinning && isLarge)
+                game->playSound(SND_TR3_UW_FAN_STOP, pos, Sound::PAN);
+            wasSpinning = false;
+            animation.setState(1);
+        }
+
+        updateAnimation(true);
+        updateLights();
+
+        if (!active) return;
+
+        Character *lara = (Character*)game->getLara(pos);
+        bool hitLara = false;
+        if (lara && lara->health > 0.0f && getBoundingBox().intersect(lara->getBoundingBox())) {
+            hitLara = true;
+            if (level->id == TR::LVL_TR3_ROOFS)
+                lara->hit(1001.0f, this, TR::HIT_BLADE);
+            else
+                lara->hit(200.0f * Core::deltaTime * 30.0f, this, TR::HIT_BLADE);
+            game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), lara->pos - vec3(0.0f, 512.0f, 0.0f));
+        }
+
+        if (!hitLara)
+            game->playSound(isLarge ? SND_TR3_UW_FAN_ON : SND_TR3_SMALL_FAN_ON, pos, Sound::PAN | Sound::UNIQUE);
+    }
+};
+
+// TR3 Area 51 Rocket Launch Struts (SPECIAL_FX3 / MOVABLE_BOOM): falls away when Area51Rocket lifts off (tomb3 ControlArea51Struts).
+struct Area51Struts : Controller {
+    bool falling;
+
+    Area51Struts(IGame *game, int entity) : Controller(game, entity), falling(false) {}
+
+    void triggerFall() {
+        if (!falling) {
+            falling = true;
+            animation.setState(2);
+            activate();
+        }
+    }
+
+    virtual void update() {
+        if (!falling && flags.active != TR::ACTIVE) return;
+        updateAnimation(true);
+        updateLights();
+    }
+};
+
+// TR3 Area 51 Rocket (SPECIAL_FX1 / BIG_MISSILE, SPECIAL_FX2 / TR3_SPECIAL_FX2): 4-phase launch sequence
+// (pre-ignition smoke -> ignition blast -> liftoff + struts release -> fadeout) with lethal blast zone (tomb3 51rocket.cpp).
+#define SND_TR3_FLARE_BURN  24
+#define SND_TR3_EXPLOSION2  118
+#define SND_TR3_ROCKET_HUGE 269
+
+struct Area51Rocket : Controller {
+    float reqTimer;
+    float blastRad;
+    float fallSpeed;
+    bool  postLaunch;
+    bool  strutsReleased;
+    int   smokeTick;
+    EffectLight light;
+
+    Area51Rocket(IGame *game, int entity)
+        : Controller(game, entity), reqTimer(0.0f), blastRad(0.0f), fallSpeed(0.0f),
+          postLaunch(false), strutsReleased(false), smokeTick(0) {
+        if (getEntity().type == TR::Entity::TR3_SPECIAL_FX2)
+            flags.invisible = true;
+    }
+
+    virtual ~Area51Rocket() {
+        light.off(level, entity);
+    }
+
+    virtual void update() {
+        if (flags.active != TR::ACTIVE) {
+            light.off(level, entity);
+            return;
+        }
+
+        float dt = Core::deltaTime * 30.0f;
+        bool isMainRocket = (getEntity().type == TR::Entity::BIG_MISSILE);
+
+        if (isMainRocket) {
+            if (!postLaunch) {
+                if (reqTimer < 512.0f) {
+                    reqTimer += 8.0f * dt;
+                    game->playSound(SND_TR3_FLARE_BURN, pos, Sound::UNIQUE);
+                    if (reqTimer >= 512.0f) {
+                        reqTimer += 2048.0f;
+                        blastRad = 64.0f;
+                        game->playSound(SND_TR3_EXPLOSION2, pos);
+                    }
+                } else if (reqTimer < 4608.0f) {
+                    reqTimer += 32.0f * dt;
+                    blastRad = min(1024.0f, blastRad + 80.0f * dt);
+                    if (blastRad > 768.0f)
+                        game->playSound(SND_TR3_ROCKET_HUGE, pos, Sound::UNIQUE);
+                } else {
+                    game->playSound(SND_TR3_ROCKET_HUGE, pos, Sound::UNIQUE);
+                    reqTimer = min(12288.0f, reqTimer + 32.0f * dt);
+                    blastRad += 80.0f * dt;
+                    fallSpeed = max(-1024.0f, fallSpeed - 1.0f * dt);
+                    pos.y += fallSpeed * 0.25f * dt;
+                    updateRoom();
+
+                    if (!strutsReleased && fallSpeed < -72.0f) {
+                        strutsReleased = true;
+                        for (Controller *c = Controller::first; c; c = c->next) {
+                            if (c->getEntity().type == TR::Entity::MOVABLE_BOOM)
+                                ((Area51Struts*)c)->triggerFall();
+                        }
+                    }
+
+                    if (blastRad > 22528.0f) {
+                        postLaunch = true;
+                        game->addEntity(TR::Entity::EXPLOSION, getRoomIndex(), pos);
+                    }
+                }
+
+                // Lethal blast zone during ignition/liftoff
+                if (reqTimer >= 512.0f) {
+                    float rad = min(blastRad, 8192.0f);
+                    Character *lara = (Character*)game->getLara(pos);
+                    if (lara && lara->health > 0.0f && lara->pos.x > pos.x - rad - 1536.0f && fabsf(lara->pos.z - pos.z) < 4096.0f)
+                        lara->hit(1001.0f, this, TR::HIT_LAVA);
+                }
+            } else {
+                game->playSound(SND_TR3_ROCKET_HUGE, pos, Sound::UNIQUE);
+                reqTimer += 32.0f * dt;
+                if (reqTimer > 16000.0f) {
+                    light.off(level, entity);
+                    deactivate();
+                    return;
+                }
+            }
+
+            // Camera shake
+            float shake = (reqTimer < 8192.0f) ? (reqTimer / 8192.0f) : max(0.0f, (16384.0f - reqTimer) / 8192.0f);
+            game->shakeCamera(shake * 0.6f);
+        }
+
+        // Exhaust smoke / fire light
+        smokeTick++;
+        if (blastRad > 0.0f) {
+            float fade = postLaunch ? max(0.0f, (16000.0f - reqTimer) / 4000.0f) : 1.0f;
+            light.set(level, entity, getRoomIndex(), pos - vec3(512.0f, -64.0f, 512.0f), vec3(1.0f, 0.5f, 0.1f) * fade, 7168.0f);
+            if ((smokeTick & 3) == 0 && !postLaunch)
+                game->addEntity(TR::Entity::EXPLOSION, getRoomIndex(), pos - vec3(512.0f, -64.0f, 512.0f));
+        }
+
+        if (isMainRocket)
+            updateLights();
+    }
+};
+
 #endif

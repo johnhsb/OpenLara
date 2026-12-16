@@ -1726,6 +1726,25 @@ struct Level : IGame {
             case TR::Entity::ENEMY_PUNA             : return new Puna(this, index);
             case TR::Entity::ENEMY_RAPTOR_HUNG      : return new Carcass(this, index);
             case TR::Entity::RESPAWN_RAPTOR         : return new RaptorEmitter(this, index);
+            case TR::Entity::ENEMY_BAT_SWARM        : return new BatSwarm(this, index);
+            case TR::Entity::ENEMY_DAM_GUARD        : return new DamGuard(this, index);
+            case TR::Entity::ENEMY_MILITARY_1       : return new MilitaryBaton(this, index);
+            case TR::Entity::ENEMY_MILITARY_2       : return new MilitaryGun(this, index);
+            case TR::Entity::ENEMY_MILITARY_3       :
+            case TR::Entity::ENEMY_LONDON_MERCENARY : return new SwatGun(this, index);
+            case TR::Entity::PRISONER               : return new Prisoner(this, index);
+            case TR::Entity::GUN_TURRET             : return new GunTurret(this, index);
+            case TR::Entity::ELECTRIC_FILER         : return new ElectricFence(this, index);
+            case TR::Entity::TRIPWIRE               :
+            case TR::Entity::ELECTRIC_WIRE          :
+            case TR::Entity::KILLER_TRIPWIRE        : return new SecurityLaser(this, index);
+            case TR::Entity::LASER_SWEEPER          : return new LaserSweeper(this, index);
+            case TR::Entity::AREA51_SWINGER         : return new SwingingHook(this, index);
+            case TR::Entity::TR3_FAN                :
+            case TR::Entity::TR3_SMALL_FAN          : return new TR3Fan(this, index);
+            case TR::Entity::BIG_MISSILE            :
+            case TR::Entity::TR3_SPECIAL_FX2        : return new Area51Rocket(this, index);
+            case TR::Entity::MOVABLE_BOOM           : return new Area51Struts(this, index);
 
             case TR::Entity::CRYSTAL_PICKUP         : return new CrystalPickup(this, index);
             case TR::Entity::STONE_ITEM_1           :

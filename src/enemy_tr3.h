@@ -3145,4 +3145,722 @@ struct Puna : Enemy {
     }
 };
 
+// ============================================================================
+// TR3 Nevada Enemies & Auto-Turret (NEVADA, COMPOUND, AREA51)
+// ============================================================================
+
+#define SND_TR3_BULLETHIT    50
+#define SND_TR3_UZI_STOP     56
+#define SND_TR3_THUD         70
+#define SND_TR3_OIL_SMG      72
+#define SND_TR3_SWAT_SMG     137
+#define SND_TR3_ENGLISH_HOY  299
+#define SND_TR3_AMERICAN_HOY 300
+
+// TR3 Robot Sentry Gun (High Security Compound, Area 51): stationary 100-HP turret awakened by SecurityLaser
+// alarm (flags.unused = 1) or gunfire, slews yaw/pitch joints toward Lara, fires 10-dmg alternating bursts,
+// and explodes on death (tomb3 autogun.cpp).
+struct GunTurret : Enemy {
+    enum {
+        STATE_FIRE  = 0,
+        STATE_STILL = 1,
+    };
+
+    float fireCooldown;
+    float flashTimer;
+    bool  hasFired;
+    bool  leftBarrel;
+    bool  exploded;
+    bool  hasModify;
+    EffectLight light;
+
+    GunTurret(IGame *game, int entity)
+        : Enemy(game, entity, 100.0f, 102, 0.0f, 1.0f),
+          fireCooldown(0.0f), flashTimer(0.0f), hasFired(false), leftBarrel(true), exploded(false), hasModify(false) {
+        animation.setAnim(1);
+        flags.unused = 0; // really_active
+        const TR::Entity &me = getEntity();
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &m = level->entities[i];
+            if (m.type == TR::Entity::AI_MODIFY && m.room == me.room && abs(m.x - me.x) < 128 && abs(m.z - me.z) < 128) {
+                hasModify = true;
+                break;
+            }
+        }
+    }
+
+    virtual ~GunTurret() {
+        light.off(level, entity);
+    }
+
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        flags.unused = 1; // alert turret when shot
+        Enemy::hit(damage, enemy, hitType);
+    }
+
+    virtual int getStateGround() {
+        if (health <= 0.0f) {
+            if (!exploded) {
+                exploded    = true;
+                visibleMask = 0;
+                light.off(level, entity);
+                game->addEntity(TR::Entity::EXPLOSION, getRoomIndex(), pos);
+                game->playSound(TR::SND_EXPLOSION, pos, Sound::PAN);
+                deactivate();
+            }
+            return STATE_STILL;
+        }
+
+        if (!flags.unused)
+            return STATE_STILL;
+
+        target = chooseTarget();
+        if (!target || target->health <= 0.0f)
+            return STATE_STILL;
+
+        vec3 d = target->pos - vec3(0.0f, 384.0f, 0.0f) - pos;
+        float dist = d.length();
+        float yaw  = clampAngle(atan2f(d.x, d.z) - angle.y);
+
+        if (fabsf(yaw) > PI * 0.5f) {
+            angle.y = clampAngle(angle.y + PI);
+            yaw     = clampAngle(yaw + PI);
+        }
+        angle.y += clamp(yaw, -10.0f * DEG2RAD * Core::deltaTime * 30.0f, 10.0f * DEG2RAD * Core::deltaTime * 30.0f);
+
+        bool canSee = dist < 8192.0f && fabsf(yaw) < 45.0f * DEG2RAD && !walledFrom(target);
+
+        if (state == STATE_STILL) {
+            if (canSee && !hasFired)
+                return STATE_FIRE;
+            if (hasFired) {
+                if (hasModify)
+                    return STATE_FIRE;
+                flags.unused = 0;
+                hasFired     = false;
+            }
+            return STATE_STILL;
+        }
+
+        // STATE_FIRE
+        if (!canSee)
+            return STATE_STILL;
+
+        fireCooldown -= Core::deltaTime;
+        if (fireCooldown <= 0.0f) {
+            fireCooldown = 0.22f;
+            hasFired     = true;
+            leftBarrel   = !leftBarrel;
+            flashTimer   = 0.15f;
+            game->playSound(SND_TR3_UZI_STOP, pos, Sound::PAN);
+
+            float hitChance = clamp(1.0f - dist / 8192.0f, 0.15f, 0.85f);
+            if (randf() < hitChance) {
+                target->hit(10.0f, this);
+                game->playSound(SND_TR3_BULLETHIT, target->pos, Sound::PAN);
+                game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), target->pos - vec3(0.0f, 384.0f, 0.0f));
+            }
+        }
+        return STATE_FIRE;
+    }
+
+    virtual void updatePosition() {
+        if (flashTimer > 0.0f) {
+            flashTimer -= Core::deltaTime;
+            light.set(level, entity, getRoomIndex(), pos + getDir() * 128.0f, vec3(0.75f, 0.5f, 0.12f), 2048.0f);
+        } else {
+            light.off(level, entity);
+        }
+    }
+};
+
+// Shared melee brawler base for TR3 Nevada humanoids: DamGuard (CIVVIE), MilitaryBaton (MP1), Prisoner (BOB)
+// (tomb3 51civvy.cpp, 51baton.cpp, prisoner.cpp).
+struct NevadaBrawler : Enemy {
+    enum {
+        ANIM_INIT  = 6,
+        ANIM_DEATH = 26,
+    };
+
+    enum {
+        STATE_EMPTY  = 0,
+        STATE_STOP   = 1,
+        STATE_WALK   = 2,
+        STATE_PUNCH2 = 3,
+        STATE_AIM2   = 4,
+        STATE_WAIT   = 5,
+        STATE_AIM1   = 6,
+        STATE_AIM0   = 7,
+        STATE_PUNCH1 = 8,
+        STATE_PUNCH0 = 9,
+        STATE_RUN    = 10,
+        STATE_DEATH  = 11,
+        STATE_KICK   = 12, // MilitaryBaton only
+    };
+
+    bool  alerted;
+    bool  hurtByLara;
+    bool  hitDone;
+    bool  hasModify;
+    float maxTurn;
+    float walkTurn;
+    float runTurn;
+    float dmgPunch0;
+    float dmgPunch1;
+    float dmgPunch2;
+    float dmgKick;
+    float npcDmgScale;
+
+    NevadaBrawler(IGame *game, int entity, float hp, float wTurn, float rTurn, float d0, float d1, float d2, float dk, float npcScale)
+        : Enemy(game, entity, hp, 102, 0.0f, 1.0f),
+          alerted(false), hurtByLara(false), hitDone(false), hasModify(false), maxTurn(0.0f),
+          walkTurn(wTurn), runTurn(rTurn), dmgPunch0(d0), dmgPunch1(d1), dmgPunch2(d2), dmgKick(dk), npcDmgScale(npcScale) {
+        stepHeight =  1024;
+        dropHeight = -1024;
+        jointHead  = 13;
+        jointChest = 6;
+        ai         = AI_FIXED;
+        animation.setAnim(ANIM_INIT);
+        const TR::Entity &me = getEntity();
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &m = level->entities[i];
+            if (m.type == TR::Entity::AI_MODIFY && m.room == me.room && abs(m.x - me.x) < 128 && abs(m.z - me.z) < 128) {
+                hasModify = true;
+                break;
+            }
+        }
+    }
+
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        if (enemy && enemy->getEntity().isLara())
+            hurtByLara = true;
+        if (!alerted) {
+            alerted = true;
+            game->playSound(SND_TR3_AMERICAN_HOY, pos, Sound::PAN);
+        }
+        Enemy::hit(damage, enemy, hitType);
+    }
+
+    virtual bool isFriendlyToLara() const { return false; }
+    virtual bool targetsPrisoners() const { return false; }
+    virtual bool hasKick()          const { return false; }
+
+    virtual Character* chooseTarget() {
+        if (isFriendlyToLara() && !hurtByLara) {
+            // Prisoner hunts hostile MPs / guards / dogs
+            Character *best = NULL;
+            float bestD2 = SQR(32000.0f);
+            for (Controller *c = Controller::first; c; c = c->next) {
+                if (c == this || !c->getEntity().isEnemy()) continue;
+                TR::Entity::Type t = c->getEntity().type;
+                if (t == TR::Entity::PRISONER || t == TR::Entity::GUN_TURRET) continue;
+                Character *ch = (Character*)c;
+                if (ch->health <= 0.0f) continue;
+                float d2 = (ch->pos - pos).length2();
+                if (d2 < bestD2) {
+                    bestD2 = d2;
+                    best   = ch;
+                }
+            }
+            if (best) return best;
+        }
+
+        Character *lara = (Character*)game->getLara(pos);
+        if (targetsPrisoners()) {
+            Character *best = lara;
+            float bestD2 = (lara && lara->health > 0.0f) ? (lara->pos - pos).length2() : SQR(32000.0f);
+            for (Controller *c = Controller::first; c; c = c->next) {
+                if (c->getEntity().type != TR::Entity::PRISONER) continue;
+                Character *ch = (Character*)c;
+                if (ch->health <= 0.0f) continue;
+                float d2 = (ch->pos - pos).length2();
+                if (d2 < bestD2) {
+                    bestD2 = d2;
+                    best   = ch;
+                }
+            }
+            if (best) return best;
+        }
+
+        return lara;
+    }
+
+    void dealMeleeHit(float dmg) {
+        if (hitDone || !target || target->health <= 0.0f) return;
+        bool isLaraTarget = target->getEntity().isLara();
+        if (isLaraTarget && isFriendlyToLara() && !hurtByLara) return;
+
+        bool touched = isLaraTarget ? (targetDist < 420.0f && targetInView && fabsf(target->pos.y - pos.y) <= 512.0f)
+                                    : (targetDist < 420.0f && fabsf(target->pos.y - pos.y) <= 256.0f);
+        if (touched) {
+            hitDone = true;
+            float finalDmg = isLaraTarget ? dmg : max(1.0f, dmg * npcDmgScale);
+            target->hit(finalDmg, this);
+            game->playSound(SND_TR3_THUD, target->pos, Sound::PAN);
+            game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), target->pos - vec3(0.0f, 384.0f, 0.0f));
+        }
+    }
+
+    virtual int getStateGround() {
+        if (getEntity().type == TR::Entity::PRISONER && hasModify && health > 0.0f)
+            health = 200.0f; // tomb3 prisoner.cpp: MODIFY prisoner stays at 200 HP
+
+        if (health <= 0.0f) {
+            stepHeight = 256;
+            if (state != STATE_DEATH) {
+                animation.setAnim(ANIM_DEATH);
+                dropCarried();
+            }
+            return STATE_DEATH;
+        }
+
+        if (!think(true))
+            return state;
+
+        if (isFriendlyToLara() && !hurtByLara && target && target->getEntity().isLara()) {
+            // Friendly prisoner with no hostile MPs nearby just idles
+            maxTurn = 0.0f;
+            return (state == STATE_WAIT) ? STATE_WAIT : STATE_STOP;
+        }
+
+        if (!alerted && target && (targetDist < 1024.0f || (targetInView && !walledFrom(target)))) {
+            alerted = true;
+            game->playSound(SND_TR3_AMERICAN_HOY, pos, Sound::PAN);
+        }
+
+        float p0Range = hasKick() ? 512.0f : 341.0f;
+        float p1Range = hasKick() ? 1024.0f : 682.0f;
+        float p2Range = hasKick() ? 1280.0f : 1024.0f;
+
+        switch (state) {
+            case STATE_STOP :
+            case STATE_WAIT :
+                maxTurn = 0.0f;
+                hitDone = false;
+                if (targetCanAttack && targetDist < p0Range)
+                    return STATE_AIM0;
+                if (targetCanAttack && targetDist < p1Range)
+                    return STATE_AIM1;
+                if (targetDist < 1024.0f)
+                    return STATE_WALK;
+                return STATE_RUN;
+
+            case STATE_WALK :
+                maxTurn = walkTurn;
+                hitDone = false;
+                if (hasKick() && targetCanAttack && targetDist < 1536.0f && target->pos.y > pos.y + 64.0f)
+                    return STATE_KICK;
+                if (targetCanAttack && targetDist < p0Range)
+                    return STATE_STOP;
+                if (targetCanAttack && targetDist < p2Range)
+                    return STATE_AIM2;
+                if (targetDist >= 1024.0f)
+                    return STATE_RUN;
+                break;
+
+            case STATE_RUN :
+                maxTurn = runTurn;
+                hitDone = false;
+                if (targetInView && targetDist < 1024.0f)
+                    return STATE_WALK;
+                break;
+
+            case STATE_AIM0 :
+                maxTurn = walkTurn;
+                hitDone = false;
+                return (targetCanAttack && targetDist < p0Range) ? STATE_PUNCH0 : STATE_STOP;
+
+            case STATE_AIM1 :
+                maxTurn = walkTurn;
+                hitDone = false;
+                return (targetCanAttack && targetDist < p1Range) ? STATE_PUNCH1 : STATE_STOP;
+
+            case STATE_AIM2 :
+                maxTurn = walkTurn;
+                hitDone = false;
+                return (targetCanAttack && targetDist < p2Range) ? STATE_PUNCH2 : STATE_WALK;
+
+            case STATE_PUNCH0 :
+                maxTurn = walkTurn;
+                dealMeleeHit(dmgPunch0);
+                return STATE_STOP;
+
+            case STATE_PUNCH1 :
+                maxTurn = walkTurn;
+                dealMeleeHit(dmgPunch1);
+                if (targetInView && targetDist > p1Range * 0.8f && targetDist < p2Range) {
+                    hitDone = false;
+                    return STATE_PUNCH2;
+                }
+                return STATE_STOP;
+
+            case STATE_PUNCH2 :
+                maxTurn = walkTurn;
+                dealMeleeHit(dmgPunch2);
+                return STATE_WALK;
+
+            case STATE_KICK :
+                maxTurn = walkTurn;
+                if (animation.frameIndex > 8)
+                    dealMeleeHit(dmgKick);
+                return STATE_WALK;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        if (state == STATE_DEATH) {
+            animation.overrideMask = 0;
+            return;
+        }
+        turn(state == STATE_RUN || state == STATE_WALK, maxTurn);
+        Enemy::updatePosition();
+        setOverrides(true, jointChest, jointHead);
+        lookAt(target);
+    }
+};
+
+struct DamGuard : NevadaBrawler {
+    DamGuard(IGame *game, int entity)
+        : NevadaBrawler(game, entity, 15.0f, 5.0f * DEG2RAD * 30.0f, 6.0f * DEG2RAD * 30.0f, 40.0f, 40.0f, 50.0f, 0.0f, 0.5f) {}
+};
+
+struct MilitaryBaton : NevadaBrawler {
+    MilitaryBaton(IGame *game, int entity)
+        : NevadaBrawler(game, entity, 25.0f, 6.0f * DEG2RAD * 30.0f, 7.0f * DEG2RAD * 30.0f, 80.0f, 80.0f, 100.0f, 150.0f, 0.06f) {}
+    virtual bool targetsPrisoners() const { return true; }
+    virtual bool hasKick()          const { return true; }
+};
+
+struct Prisoner : NevadaBrawler {
+    Prisoner(IGame *game, int entity)
+        : NevadaBrawler(game, entity, 20.0f, 7.0f * DEG2RAD * 30.0f, 11.0f * DEG2RAD * 30.0f, 40.0f, 40.0f, 50.0f, 0.0f, 0.5f) {}
+    virtual bool isFriendlyToLara() const { return true; }
+};
+
+// TR3 Military MP5 Gunner (MP2 — High Security Compound): 28 HP, 32 dmg/shot vs Lara (3 vs NPC),
+// targets closer prisoners, supports ducking cover and dying shot (tomb3 mpgun.cpp).
+struct MilitaryGun : Enemy {
+    enum {
+        ANIM_DEATH = 14,
+    };
+
+    enum {
+        STATE_WAIT     = 1,
+        STATE_WALK     = 2,
+        STATE_RUN      = 3,
+        STATE_AIM1     = 4,
+        STATE_SHOOT1   = 5,
+        STATE_AIM2     = 6,
+        STATE_SHOOT2   = 7,
+        STATE_SHOOT3A  = 8,
+        STATE_SHOOT3B  = 9,
+        STATE_SHOOT4A  = 10,
+        STATE_AIM3     = 11,
+        STATE_AIM4     = 12,
+        STATE_DEATH    = 13,
+        STATE_SHOOT4B  = 14,
+    };
+
+    bool  alerted;
+    bool  dyingShotDone;
+    float maxTurn;
+    float fireTimer;
+    float flashTimer;
+    EffectLight light;
+
+    MilitaryGun(IGame *game, int entity)
+        : Enemy(game, entity, 28.0f, 102, 0.0f, 1.0f),
+          alerted(false), dyingShotDone(false), maxTurn(0.0f), fireTimer(0.0f), flashTimer(0.0f) {
+        stepHeight =  256;
+        dropHeight = -512;
+        jointHead  = 13;
+        jointChest = 6;
+        ai         = AI_FIXED;
+    }
+
+    virtual ~MilitaryGun() {
+        light.off(level, entity);
+    }
+
+    virtual Character* chooseTarget() {
+        Character *lara = (Character*)game->getLara(pos);
+        Character *best = lara;
+        float bestD2 = (lara && lara->health > 0.0f) ? (lara->pos - pos).length2() : SQR(32000.0f);
+        for (Controller *c = Controller::first; c; c = c->next) {
+            if (c->getEntity().type != TR::Entity::PRISONER) continue;
+            Character *ch = (Character*)c;
+            if (ch->health <= 0.0f) continue;
+            float d2 = (ch->pos - pos).length2();
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                best   = ch;
+            }
+        }
+        return best ? best : lara;
+    }
+
+    void fireShot() {
+        if (!target || target->health <= 0.0f) return;
+        flashTimer = 0.12f;
+        game->playSound(SND_TR3_OIL_SMG, pos, Sound::PAN);
+        float hitChance = clamp(1.0f - targetDist / 8192.0f, 0.15f, 0.85f);
+        if (randf() < hitChance) {
+            float dmg = target->getEntity().isLara() ? 32.0f : 3.0f;
+            target->hit(dmg, this);
+            game->playSound(SND_TR3_BULLETHIT, target->pos, Sound::PAN);
+            game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), target->pos - vec3(0.0f, 384.0f, 0.0f));
+        }
+    }
+
+    virtual int getStateGround() {
+        if (health <= 0.0f) {
+            if (state != STATE_DEATH) {
+                animation.setAnim(ANIM_DEATH);
+                dropCarried();
+            } else if (!dyingShotDone && animation.frameIndex >= 1) {
+                dyingShotDone = true;
+                if ((rand() & 3) == 0 && target && targetDist < 8192.0f && fabsf(targetAngle) < 45.0f * DEG2RAD && !walledFrom(target))
+                    fireShot();
+            }
+            return STATE_DEATH;
+        }
+
+        if (!think(true))
+            return state;
+
+        if (!alerted && (targetDist < 1024.0f || (targetInView && !walledFrom(target)))) {
+            alerted = true;
+            game->playSound(SND_TR3_AMERICAN_HOY, pos, Sound::PAN);
+        }
+
+        bool canShoot = target && target->health > 0.0f && targetDist < 8192.0f && fabsf(targetAngle) < 45.0f * DEG2RAD && !walledFrom(target);
+
+        switch (state) {
+            case STATE_WAIT :
+                maxTurn = 10.0f * DEG2RAD * 30.0f;
+                if (canShoot) {
+                    int r = rand() & 3;
+                    return (r == 0) ? STATE_SHOOT1 : ((r == 1) ? STATE_SHOOT2 : STATE_AIM3);
+                }
+                return (targetDist > 2048.0f) ? STATE_RUN : STATE_WALK;
+
+            case STATE_WALK :
+                maxTurn = 6.0f * DEG2RAD * 30.0f;
+                if (canShoot)
+                    return (targetDist > 1536.0f) ? STATE_AIM4 : STATE_WAIT;
+                if (targetDist > 2048.0f)
+                    return STATE_RUN;
+                break;
+
+            case STATE_RUN :
+                maxTurn = 10.0f * DEG2RAD * 30.0f;
+                if (canShoot || targetDist < 1536.0f)
+                    return STATE_WALK;
+                break;
+
+            case STATE_AIM1 :
+            case STATE_AIM2 :
+            case STATE_AIM3 :
+            case STATE_AIM4 :
+                maxTurn = 6.0f * DEG2RAD * 30.0f;
+                if (!canShoot) return STATE_WAIT;
+                return (state == STATE_AIM1) ? STATE_SHOOT1 : ((state == STATE_AIM2) ? STATE_SHOOT2 : ((state == STATE_AIM3) ? STATE_SHOOT3A : STATE_SHOOT4A));
+
+            case STATE_SHOOT1 :
+            case STATE_SHOOT2 :
+            case STATE_SHOOT3A :
+            case STATE_SHOOT3B :
+            case STATE_SHOOT4A :
+            case STATE_SHOOT4B :
+                maxTurn = 6.0f * DEG2RAD * 30.0f;
+                fireTimer -= Core::deltaTime;
+                if (fireTimer <= 0.0f) {
+                    fireTimer = 0.35f;
+                    fireShot();
+                }
+                if (!canShoot)
+                    return STATE_WAIT;
+                break;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        if (flashTimer > 0.0f) {
+            flashTimer -= Core::deltaTime;
+            light.set(level, entity, getRoomIndex(), pos + getDir() * 128.0f - vec3(0.0f, 512.0f, 0.0f), vec3(0.75f, 0.5f, 0.12f), 2048.0f);
+        } else {
+            light.off(level, entity);
+        }
+        if (state == STATE_DEATH) {
+            animation.overrideMask = 0;
+            return;
+        }
+        turn(state == STATE_RUN || state == STATE_WALK, maxTurn);
+        Enemy::updatePosition();
+        setOverrides(true, jointChest, jointHead);
+        lookAt(target);
+    }
+};
+
+// TR3 Area 51 SWAT / London Mercenary (SWAT_GUN, LON_MERCENARY1): 45 HP, sustained SMG bursts (28 dmg every 6 ticks),
+// walk-and-shoot, dying burst (50% chance) (tomb3 swat.cpp).
+struct SwatGun : Enemy {
+    enum {
+        ANIM_INIT  = 12,
+        ANIM_DEATH = 19,
+    };
+
+    enum {
+        STATE_STOP   = 1,
+        STATE_WALK   = 2,
+        STATE_RUN    = 3,
+        STATE_WAIT   = 4,
+        STATE_SHOOT1 = 5,
+        STATE_SHOOT2 = 6,
+        STATE_DEATH  = 7,
+        STATE_AIM1   = 8,
+        STATE_AIM2   = 9,
+        STATE_AIM3   = 10,
+        STATE_SHOOT3 = 11,
+    };
+
+    bool  alerted;
+    bool  dyingBurst;
+    float maxTurn;
+    float fireTimer;
+    float flashTimer;
+    EffectLight light;
+
+    SwatGun(IGame *game, int entity)
+        : Enemy(game, entity, 45.0f, 102, 0.0f, 1.0f),
+          alerted(false), dyingBurst(false), maxTurn(0.0f), fireTimer(0.0f), flashTimer(0.0f) {
+        stepHeight =  256;
+        dropHeight = -512;
+        jointHead  = 7;
+        jointChest = 0;
+        ai         = AI_FIXED;
+        animation.setAnim(ANIM_INIT);
+    }
+
+    virtual ~SwatGun() {
+        light.off(level, entity);
+    }
+
+    int getHoySound() const {
+        return (getEntity().type == TR::Entity::ENEMY_LONDON_MERCENARY) ? SND_TR3_ENGLISH_HOY : SND_TR3_AMERICAN_HOY;
+    }
+
+    int getGunSound() const {
+        return (getEntity().type == TR::Entity::ENEMY_LONDON_MERCENARY) ? SND_TR3_OIL_SMG : SND_TR3_SWAT_SMG;
+    }
+
+    void fireShot(float dmg) {
+        if (!target || target->health <= 0.0f) return;
+        flashTimer = 0.12f;
+        game->playSound(getGunSound(), pos, Sound::PAN);
+        float hitChance = clamp(1.0f - targetDist / 8192.0f, 0.2f, 0.85f);
+        if (randf() < hitChance) {
+            target->hit(dmg, this);
+            game->playSound(SND_TR3_BULLETHIT, target->pos, Sound::PAN);
+            game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), target->pos - vec3(0.0f, 384.0f, 0.0f));
+        }
+    }
+
+    virtual int getStateGround() {
+        if (health <= 0.0f) {
+            if (state != STATE_DEATH) {
+                animation.setAnim(ANIM_DEATH);
+                dyingBurst = (rand() & 1) == 0;
+                dropCarried();
+            } else if (dyingBurst && animation.frameIndex >= 44 && animation.frameIndex <= 52 && (animation.frameIndex & 3) == 0) {
+                dyingBurst = false;
+                if (target && targetDist < 8192.0f && fabsf(targetAngle) < 45.0f * DEG2RAD && !walledFrom(target))
+                    fireShot(84.0f);
+            }
+            return STATE_DEATH;
+        }
+
+        if (!think(true))
+            return state;
+
+        if (!alerted && (targetDist < 1024.0f || (targetInView && !walledFrom(target)))) {
+            alerted = true;
+            game->playSound(getHoySound(), pos, Sound::PAN);
+        }
+
+        bool canShoot = target && target->health > 0.0f && targetDist < 8192.0f && fabsf(targetAngle) < 45.0f * DEG2RAD && !walledFrom(target);
+
+        switch (state) {
+            case STATE_STOP :
+            case STATE_WAIT :
+                maxTurn = 9.0f * DEG2RAD * 30.0f;
+                if (canShoot) {
+                    if (targetDist >= 3072.0f)
+                        return STATE_WALK;
+                    return ((rand() & 1) == 0) ? STATE_AIM1 : STATE_AIM3;
+                }
+                return (targetDist > 2048.0f) ? STATE_RUN : STATE_WALK;
+
+            case STATE_WALK :
+                maxTurn = 6.0f * DEG2RAD * 30.0f;
+                if (canShoot)
+                    return (targetDist < 3072.0f) ? STATE_STOP : STATE_AIM2;
+                if (targetDist > 2048.0f)
+                    return STATE_RUN;
+                break;
+
+            case STATE_RUN :
+                maxTurn = 9.0f * DEG2RAD * 30.0f;
+                if (canShoot || targetDist < 2048.0f)
+                    return STATE_WALK;
+                break;
+
+            case STATE_AIM1 :
+                maxTurn = 6.0f * DEG2RAD * 30.0f;
+                return canShoot ? STATE_SHOOT1 : STATE_STOP;
+
+            case STATE_AIM2 :
+                maxTurn = 6.0f * DEG2RAD * 30.0f;
+                return canShoot ? STATE_SHOOT2 : STATE_WALK;
+
+            case STATE_AIM3 :
+                maxTurn = 6.0f * DEG2RAD * 30.0f;
+                return canShoot ? STATE_SHOOT3 : STATE_STOP;
+
+            case STATE_SHOOT1 :
+            case STATE_SHOOT2 :
+            case STATE_SHOOT3 :
+                maxTurn = 6.0f * DEG2RAD * 30.0f;
+                fireTimer -= Core::deltaTime;
+                if (fireTimer <= 0.0f) {
+                    fireTimer = 0.2f; // 6 ticks at 30 Hz
+                    fireShot(28.0f);
+                }
+                if (!canShoot || targetDist > 3072.0f)
+                    return STATE_STOP;
+                break;
+        }
+        return state;
+    }
+
+    virtual void updatePosition() {
+        if (flashTimer > 0.0f) {
+            flashTimer -= Core::deltaTime;
+            light.set(level, entity, getRoomIndex(), pos + getDir() * 128.0f - vec3(0.0f, 512.0f, 0.0f), vec3(0.75f, 0.5f, 0.12f), 2560.0f);
+        } else {
+            light.off(level, entity);
+        }
+        if (state == STATE_DEATH) {
+            animation.overrideMask = 0;
+            return;
+        }
+        turn(state == STATE_RUN || state == STATE_WALK, maxTurn);
+        Enemy::updatePosition();
+        setOverrides(true, jointChest, jointHead);
+        lookAt(target);
+    }
+};
+
 #endif
