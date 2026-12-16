@@ -338,6 +338,9 @@ struct Lara : Character {
         ANIM_CRAWL_TO_HANG_END  = 302, // TR3: a frame that loops, the code catches the ledge from it
         ANIM_DUCK               = 222,
         ANIM_ALL4S              = 263,
+        ANIM_ALL4S2             = 264,
+        ANIM_ALL4_TURN_LEFT     = 269,
+        ANIM_ALL4_TURN_RIGHT    = 270,
     };
 
     // http://www.tombraiderforums.com/showthread.php?t=211681
@@ -4877,7 +4880,11 @@ struct Lara : Character {
 
         Quadbike *q = quad;
         if (q->isSubmerged()) {
-            dismountQuad(true);
+            // tomb3 quadbike.cpp:1167-1172: entering water or swamp explodes the quadbike and kills Lara
+            bool inWater = q->getRoom().flags.water;
+            q->explode();
+            dismountQuad(inWater);
+            hit(LARA_MAX_HEALTH + 1.0f, q, TR::HIT_EXPLOSION);
             return;
         }
 
@@ -4900,9 +4907,12 @@ struct Lara : Character {
             q->collide = 0;
         } else {
             int &goal = q->goal;
-            bool gas   = (input & (ACTION | FORTH)) != 0;
-            bool brake = (input & (JUMP | BACK)) != 0;
-            bool roll  = (input & (FORTH | BACK)) == (FORTH | BACK);
+            int  pid   = camera->cameraIndex;
+            bool gas   = (input & ACTION) != 0;
+            bool brake = (input & JUMP) != 0;
+            bool roll  = (input & (FORTH | BACK)) == (FORTH | BACK) || Input::state[pid][cRoll];
+            bool offL  = (input & LEFT)  != 0 || Input::state[pid][cLeft];
+            bool offR  = (input & RIGHT) != 0 || Input::state[pid][cRight];
 
             switch (s) {
                 case Quadbike::STATE_DRIVE :
@@ -4933,13 +4943,15 @@ struct Lara : Character {
                     break;
                 case Quadbike::STATE_FALL :
                     if (q->fallSpeed <= 0 || q->leftFall <= 0 || q->rightFall <= 0) {
-                        if (q->fallSpeed > QUAD_FATAL_FALL) {
-                            health = 0.0f;
-                            goal   = Quadbike::STATE_FALL_DEATH;
+                        if (q->fallSpeed > QUAD_FATAL_FALL && level->id != TR::LVL_TR3_HOUSE) {
+                            q->explode();
+                            dismountQuad(false);
+                            hit(LARA_MAX_HEALTH + 1.0f, q, TR::HIT_EXPLOSION);
+                            return;
                         } else {
                             goal = Quadbike::STATE_LAND;
                         }
-                    } else if (q->fallSpeed > QUAD_FATAL_FALL) {
+                    } else if (q->fallSpeed > QUAD_FATAL_FALL && level->id != TR::LVL_TR3_HOUSE) {
                         health = 0.0f;
                         goal   = Quadbike::STATE_FALL_DEATH;
                     }
@@ -4953,17 +4965,17 @@ struct Lara : Character {
                         break;
                     }
                     goal = Quadbike::STATE_STILL;
-                    if ((input & JUMP) || roll) {
-                        if ((input & RIGHT) && q->canGetOff(false)) {
+                    if (roll && q->speed == 0) {
+                        if (offR && q->canGetOff(false)) {
                             goal       = Quadbike::STATE_GET_OFF_R;
                             q->speed   = 0;
                             q->control = false;
-                        } else if ((input & LEFT) && q->canGetOff(true)) {
+                        } else if (offL && q->canGetOff(true)) {
                             goal       = Quadbike::STATE_GET_OFF_L;
                             q->speed   = 0;
                             q->control = false;
                         }
-                    } else if (gas || brake || q->speed != 0 || (input & (LEFT | RIGHT))) {
+                    } else if (gas || brake || q->speed != 0) {
                         goal = Quadbike::STATE_DRIVE;
                     }
                     break;
@@ -5950,10 +5962,10 @@ struct Lara : Character {
                     if (!(input & FORTH) && testCrawl(true)) TRY_STATE(STATE_CRAWL_BACK);
                     if (!(input & FORTH) && (input & ACTION) && animation.canSetState(STATE_CRAWL_TO_HANG) && testCrawlToHang())
                         return STATE_CRAWL_TO_HANG;
-                } else if (input & LEFT) {
-                    TRY_STATE(STATE_ALL4_TURN_LEFT);
-                } else if (input & RIGHT) {
-                    TRY_STATE(STATE_ALL4_TURN_RIGHT);
+                } else if ((input & LEFT) && (animation.index == ANIM_ALL4S || animation.index == ANIM_ALL4S2)) {
+                    return animation.setAnim(ANIM_ALL4_TURN_LEFT); // tomb3 lara_col_all4s: direct anim switch (no state-change entry)
+                } else if ((input & RIGHT) && (animation.index == ANIM_ALL4S || animation.index == ANIM_ALL4S2)) {
+                    return animation.setAnim(ANIM_ALL4_TURN_RIGHT);
                 }
                 return state;
             case STATE_CRAWL :

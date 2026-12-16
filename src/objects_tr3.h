@@ -852,9 +852,9 @@ struct Quadbike : Vehicle {
     }
 
     bool userControl(int input, int height, int &newPitch) {
-        // classic TR3: ACTION accelerates, JUMP brakes/reverses, DASH boosts; also support FORTH/BACK like Snowmobile
-        bool gas   = (input & (Character::ACTION | Character::FORTH)) != 0;
-        bool brake = (input & (Character::JUMP | Character::BACK)) != 0;
+        // original TR3 (tomb3 quadbike.cpp): IN_ACTION accelerates, IN_JUMP brakes/reverses, IN_SPRINT handbrake
+        bool gas   = (input & Character::ACTION) != 0;
+        bool brake = (input & Character::JUMP) != 0;
         bool boost = (input & Character::DASH) != 0;
         bool left  = (input & Character::LEFT) != 0;
         bool right = (input & Character::RIGHT) != 0;
@@ -870,10 +870,14 @@ struct Quadbike : Vehicle {
         bool pull = false;
         newPitch = speed + (height - y);
 
-        if ((left && !brake) || (right && brake))
-            turn = max(turn - QUAD_TURN, -QUAD_MAX_TURN);
-        if ((right && !brake) || (left && brake))
-            turn = min(turn + QUAD_TURN, QUAD_MAX_TURN);
+        // tomb3 quadbike.cpp:1212-1285: steering only applies while moving (speed > 0 or speed < 0), never in place
+        if (speed > 0) {
+            if (left)  turn = max(turn - QUAD_TURN, -QUAD_MAX_TURN);
+            if (right) turn = min(turn + QUAD_TURN,  QUAD_MAX_TURN);
+        } else if (speed < 0) {
+            if (right) turn = max(turn - QUAD_TURN, -QUAD_MAX_TURN);
+            if (left)  turn = min(turn + QUAD_TURN,  QUAD_MAX_TURN);
+        }
 
         // stationary handbrake turbo rev (hold DASH + gas while stopped, release DASH to burst forward)
         if (speed == 0 && boost && gas && !brake) {
@@ -906,9 +910,6 @@ struct Quadbike : Vehicle {
                 speed += QUAD_ACCEL * speed / (2 * maxSpeed) + QUAD_ACCEL / 2;
             else if (speed > maxSpeed + QUAD_SLOWDOWN)
                 speed -= QUAD_SLOWDOWN;
-            pull = true;
-        } else if (speed >= 0 && speed < QUAD_MIN_SPEED && (left || right)) {
-            speed = QUAD_MIN_SPEED;
             pull = true;
         } else if (speed > QUAD_SLOWDOWN) {
             speed -= QUAD_SLOWDOWN;
@@ -1005,7 +1006,7 @@ struct Quadbike : Vehicle {
         level->getSector(room, vec3(float(x), float(y - 16), float(z)));
         if (room >= 0 && room < level->roomsCount) {
             roomIndex = room;
-            if (level->rooms[roomIndex].flags.water) {
+            if (level->rooms[roomIndex].flags.water || level->rooms[roomIndex].flags.swamp) {
                 flags.unused |= FLAG_SUBMERGED;
                 speed         = 0;
                 stopSounds();
@@ -1013,6 +1014,20 @@ struct Quadbike : Vehicle {
         }
 
         collide = dead ? 0 : hit;
+    }
+
+    void explode() {
+        stopSounds();
+        flags.unused   |= FLAG_SUBMERGED;
+        visibleMask     = 0;
+        flags.invisible = true;
+        speed           = 0;
+        game->shakeCamera(0.8f);
+        game->playSound(TR::SND_EXPLOSION, pos, Sound::PAN);
+        game->addEntity(TR::Entity::EXPLOSION, getRoomIndex(), pos);
+        if (getRoom().flags.water)
+            game->addEntity(TR::Entity::WATER_SPLASH, getRoomIndex(), pos);
+        deactivate();
     }
 
     void mount(Character *lara) {
