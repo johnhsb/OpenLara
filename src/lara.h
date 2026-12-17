@@ -5401,10 +5401,16 @@ struct Lara : Character {
         return min(floor, int(info.floor));
     }
 
+    // the ceiling of the room and of the objects in it: a closed trap door over a ladder stops the climb (as in the
+    // original: GetCeiling takes the ceiling of the objects of the triggers, TrapDoorCeiling)
     int getClimbCeiling(int16 &room, int x, int y, int z) {
         vec3 p = vec3(float(x), float(y), float(z));
         TR::Room::Sector *sector = level->getSector(room, p);
-        return int(level->getCeiling(sector, p));
+        int ceiling = int(level->getCeiling(sector, p));
+
+        TR::Level::FloorInfo info;
+        getFloorInfo(room, p, info);
+        return max(ceiling, int(info.ceiling));
     }
 
     // probe points for the wall Lara faces: (x, z) is the last unit in front of the wall, (x + dx, z + dz) is inside the wall
