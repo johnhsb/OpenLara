@@ -7362,6 +7362,12 @@ namespace TR {
 
         bool isBlocked(int16 &roomIndex, const vec3 &pos) {
             Room::Sector *sector = getSector(roomIndex, pos);
+        // a block standing over a hole to the room under it (a rock in the water): under the floor of the block the
+        // sector is the one of the room under it, whose floor and ceiling (the one of the room above) leave it open,
+        // yet out of the height of that room it is in the block
+            const Room &room = rooms[roomIndex];
+            if (pos.y < room.info.yTop || pos.y > room.info.yBottom)
+                return true;
             return pos.y >= getFloor(sector, pos) || pos.y <= getCeiling(sector, pos);
         }
 

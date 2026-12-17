@@ -397,15 +397,36 @@ struct Camera : ICamera {
 
         TR::Room::Sector *sector = level->getSector(eye.room, eye.pos);
 
-        float floor = level->getFloor(sector, eye.pos) - 256;
+    // on its way to the clipped place the camera may cut through a corner into a block (turning about on the spot):
+    // above the ceiling or under the floor the view goes back from her to the wall, and inside a solid sector
+    // it goes straight to the clipped place, else its room is the one under the block and the view from there
+    // leaves out all that is above (as in the original: MoveCamera). Inside a block over the water the sector
+    // found is the one of the room under it, its ceiling the one of the room above: out of the height of that
+    // room the camera is in the block
+        float floor   = level->getFloor(sector, eye.pos);
+        float ceiling = level->getCeiling(sector, eye.pos);
+        const TR::Room &eyeRoom = level->rooms[eye.room];
+        if (eye.pos.y < ceiling || eye.pos.y > floor || eye.pos.y < eyeRoom.info.yTop || eye.pos.y > eyeRoom.info.yBottom) {
+            owner->trace(target, eye);
+            sector  = level->getSector(eye.room, eye.pos);
+            floor   = level->getFloor(sector, eye.pos);
+            ceiling = level->getCeiling(sector, eye.pos);
+        }
+        const TR::Room &tracedRoom = level->rooms[eye.room];
+        if (ceiling >= floor || eye.pos.y < tracedRoom.info.yTop || eye.pos.y > tracedRoom.info.yBottom) {
+            eye     = to;
+            sector  = level->getSector(eye.room, eye.pos);
+        }
+
+        floor = level->getFloor(sector, eye.pos) - 256;
 
         if (to.pos.y >= floor && eye.pos.y >= floor) {
             owner->trace(target, eye);
             sector = level->getSector(eye.room, eye.pos);
             floor  = level->getFloor(sector, eye.pos) - 256;
         }
-    
-        float ceiling = level->getCeiling(sector, eye.pos) + 256;
+
+        ceiling = level->getCeiling(sector, eye.pos) + 256;
         clipLift(floor, ceiling);
         if (floor < ceiling)
             floor = ceiling = (floor + ceiling) * 0.5f;
