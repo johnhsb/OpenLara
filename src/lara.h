@@ -8066,6 +8066,14 @@ struct Lara : Character {
                 stand = STAND_ONWATER;
             } else
                 stand = STAND_AIR;
+        } else if (stand == STAND_UNDERWATER && !getRoom().flags.water && waterLevel == 0.0f && waterDepth == 0.0f) {
+        // she swam out of the water sideways into a room with no water above or below her (over the edge of a
+        // waterfall): she falls, forward at the speed she swam (as in the original, LaraControl LARA_UNDERWATER: speed =
+        // fallspeed / 4, the step a frame of the swim)
+            animation.setAnim(ANIM_FALL_FORTH);
+            velocity = vec3(sinf(angle.y) * speed, 0.0f, cosf(angle.y) * speed);
+            angle.x = angle.z = 0.0f;
+            stand = STAND_AIR;
         }
         if (dozy) stand = STAND_UNDERWATER;
     }
