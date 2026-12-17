@@ -4609,6 +4609,17 @@ struct Lara : Character {
     int getClimbCeiling(int16 &room, int x, int y, int z) {
         vec3 p = vec3(float(x), float(y), float(z));
         TR::Room::Sector *sector = level->getSector(room, p);
+
+    // in a wall there is no ceiling: the tilt of the floor data of a wall sector doesn't count (as in the original
+    // TR3 GetCeiling; TR1 and TR2 took it, so a ladder by such a wall seemed to end at the feet and Lara let go of it)
+        const TR::Room::Sector *top = sector;
+        while (top->roomAbove != TR::NO_ROOM && !level->isSolidCeilingTriangle(top, x, z)) {
+            TR::Room &above = level->rooms[top->roomAbove];
+            top = above.getSector((x - above.info.x) / 1024, (z - above.info.z) / 1024);
+        }
+        if (top->ceiling == TR::NO_FLOOR)
+            return CLIMB_NO_HEIGHT;
+
         int ceiling = int(level->getCeiling(sector, p));
 
         TR::Level::FloorInfo info;
