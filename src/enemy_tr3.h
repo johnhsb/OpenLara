@@ -2285,7 +2285,10 @@ struct RaptorTR3 : Enemy {
     }
 
     virtual int getStateDeath() {
-        if (state == STATE_DEATH)
+    // the death animations of the model are of state 0, not of the death state (the original sets the state of the
+    // death on them): whether it dies goes by the animation, else each frame started a death animation again and the
+    // raptor never fell
+        if (animation.index == ANIM_DEATH_1 || animation.index == ANIM_DEATH_2)
             return state;
         return animation.setAnim(randControl() > 0x4000 ? ANIM_DEATH_1 : ANIM_DEATH_2);
     }
