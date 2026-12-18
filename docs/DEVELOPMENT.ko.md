@@ -350,6 +350,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | 막대 깡패 2가 뛰어내리다 사라짐 | 모델에 애니메이션이 27개뿐이라 27~30번이 다음 모델의 KILL을 가리킴 | 모델별 애니메이션 표를 먼저 덤프해 비교; 없는 동작은 막대 깡패 1에서 빌려 씀 | `110b721` |
 | 스프링보드 재무장 및 착지 방향 | OpenLara `Animation`에는 지속되는 목표 상태가 없음 | 매 프레임 `setState` 재요청; 착지 뒤 발사(앞으로 키 시 `ANIM_LANDING_RUN` 속도, 키 없으면 제자리 반복+낙하 피해), `STATE_OFF` 복귀(29프레임) 시 재무장 | `cfcc96e`, `e3bfa5d` |
 | `HEAVY` 트리거 카메라가 안 보임 | ① 라라가 매 프레임 `FOLLOW`로 되돌림 ② 앞선 시선 명령이 버려짐 ③ 고정 카메라를 `STATIC`에만 적용 | 트리거 명령을 모두 처리한 뒤 시선 적용, `MODE_HEAVY`도 고정 카메라로 처리 | `bd1ded9` |
+| TR3 *Coastal Village* 가시 구덩이 바퀴를 돌리면 선반이 닫히는 장면이 한 프레임만 보임 | 바퀴가 돌기 시작할 때 라라의 특수 애니메이션 중에 트리거를 발동. 카메라는 트리거를 매 프레임 다시 검사하지 않으면 `FOLLOW`로 돌아가는데, 특수 애니메이션 중에는 검사하지 않음 | 바퀴가 다 돌고 라라가 다시 선 뒤 일반 스위치처럼 발동(원작 `LaraAboveWater`는 특수 애니메이션 중 트리거를 검사하지 않고, `SwitchTrigger`는 스위치가 멈출 때까지 기다림) | `b2cf9dd` |
 
 ### 8.4 AI
 
@@ -643,7 +644,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | `ANTIPAD` | `pos.y == info.floor`일 때 비트 해제 (`flags.active &= ~mask`). |
 | `ANTITRIGGER` | TR2+ 전용. 라라 높이와 무관하게 섹터 위에서 비트 해제 (`flags.active &= ~mask`). |
 | `COMBAT` | 무기를 꺼내 준비한 상태(`wpnReady() && !emptyHands()`)일 때만 발동. |
-| `SWITCH` | 정지(`asNone`) 상태에서만 입력 허용. 동작 완료(`asInactive`) 및 `setTimer` 시 비트 토글(`^=`). `WHEEL_KNOB`은 `STATE_UP` 도달 시 1회 발동. |
+| `SWITCH` | 정지(`asNone`) 상태에서만 입력 허용. 동작 완료(`asInactive`) 및 `setTimer` 시 비트 토글(`^=`). `WHEEL_KNOB`(라라의 특수 애니메이션으로 돌림)도 다 돌고 라라가 다시 선 뒤 같은 방식으로 발동. |
 | `KEY` | `DETONATOR`는 `useDetonator()`로 분기; 일반 열쇠·퍼즐 구멍은 사용 완료(`asInactive`) 시 발동. |
 | `PICKUP` | 대상 픽업 엔티티가 이미 획득(`flags.invisible == true`)된 경우에만 발동. |
 | `DUMMY` | 실행하지 않고 즉시 반환(오브젝트 바닥 참조용). |

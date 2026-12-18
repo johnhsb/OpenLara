@@ -102,6 +102,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - Moving enemies overlapping another moving enemy within 3D `radius` in the same room cancel that frame's move in TR1/TR2 (`overlapsEnemy`), preventing hundreds-of-units push jumps; as in the original only one of the two waits (it tests the creatures ahead of it in the room's item list), so two overlapping enemies no longer both freeze in place (*Lost Valley* wolves)
 - Pulling the dagger from the Dragon halts its animation while sinking (preventing it from standing back up if pulled during resurrection and triggering a duplicate dagger scene/skeleton)
 - Trigger and `HEAVY` cameras retain their viewpoint properly; default FOV restores after cutscenes
+- An airlock wheel fires its trigger once it has turned and Lara stands again, as any switch: it fired as the wheel began to turn, in her special animation where no trigger is tested again, so its camera showed what it moved for a single frame (the shelves closing over the spike pit of TR3 *Coastal Village*)
 - The camera no longer stays inside solid blocks it cuts through while moving (`MoveCamera`: outside its room's height it moves back toward Lara to the wall), and a point inside a block standing over a hole to the room below counts as blocked for line of sight
 
 ---
