@@ -214,8 +214,12 @@ struct Enemy : Character {
 
         int room = getRoomIndex();
         float R2 = float(radius) * float(radius);
+    // the original tests only the creatures ahead of it in the item list of its room (M_GetBaddieOverlap stops at the
+    // creature itself): of two that overlap, one waits and the other goes on. Testing all of them stopped both for
+    // good (two wolves of Lost Valley ran on the spot and never came to Lara). The list holds the items of a
+    // level the last first, a creature waits for the ones after it
         for (Controller *c = Controller::first; c; c = c->next) {
-            if (c == this || !c->getEntity().isEnemy() || c->getRoomIndex() != room)
+            if (c == this || c->entity < entity || !c->getEntity().isEnemy() || c->getRoomIndex() != room)
                 continue;
             if (((Character*)c)->velocity.length2() == 0.0f)
                 continue;
