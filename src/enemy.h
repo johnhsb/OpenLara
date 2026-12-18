@@ -276,12 +276,12 @@ struct Enemy : Character {
         getFloorInfo(getRoomIndex(), pos, info);
 
     // blocked, slide along the wall instead of stopping dead (the corners of narrow passages)
-        if (!canEnter(info) && stand == STAND_GROUND) {
+        if (!canEnter(info, pos) && stand == STAND_GROUND) {
             vec3 slide[2] = { vec3(pos.x, pos.y, p.z), vec3(p.x, pos.y, pos.z) };
             for (int i = 0; i < 2; i++) {
                 TR::Level::FloorInfo slideInfo;
                 getFloorInfo(getRoomIndex(), slide[i], slideInfo);
-                if (canEnter(slideInfo)) {
+                if (canEnter(slideInfo, slide[i])) {
                     pos  = slide[i];
                     info = slideInfo;
                     break;
@@ -294,7 +294,7 @@ struct Enemy : Character {
             pos.y = info.floor;
         }
 
-        if (canEnter(info)) {
+        if (canEnter(info, pos)) {
             switch (stand) {
                 case STAND_GROUND : {
                     float fallSpeed = 2048.0f * Core::deltaTime;
@@ -346,8 +346,31 @@ struct Enemy : Character {
         return true;
     }
 
-    bool canEnter(const TR::Level::FloorInfo &info) {
-        return info.boxIndex != 0xFFFF && zone == getZones()[info.boxIndex] && !level->boxes[info.boxIndex].overlap.block;
+    // the box a walking creature is in: the one of the sector at the top of its body, as in the original
+    // (Creature_Animate), not the one at its feet: wading in shallow water (the swamps of TR3) its body is out of the
+    // water room and it is on the ground over it, the boxes of a water room are zones of their own apart from the ground
+    // around (the T-rex and the raptors of Crash Site wading into the swamp gave up on Lara and were shut in the water);
+    // a ceiling of the water half open to the room over it (split on its diagonal) is open to the body all over, it is
+    // wider than the sector half: the half that was not sent the T-rex of Crash Site on along the diagonal from the
+    // ground box to the water one and back, it stood still at the edge of the swamp
+    uint16 bodyBox(const vec3 &p, uint16 feetBox) {
+        if (feetBox == TR::NO_BOX || flying || stand == STAND_UNDERWATER || stand == STAND_ONWATER)
+            return feetBox;
+        int top = int(p.y + getBoundingBoxLocal().min.y);
+        int16 roomIndex = getRoomIndex();
+        TR::Room::Sector *s = level->getSector(roomIndex, vec3(p.x, p.y, p.z));
+        for (int i = 0; i < 8 && s->roomAbove != TR::NO_ROOM && top < s->ceiling * 256; i++) {
+            TR::Room &room = level->rooms[s->roomAbove];
+            s = room.getSector((int(p.x) - room.info.x) / 1024, (int(p.z) - room.info.z) / 1024);
+        }
+        return (s && s->boxIndex != TR::NO_BOX) ? s->boxIndex : feetBox;
+    }
+
+    bool canEnter(const TR::Level::FloorInfo &info, const vec3 &p) {
+        if (info.boxIndex == TR::NO_BOX)
+            return false;
+        uint16 b = bodyBox(p, info.boxIndex);
+        return zone == getZones()[b] && !level->boxes[b].overlap.block;
     }
 
     void setOverrides(bool active, int chest, int head) {
@@ -574,7 +597,10 @@ struct Enemy : Character {
         touchBits = 0;
 
         int zoneOld = zone;
-        updateZone();
+        if (updateZone()) {
+            box  = bodyBox(pos, box);
+            zone = getZones()[box];
+        }
 
         target = chooseTarget();
 
