@@ -1959,7 +1959,8 @@ struct Alligator : Fish {
 // TR3 Coastal Village Killer Whale (Orca): non-hostile underwater creature (DONT_TARGET in original OrcaControl).
 #define ORCA_RADIUS         341
 #define ORCA_DEPTH          204.0f
-#define ORCA_TURN           (2.0f * DEG2RAD)
+// the turns of the TR3 creatures are a frame of the original (maximum_turn), turn() takes them a second
+#define ORCA_TURN           (2.0f * DEG2RAD * 30.0f)
 #define ORCA_BUTT_RANGE     768.0f
 #define ORCA_FAR_RANGE      1536.0f
 #define ORCA_ROLL_ANGLE     (112.5f * DEG2RAD)
@@ -2067,8 +2068,8 @@ struct Orca : Fish {
 #define COMPY_DAMAGE            90.0f
 #define COMPY_TOUCH_MASK        0x0004
 #define COMPY_JOINT_HEAD        2
-#define COMPY_TURN_STOP         (3.0f * DEG2RAD)
-#define COMPY_TURN_RUN          (10.0f * DEG2RAD)
+#define COMPY_TURN_STOP         (3.0f * DEG2RAD * 30.0f)
+#define COMPY_TURN_RUN          (10.0f * DEG2RAD * 30.0f)
 
 struct Compy : Enemy {
 
@@ -2230,8 +2231,8 @@ struct Compy : Enemy {
 #define RAPTOR3_JOINT_JAW       22
 #define RAPTOR3_BITE_RANGE      600.0f
 #define RAPTOR3_LUNGE_RANGE     1536.0f
-#define RAPTOR3_TURN_WALK       (2.0f * DEG2RAD)
-#define RAPTOR3_TURN_RUN        (4.0f * DEG2RAD)
+#define RAPTOR3_TURN_WALK       (2.0f * DEG2RAD * 30.0f)
+#define RAPTOR3_TURN_RUN        (4.0f * DEG2RAD * 30.0f)
 
 struct RaptorTR3 : Enemy {
 
@@ -2384,8 +2385,8 @@ struct RaptorTR3 : Enemy {
 #define TREX3_TOUCH_MASK        0x3000
 #define TREX3_JOINT_JAW         13
 #define TREX3_BITE_RANGE        1500.0f
-#define TREX3_TURN_WALK         (2.0f * DEG2RAD)
-#define TREX3_TURN_RUN          (4.0f * DEG2RAD)
+#define TREX3_TURN_WALK         (2.0f * DEG2RAD * 30.0f)
+#define TREX3_TURN_RUN          (4.0f * DEG2RAD * 30.0f)
 
 struct TRexTR3 : Enemy {
 
@@ -2575,8 +2576,8 @@ struct TRexTR3 : Enemy {
 #define ARMY_SHOT_DAMAGE        28.0f
 #define ARMY_SHOOT_RANGE        3072.0f
 #define ARMY_RUN_RANGE          2048.0f
-#define ARMY_TURN_WALK          (5.0f * DEG2RAD)
-#define ARMY_TURN_RUN           (10.0f * DEG2RAD)
+#define ARMY_TURN_WALK          (5.0f * DEG2RAD * 30.0f)
+#define ARMY_TURN_RUN           (10.0f * DEG2RAD * 30.0f)
 #define ARMY_JOINT_GUN          7
 #define ARMY_JOINT_HEAD         9
 
@@ -2812,8 +2813,8 @@ struct ArmySMG : Enemy {
 #define LIZMAN_SWIPE_RANGE      768.0f
 #define LIZMAN_BITE_RANGE       1536.0f
 #define LIZMAN_GAS_RANGE        2560.0f
-#define LIZMAN_TURN_WALK        (10.0f * DEG2RAD)
-#define LIZMAN_TURN_RUN         (4.0f * DEG2RAD)
+#define LIZMAN_TURN_WALK        (10.0f * DEG2RAD * 30.0f)
+#define LIZMAN_TURN_RUN         (4.0f * DEG2RAD * 30.0f)
 
 struct LizardMan : Enemy {
 
