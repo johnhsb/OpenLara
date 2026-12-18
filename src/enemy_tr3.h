@@ -2260,6 +2260,7 @@ struct RaptorTR3 : Enemy {
         ai         = AI_FIXED;
         jointChest = 20;
         jointHead  = 21;
+        detours    = true;
     }
 
     virtual Character* chooseTarget() {
