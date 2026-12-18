@@ -2618,6 +2618,21 @@ namespace TR {
                    type == WAKE_BOAT || type == WAKE_SNOWMOBILE || type == FLAME_STREAM;
         }
 
+        // the objects the original draws with DrawDummyItem (nothing) that have a model in the level: a placeholder of the
+        // editor (the direction pyramid of the dart emitter, the black shield of the raptor emitter of Crash Site)
+        static bool isDummy(Version version, Type type) {
+            if (version & VER_TR3) {
+                switch (type) {
+                    case TRAP_DART_EMITTER   :
+                    case RESPAWN_RAPTOR      :
+                    case RESPAWN_TINNOS_WASP :
+                    case EARTHQUAKE          : return true;
+                    default : ;
+                }
+            }
+            return false;
+        }
+
         bool castShadow() const {
             return isLara() || isEnemy() || isVehicle() || isActor() || type == DART || type == TRAP_SWORD || type == ENEMY_WINSTON || type == ENEMY_WINSTON_CAMO;
         }

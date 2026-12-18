@@ -3281,6 +3281,9 @@ struct Level : IGame {
         if (controller->flags.invisible)
             return;
 
+        if (TR::Entity::isDummy(level.version, entity.type))
+            return;
+
         bool roomVisible = room.flags.visible;
         if (!roomVisible && entity.type == TR::Entity::ENEMY_PIRANHAS) {
             for (int i = 0; i < room.portalsCount; i++) {

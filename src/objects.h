@@ -395,12 +395,6 @@ struct TrapDartEmitter : Controller {
 
         updateAnimation(true);
     }
-
-    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
-        if (level->version & TR::VER_TR3) // TR3 DART_EMITTER uses DrawDummyItem (model 91 is an editor-only placeholder)
-            return;
-        Controller::render(frustum, mesh, type, caustics);
-    }
 };
 
 #define FLAME_HEAT_DAMAGE 90
