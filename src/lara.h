@@ -3618,6 +3618,20 @@ struct Lara : Character {
                                 game->playTrack(track);
                             break;
                         }
+
+                    // as in the original (TriggerNormalCDTrack): a track plays once for the code bits of its trigger (the
+                    // one shot bit among them), whatever the type of the trigger; it played again whenever any bit was
+                    // on, so standing on the trigger once the track was over (the ambient track back) played it again
+                    // and again (the stinger of the raptors of Crash Site)
+                        SaveState::ByteFlags &flags = level->state.tracks[track];
+                        bool once = info.trigInfo.once != 0;
+                        if ((flags.active & info.trigInfo.mask) == info.trigInfo.mask && (!once || flags.once))
+                            break;
+                        flags.active |= info.trigInfo.mask;
+                        if (once)
+                            flags.once = 1;
+                        game->playTrack(track);
+                        break;
                     }
 
                 // check trigger
