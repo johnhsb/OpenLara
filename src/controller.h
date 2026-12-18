@@ -1256,6 +1256,9 @@ struct Controller {
         }
     }
 
+    // the step of a foot on the ground of TR3 (AddFootprint): the sound of the material of the floor under it
+    virtual void cmdFootprint(bool left) {}
+
     virtual void updateAnimation(bool commands) {
         animation.update();
 
@@ -1292,7 +1295,9 @@ struct Controller {
                         int16 sfx = (*ptr++);
                         int fx    = sfx & 0x3FFF;
                         if (animation.isFrameActive(frame)) {
-                            if (cmd == TR::ANIM_CMD_EFFECT) {
+                            if (cmd == TR::ANIM_CMD_EFFECT && fx == 32 && (level->version & TR::VER_TR3)) {
+                                cmdFootprint((sfx & 0xC000) == 0x4000);
+                            } else if (cmd == TR::ANIM_CMD_EFFECT) {
                                 switch (fx) {
                                     case TR::Effect::ROTATE_180   : angle.x = -angle.x; angle.y = angle.y + PI; break;
                                     case TR::Effect::FLOOR_SHAKE  : game->setEffect(this, TR::Effect::Type(fx)); break;
@@ -1312,32 +1317,6 @@ struct Controller {
                                         break;
                                     if ((sfx & 0x4000) && inLiquid)
                                         break;
-                                }
-                                if ((level->version & TR::VER_TR3) && fx == 0 && getEntity().isLara()) {
-                                    static const int16 TR3_FOOTSTEPS[14] = {
-                                        288, // 0: mud
-                                        289, // 1: snow
-                                        290, // 2: sand
-                                        291, // 3: gravel
-                                        292, // 4: ice
-                                         17, // 5: water puddle
-                                          0, // 6: stone
-                                        293, // 7: wood
-                                        294, // 8: metal
-                                          0, // 9: marble
-                                        290, // 10: grass
-                                          0, // 11: concrete
-                                        293, // 12: old wood
-                                        294, // 13: old metal
-                                    };
-                                    if (getRoom().flags.swamp) {
-                                        fx = 288; // mud
-                                    } else {
-                                        int16 footRoom = getRoomIndex();
-                                        TR::Room::Sector *footSec = level->getSector(footRoom, pos);
-                                        if (footSec && footSec->material < COUNT(TR3_FOOTSTEPS))
-                                            fx = TR3_FOOTSTEPS[footSec->material];
-                                    }
                                 }
                                 game->playSound(fx, pos, Sound::PAN);
                             }

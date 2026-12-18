@@ -2761,9 +2761,23 @@ struct Lara : Character {
             case TR::Effect::MESH_SWAP_2    : 
             case TR::Effect::MESH_SWAP_3    : Character::cmdEffect(fx);
             case 26 : break; // TODO TR2 reset_hair
-            case 32 : break; // TODO TR3 footprint
             default : LOG("unknown effect command %d (anim %d)\n", fx, animation.index); ASSERT(false);
         }
+    }
+
+    // as in the original (AddFootprint): the floor is the one under the foot (left on the land flag, else right) and
+    // its material picks the step sound, stone, marble, concrete and puddles have none of their own; the plain step of
+    // the sound command plays besides it (a material step took its place before, from a table out of the order of the
+    // sounds: grass gave the gravel step)
+    virtual void cmdFootprint(bool left) {
+        static const int  SND_FOOTSTEPS_MUD = 288; // then ice, gravel, sand & grass, wood, snow, metal
+        static const int8 FOOT_SOUNDS[14]   = { 0, 5, 3, 2, 1, -1, -1, 4, 6, -1, 3, -1, 4, 6 };
+        vec3 foot = getJoint(left ? JOINT_LEG_L3 : JOINT_LEG_R3).pos;
+        int16 roomIndex = getRoomIndex();
+        TR::Room::Sector *s = level->getSector(roomIndex, foot);
+        if (!s || s->material >= COUNT(FOOT_SOUNDS) || FOOT_SOUNDS[s->material] < 0)
+            return;
+        game->playSound(SND_FOOTSTEPS_MUD + FOOT_SOUNDS[s->material], pos, Sound::PAN);
     }
 
     virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
