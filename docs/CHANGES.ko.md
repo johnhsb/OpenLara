@@ -181,7 +181,7 @@
 - **적**: `Monkey`(AI 마커·아이템 탈취), `Cobra`(독 공격), `Shiva`(석상 기상·정면 칼 방어 도탄 및 가산 블렌딩 `RicochetSpark` 불꽃·쌍검 드롭), `ENEMY_VULTURE`(TR2 `Crow` 재활용)
 - **Crash Site 생물**: 랩터와 콤피가 죽음 애니메이션을 끝까지 재생(레벨 데이터의 죽음 애니메이션 상태값이 달라 애니메이션 번호로 판정), 모든 TR3 생물이 원작의 프레임당 `maximum_turn`으로 회전, 라라에게 3초 동안 다가가지 못한 랩터는 다른 박스로 우회한 뒤 다시 시도, T-Rex가 킁킁대기 루프를 끝냄, 아군 병사는 활성화된 공룡만 상대(없으면 대기, 라라가 쏘기 전까지는 라라를 공격하지 않음)
 - **사운드**: 발소리는 애니메이션 사운드 명령의 기본 발소리와, 발걸음 이펙트(`AddFootprint`)에서 그 발 아래 바닥 재질의 소리를 함께 재생(원작 표, 돌·대리석·콘크리트·물웅덩이는 재질 소리 없음). 음악 트리거는 `TriggerNormalCDTrack`처럼 트리거 비트마다 한 번만 재생해, 곡이 끝난 뒤 트리거 위에 있어도 다시 나오지 않음 (Crash Site 랩터 등장 음악)
-- **오브젝트·함정·탈것**: `TorchFlame`, `SideFlame`(`PARTICLE_FIRE_4` 수평 화염 분사기), `PiranhaShoal`, `TRAP_WALL_KNIFE_BLADE`·`TRAP_SPIKES_VERT`(TR2 함정 재활용 + TR3 효과음), TR3 라라 몸 불꽃 렌더링 수정, `Quadbike`(`VEHICLE_QUADBIKE`, `Vehicle` 재활용 + 슬롯 11 애니메이션·터보 부스트·적 로드킬·침수 하차)
+- **오브젝트·함정·탈것**: `TorchFlame`, `SideFlame`(`PARTICLE_FIRE_4` 수평 화염 분사기), `PiranhaShoal`, `TRAP_WALL_KNIFE_BLADE`·`TRAP_SPIKES_VERT`(TR2 함정 재활용 + TR3 효과음), TR3 라라 몸 불꽃 렌더링 수정, `Quadbike`(`VEHICLE_QUADBIKE`, `Vehicle` 재활용 + 슬롯 11 애니메이션·터보 부스트·적 로드킬·침수 하차). *Coastal Village*·*Madubu Gorge* 바닥 가시는 트리거가 켜지면 솟아오름(`SpikeControl`의 `TriggerActive`. 레벨이 켜진 채로 시작하는 가시는 처음부터 솟아 있어, 구덩이 바닥에 묻혀 있던 문제 해결). 원작이 `DrawDummyItem`으로 처리하는 객체(다트·랩터·말벌 출현 지점, 지진)는 한 목록(`TR::Entity::isDummy`)에서 숨김. 자리표시 모델이 그려지던 문제 해결 (Crash Site 어두운 랩터 굴의 검은 방패)
 
 ---
 
