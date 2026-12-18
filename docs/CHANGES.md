@@ -80,6 +80,8 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - Lara cannot walk through enemies; dead T-Rex blocks movement; enemies behind closed doors cannot push or hit Lara (`walledFrom`)
 - Shimmying stops where the ledge slopes more than `1` click per block along the wall (the original stops where the hands are `60` apart in height), and a blocked shimmy keeps her where she hangs: on slopes of `3` and more the shimmy went on while she rose up (or sank down) along the slope
 - Objects and enemies do not push Lara while hanging, shimmying, climbing ladders, or pulling up (fixing closed doors underneath ledges pushing Lara off in *Emperor's Tomb*)
+- Swimming sideways out of a water room into a dry room (over the edge of a waterfall) makes Lara fall forward at her swimming speed instead of swimming on in the air (`LaraControl`)
+- Ladder climbs stop under closed trapdoors (the climb ceiling includes object ceilings such as `TrapDoorCeiling`), and shimmying sideways on a ladder next to a solid wall sector no longer reads the wall's tilted no-height ceiling as a gap, which made Lara let go with her feet
 - Wading stops at near-surface ledges and treats steep uphill slopes as walls; climbing out of water rejects steep slopes; water currents carry Lara cleanly across overlapping path boxes
 - Traps deal damage only when Lara is actually inside their room/bounds (`touchLara`)
 - Wall checks between two bodies test the floor at each step along the line so lower enemies on slopes are not falsely occluded
@@ -95,10 +97,12 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - Lara plays the hit sound once per enemy contact in TR2
 - Original aiming line of sight (`trace`), head-aim fallback when an enemy's chest is occluded, and deterministic path waypoints preventing corner pacing
 - Enemies rebuild their path after loading a save (saves store `targetBox` but not `path`, fixing enemies running toward stale waypoints in *Atlantean Stronghold*)
+- **Enemies in shallow water**: A walking enemy's box is taken from the sector at the top of its body rather than its feet (`Creature_Animate`), so an enemy wading in shallow water stays in the ground zone above the water and keeps chasing Lara instead of being shut in the water room's separate zone (TR3 Crash Site swamp T-Rex and raptors)
 - Wall clipping pushes enemies away from their **current sector edges** by `radius` instead of box ends, fixing enemies teleporting between opposite ends of long boxes
-- Moving enemies overlapping another moving enemy within 3D `radius` in the same room cancel that frame's move in TR1/TR2 (`overlapsEnemy`), preventing hundreds-of-units push jumps
+- Moving enemies overlapping another moving enemy within 3D `radius` in the same room cancel that frame's move in TR1/TR2 (`overlapsEnemy`), preventing hundreds-of-units push jumps; as in the original only one of the two waits (it tests the creatures ahead of it in the room's item list), so two overlapping enemies no longer both freeze in place (*Lost Valley* wolves)
 - Pulling the dagger from the Dragon halts its animation while sinking (preventing it from standing back up if pulled during resurrection and triggering a duplicate dagger scene/skeleton)
 - Trigger and `HEAVY` cameras retain their viewpoint properly; default FOV restores after cutscenes
+- The camera no longer stays inside solid blocks it cuts through while moving (`MoveCamera`: outside its room's height it moves back toward Lara to the wall), and a point inside a block standing over a hole to the room below counts as blocked for line of sight
 
 ---
 
@@ -149,7 +153,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 ## 5. Platforms & Builds
 
 - **Windows**: Visual Studio 64-bit MSVC build script, optional local certificate signing, `OpenLara.log` output, and PDB-symbolized crash stack traces + `OpenLara.dmp` minidumps
-- **Linux / WSL**: SDL2 GLES 3 build with automatic **GLES 2 fallback** for both window and context creation on GPUs without GLES 3 (such as Raspberry Pi 3 VideoCore IV under KMS/DRM), WSL GPU (`d3d12`) rendering with safe water quality cap, case-insensitive data lookup, safe audio drop when no audio device is available, bundled dependency checker/installer (`install-deps.sh`, also verifying runtime GBM/DRM/Mesa DRI libraries and `/dev/dri` access), and Ubuntu 22.04 CI builds targeting glibc 2.34+ (x64 & ARM64)
+- **Linux / WSL**: SDL2 GLES 3 build that opens a `1280×720` window on X11/Wayland desktops (`-f` for fullscreen; KMS/DRM stays fullscreen), with automatic **GLES 2 fallback** for both window and context creation on GPUs without GLES 3 (such as Raspberry Pi 3 VideoCore IV under KMS/DRM), WSL GPU (`d3d12`) rendering with safe water quality cap, case-insensitive data lookup, safe audio drop when no audio device is available, bundled dependency checker/installer (`install-deps.sh`, also verifying runtime GBM/DRM/Mesa DRI libraries and `/dev/dri` access), and Ubuntu 22.04 CI builds targeting glibc 2.34+ (x64 & ARM64)
 - **macOS**: Xcode project fixes (`MACOSX_DEPLOYMENT_TARGET=12.0`), Universal (arm64 + x86_64) build script, CLI level/position arguments, and F1–F12 + numpad input support
 - **Web**: Emscripten 7.0.1 WebGL2 build reading PC game data, deployed to GitHub Pages; **Open Game Folder** stores files locally in IndexedDB with no server required, plus `serve.py` for local serving and PC title artwork support
 - Quality settings read from config files are clamped to what the current hardware supports
