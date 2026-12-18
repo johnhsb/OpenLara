@@ -175,6 +175,7 @@
 
 - **라라 및 시스템**: 웅크리기·기어가기·전력질주, 천장 몽키 스윙, TR3 독 시스템(황녹색 맥동 체력바·지속 피해·구급약 해독), 21개 전 레벨 공식 퍼즐·열쇠·퀘스트 이름(`TOMBPC.DAT` 기준, 한글 글리프 601자 확장), `LARA_SKIN`과 분리된 `Lara::animModel` 복원 및 `Animation` 경계 검사·클램핑
 - **적**: `Monkey`(AI 마커·아이템 탈취), `Cobra`(독 공격), `Shiva`(석상 기상·정면 칼 방어 도탄 및 가산 블렌딩 `RicochetSpark` 불꽃·쌍검 드롭), `ENEMY_VULTURE`(TR2 `Crow` 재활용)
+- **Crash Site 생물**: 랩터와 콤피가 죽음 애니메이션을 끝까지 재생(레벨 데이터의 죽음 애니메이션 상태값이 달라 애니메이션 번호로 판정), 모든 TR3 생물이 원작의 프레임당 `maximum_turn`으로 회전, 라라에게 3초 동안 다가가지 못한 랩터는 다른 박스로 우회한 뒤 다시 시도, T-Rex가 킁킁대기 루프를 끝냄, 아군 병사는 활성화된 공룡만 상대(없으면 대기, 라라가 쏘기 전까지는 라라를 공격하지 않음)
 - **오브젝트·함정·탈것**: `TorchFlame`, `SideFlame`(`PARTICLE_FIRE_4` 수평 화염 분사기), `PiranhaShoal`, `TRAP_WALL_KNIFE_BLADE`·`TRAP_SPIKES_VERT`(TR2 함정 재활용 + TR3 효과음), TR3 라라 몸 불꽃 렌더링 수정, `Quadbike`(`VEHICLE_QUADBIKE`, `Vehicle` 재활용 + 슬롯 11 애니메이션·터보 부스트·적 로드킬·침수 하차)
 
 ---
