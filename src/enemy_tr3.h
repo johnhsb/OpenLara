@@ -2116,8 +2116,11 @@ struct Compy : Enemy {
         return -1;
     }
 
+    // the death animation of the model is of state 0, not of the death state (the original sets the state of the death
+    // on it): whether it dies goes by the animation, else each frame started the death animation again and the
+    // compsognathus stood still on its first frame
     virtual int getStateDeath() {
-        if (state == STATE_DEATH)
+        if (animation.index == ANIM_DEATH)
             return state;
         return animation.setAnim(ANIM_DEATH);
     }
