@@ -2665,7 +2665,15 @@ struct ArmySMG : Enemy {
                 best      = c;
             }
         }
-        return best;
+    // with no creature left to fight it looks at Lara but leaves her alone (as in the original: CreatureAIInfo takes Lara
+    // for an enemy of none, the mood is the one of a soldier with no enemy), no target at all crashed the game once the
+    // raptors around were dead
+        return best ? best : Enemy::chooseTarget();
+    }
+
+    // at peace with Lara till she hurts one of them
+    virtual bool hasEnemy() {
+        return hurtByLara || !target || target->getEntity().type != TR::Entity::LARA;
     }
 
     void fireBurst() {
@@ -2696,7 +2704,7 @@ struct ArmySMG : Enemy {
         if (!think(false))
             return state;
 
-        bool alive     = target && target->health > 0.0f;
+        bool alive     = target && target->health > 0.0f && hasEnemy();
         bool canShoot  = alive && targetInView && targetDist < ARMY_SHOOT_RANGE && !walledFrom(target);
 
         switch (state) {
