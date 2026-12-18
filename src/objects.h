@@ -1561,8 +1561,14 @@ struct TrapSpikes : Controller {
     }
 
     virtual void update() {
-        if ((level->id == TR::LVL_TR3_SHORE || level->id == TR::LVL_TR3_RAPIDS) && flags.active == TR::ACTIVE)
-            updateAnimation(true); // tomb3 traps.cpp:78-97: animated floor spikes in Coastal Village & Madubu Gorge
+    // the floor spikes of Coastal Village and Madubu Gorge rise out of the floor once their trigger is on and stay up
+    // (their animation ends on its last frame), as the original SpikeControl: isActive as TriggerActive, so the spikes
+    // the level starts on (reversed) rise at once, they stood sunk in the floor of their pit, a pit of no danger
+        if ((level->id == TR::LVL_TR3_SHORE || level->id == TR::LVL_TR3_RAPIDS) && isActive()) {
+            if (animation.frameIndex == 0 && animation.framePrev != 0) // at the frame base, once
+                game->playSound(level->id == TR::LVL_TR3_SHORE ? 259 : 34, pos, Sound::PAN); // SFX_SHIVA_SWORD_2, SFX_LARA_GETOUT
+            updateAnimation(true);
+        }
 
         if (getRoom().flags.water)
             return;
