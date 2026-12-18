@@ -333,6 +333,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | Club Thug 2 vanishes when jumping down | Model has only 27 anims; climb/drop (27–30) indexed into next model's KILL anim | Dump per-model anim tables first; borrow missing anims from Club Thug 1 (negative relative index works) | `110b721` |
 | Springboard re-arming & landing direction | OpenLara `Animation` has no persistent goal state | Re-request `setState` each frame; launch after landing (holding Forward uses `ANIM_LANDING_RUN` speed; no key bounces in place with fall damage) and re-arm when returning to `STATE_OFF` (29 frames) | `cfcc96e`, `e3bfa5d` |
 | `HEAVY` trigger camera not shown | ① Lara reset camera to `FOLLOW` every frame ② `CAMERA_TARGET` before `CAMERA_SWITCH` was dropped ③ Fixed position used only in `STATIC` | Defer `CAMERA_TARGET` until after command loop; treat `MODE_HEAVY` as fixed camera | `bd1ded9` |
+| Turning the wheel over the spike pit of TR3 *Coastal Village* shows the shelves closing for one frame only | The wheel fired its trigger as it began to turn, in Lara's special animation; the camera falls back to `FOLLOW` unless the trigger is tested again each frame, and nothing tests it in a special animation | Fire it as any switch once the wheel has turned and Lara stands again (the original `LaraAboveWater` tests no trigger in a special animation, `SwitchTrigger` waits for the switch to stop) | `b2cf9dd` |
 
 ### 8.4 Enemy AI
 
@@ -621,7 +622,7 @@ This section documents the **finalized technical behavior currently present in t
 | `ANTIPAD` | Fires when `pos.y == info.floor`; clears mask (`flags.active &= ~mask`). |
 | `ANTITRIGGER` | TR2+ sector-wide deactivation (`flags.active &= ~mask`) regardless of Lara's height. |
 | `COMBAT` | Fires only when weapons are drawn and ready (`wpnReady() && !emptyHands()`). |
-| `SWITCH` | Accepts input only when idle (`asNone`). On completion (`asInactive`), toggles mask (`^=`) when `setTimer` fires. `WHEEL_KNOB` fires once when reaching `STATE_UP`. |
+| `SWITCH` | Accepts input only when idle (`asNone`). On completion (`asInactive`), toggles mask (`^=`) when `setTimer` fires. `WHEEL_KNOB` (turned with Lara's special animation) fires the same way once it has turned and she stands again. |
 | `KEY` | Branches to `useDetonator()` for `DETONATOR`; otherwise activates when key/puzzle hole reaches `asInactive`. |
 | `PICKUP` | Fires only once the target pickup entity has been collected (`flags.invisible == true`). |
 | `DUMMY` | Returns immediately (used solely as an object floor reference). |
