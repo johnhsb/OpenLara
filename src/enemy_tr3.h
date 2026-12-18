@@ -2413,11 +2413,12 @@ struct TRexTR3 : Enemy {
     float maxTurn;
     float detectTimer; // counts down from 4s when Lara stands still / ducks without a flare
     int   sniffCount;
+    int   sniffNext;   // what the sniffing goes on to, chosen on the first frame of its loop and kept for the loop
     bool  hurtByLara;
     float contactTick;
 
     TRexTR3(IGame *game, int entity) : Enemy(game, entity, TREX3_HP, TREX3_RADIUS, TREX3_PIVOT, 1.0f),
-        maxTurn(0.0f), detectTimer(4.0f), sniffCount(3), hurtByLara(false), contactTick(0.0f) {
+        maxTurn(0.0f), detectTimer(4.0f), sniffCount(3), sniffNext(STATE_SNIFFEND), hurtByLara(false), contactTick(0.0f) {
         ai         = AI_FIXED;
         jointChest = 11;
         jointHead  = 12;
@@ -2552,16 +2553,18 @@ struct TRexTR3 : Enemy {
                     sniffCount--;
                 return STATE_SNIFFMID;
 
+            // the original sets the goal on the first frame and it stays: the next frames returned the state again, the
+            // end of the sniffing was forgotten and the T-rex sniffed on for ever
             case STATE_SNIFFMID :
                 maxTurn = 0.0f;
                 if (animation.frameIndex == 0) {
+                    sniffNext = STATE_SNIFFEND;
                     if ((randControl() & 1) && sniffCount > 0 && detectTimer <= 0.0f) {
                         sniffCount--;
-                        return STATE_SNIFFMID;
+                        sniffNext = STATE_SNIFFMID;
                     }
-                    return STATE_SNIFFEND;
                 }
-                break;
+                return sniffNext;
         }
         return state;
     }
