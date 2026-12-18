@@ -489,7 +489,7 @@ void print_help(int argc, char **argv) {
            argc ? argv[0] : "OpenLara");
     puts("-d [DIRECTORY]  directory where data files are");
     puts("-l [FILE]       load a specific level file");
-    puts("-f              start in fullscreen mode (desktop GL)");
+    puts("-f              start in fullscreen mode (else a window of 1280x720 on a desktop)");
     puts("-s, --load      load the latest save at once instead of the title menu");
     puts("-h              print this help");
 }
@@ -584,10 +584,19 @@ int main(int argc, char **argv) {
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
     /* In desktop GL, start in fullscreen when instructed to do so. */
-    /* In GLES, always start in fullscreen mode using the video mode currently in use. */
+    /* In GLES, a window of WIN_W x WIN_H on a desktop (X11, Wayland, WSLg: drawing the whole of a big screen in
+       software was slow), fullscreen with -f and where there is no desktop (KMS/DRM). */
 #ifdef _GAPI_GLES
-    sdl_window = SDL_CreateWindow(WND_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        sdl_displaymode.w, sdl_displaymode.h, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP);
+    const char *videoDriver = SDL_GetCurrentVideoDriver();
+    bool desktop = videoDriver && (!strcmp(videoDriver, "x11") || !strcmp(videoDriver, "wayland"));
+    if (desktop && !fullscreen) {
+        sdl_window = SDL_CreateWindow(WND_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            WIN_W, WIN_H, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
+    } else {
+        fullscreen = true;
+        sdl_window = SDL_CreateWindow(WND_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            sdl_displaymode.w, sdl_displaymode.h, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP);
+    }
 #else
     if (fullscreen) {
         sdl_window = SDL_CreateWindow(WND_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -605,8 +614,12 @@ int main(int argc, char **argv) {
         // a GPU of GLES 2 only (the VideoCore IV of a Raspberry Pi 3 and older) has none of GLES 3
         printf("SDL_CreateWindow (GLES 3): %s, trying GLES 2\n", SDL_GetError());
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-        sdl_window = SDL_CreateWindow(WND_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-            sdl_displaymode.w, sdl_displaymode.h, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP);
+        if (fullscreen)
+            sdl_window = SDL_CreateWindow(WND_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                sdl_displaymode.w, sdl_displaymode.h, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP);
+        else
+            sdl_window = SDL_CreateWindow(WND_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                WIN_W, WIN_H, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
     }
 #endif
     if (!sdl_window) {
