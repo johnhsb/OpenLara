@@ -841,6 +841,16 @@ struct Inventory {
         // the Seraph of the Deck comes along to Tibet and the monastery
         if ((level->id == TR::LVL_TR2_SKIDOO || level->id == TR::LVL_TR2_MONASTRY) && contains(TR::Entity::INV_PUZZLE_4) == -1)
             add(TR::Entity::INV_PUZZLE_4);
+
+        addLevelItems();
+    }
+
+    // the items the script gives at the start of a level that the level never takes away, given after any load too, so a
+    // save made without them gets them back: the Swamp Map of Crash Site (pickup_item_1 of the script, used nowhere)
+    void addLevelItems() {
+        TR::Level *level = game->getLevel();
+        if (level->id == TR::LVL_TR3_CRASH && contains(TR::Entity::INV_QUEST_ITEM_1) == -1)
+            add(TR::Entity::INV_QUEST_ITEM_1);
     }
 
     void addWeapons() {
@@ -1213,6 +1223,15 @@ struct Inventory {
     void controlItem(Item *item, ControlKey key) {
         TR::Level *level = game->getLevel();
 
+        // a map stays in view until Action is pressed again, then she uses it as any item
+        if (isShownItem(item->type)) {
+            if (key == cAction) {
+                game->invUse(playerIndex, item->type);
+                toggle();
+            }
+            return;
+        }
+
         if (item->type == TR::Entity::INV_PASSPORT) {
         // passport pages
             int oldValue = item->value;
@@ -1561,7 +1580,7 @@ struct Inventory {
         if (ready && chosen && phaseChoose == 1.0f && (!item->anim || item->anim->isEnded)) { // one with no model of the level has none
             TR::Entity::Type type = item->type;
             
-            switch (type) {
+            if (!isShownItem(type)) switch (type) {
                 case TR::Entity::INV_PASSPORT        :
                 case TR::Entity::INV_PASSPORT_CLOSED :
                 case TR::Entity::INV_MAP             :
@@ -2060,6 +2079,18 @@ struct Inventory {
         }
     }
 
+    // an item that stays chosen in view until a key, not used at once: the Swamp Map of Crash Site
+    bool isShownItem(TR::Entity::Type type) {
+        return type == TR::Entity::INV_QUEST_ITEM_1 && game->getLevel()->id == TR::LVL_TR3_CRASH;
+    }
+
+    // the turn of a chosen item from its rest pose: the drawn side of the Swamp Map of Crash Site is its back
+    float getChosenTurn(TR::Entity::Type type) {
+        if (isShownItem(type))
+            return PI;
+        return 0.0f;
+    }
+
     void renderPage(int page) {
         float phase = page == targetPage ? phasePage : (1.0f - phasePage);
 
@@ -2095,7 +2126,7 @@ struct Inventory {
             float rh = ringHeight;
 
             if (itemIndex == pageItemIndex[page] && (chosen || phaseChoose > 0.0f)) {
-                ia *= 1.0f - phaseChoose;
+                ia = ia * (1.0f - phaseChoose) + getChosenTurn(item->type) * phaseChoose;
                 rh -=  128 * phaseChoose;
                 rd +=  296 * phaseChoose;
             }

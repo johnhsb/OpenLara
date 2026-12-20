@@ -1394,6 +1394,8 @@ struct Level : IGame {
             parseSaveSlot(slot);
             if (!slot.isCheckpoint()) // a level start: give again what the script gives, the load took it away
                 inventory->addStartItems();
+            else
+                inventory->addLevelItems();
             loadSlot = -1;
         }
 
