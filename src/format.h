@@ -305,7 +305,7 @@
     E( WAKE_BOAT             ) \
     E( WAKE_SNOWMOBILE       ) \
     E( SNOWMOBILE_BELT       ) \
-    E( WHEEL_KNOB            ) \
+    E( AIRLOCK_SWITCH        ) \
     E( SWITCH_BIG            ) \
     E( PROPELLER_WATER       ) \
     E( PROPELLER_AIR         ) \
@@ -596,7 +596,7 @@
     E( __TRAP_SPIKES_WALL    ) \
     E( TR3_SPRING_BOARD      ) \
     E( TRAP_SPIKES_VERT      ) \
-    E( __WHEEL_KNOB          ) \
+    E( WHEEL_SWITCH          ) \
     E( __SWITCH_BIG          ) \
     E( TR3_FAN               ) \
     E( TR3_SMALL_FAN         ) \
@@ -2313,7 +2313,6 @@ namespace TR {
                 REMAP_3( TRAP_ICICLES         );
                 REMAP_3( TRAP_SPIKES_WALL     );
                 case Entity::TR3_SPRING_BOARD : return Entity::JUMPPAD;
-                REMAP_3( WHEEL_KNOB           );
                 REMAP_3( SWITCH_BIG           );
                 case Entity::TR3_SWING_BOX    : return Entity::TRAP_SWING_BOX;
                 REMAP_3( UI_FRAME             );

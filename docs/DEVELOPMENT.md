@@ -350,6 +350,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | Springboard re-arming & landing direction | OpenLara `Animation` has no persistent goal state | Re-request `setState` each frame; launch after landing (holding Forward uses `ANIM_LANDING_RUN` speed; no key bounces in place with fall damage) and re-arm when returning to `STATE_OFF` (29 frames) | `cfcc96e`, `e3bfa5d` |
 | `HEAVY` trigger camera not shown | ① Lara reset camera to `FOLLOW` every frame ② `CAMERA_TARGET` before `CAMERA_SWITCH` was dropped ③ Fixed position used only in `STATIC` | Defer `CAMERA_TARGET` until after command loop; treat `MODE_HEAVY` as fixed camera | `bd1ded9` |
 | Turning the wheel over the spike pit of TR3 *Coastal Village* shows the shelves closing for one frame only | The wheel fired its trigger as it began to turn, in Lara's special animation; the camera falls back to `FOLLOW` unless the trigger is tested again each frame, and nothing tests it in a special animation | Fire it as any switch once the wheel has turned and Lara stands again (the original `LaraAboveWater` tests no trigger in a special animation, `SwitchTrigger` waits for the switch to stop) | `b2cf9dd` |
+| TR2 airlock: the wheel moves back alone and a bare door stands until Lara lets go | The TR2 airlock and the TR3 wheel shared one type (`WHEEL_KNOB`), so the TR3 fix also held back the airlock door | Two types as the original: `AIRLOCK_SWITCH` (`O_SWITCH_TYPE_AIRLOCK`, fires as the wheel leaves its first state) and `WHEEL_SWITCH` (`O_SWITCH_TYPE_WHEEL`, fires as any switch); check TRX for which object a shared OpenLara type really is | `874dd4e` |
 
 ### 8.4 Enemy AI
 
@@ -603,7 +604,7 @@ This section documents the **finalized technical behavior currently present in t
   * `hitTouch` ensures enemy contact triggers `TR::SND_HIT` once per contact until separation; directional flinch (`hitDir`) is kept TR1-only; TR3 skips hit-flinch for enemies with bounding height `<= 256`.
   * TR2/TR3 keys stay invisible in Lara's hand and appear directly seated in the keyhole at `KEY_FRAME(110)` using automatic PCA/eigen mesh alignment (`KeyItemInv::initPose`).
   * Switches accept input only at rest (`flags.state == asNone`).
-  * Added TR2 special interactions (`LARA_SPEC`): **Airlock Wheel** (`WHEEL_KNOB`), **Detonator** (`DETONATOR`), **Gong**, **Dragon Dagger Pull**, and level start/ending sequences.
+  * Added TR2 special interactions (`LARA_SPEC`): **Airlock Wheel** (`AIRLOCK_SWITCH`), **Detonator** (`DETONATOR`), **Gong**, **Dragon Dagger Pull**, and level start/ending sequences.
   * `useItem()` defaults to `true` so unusable quest items are never consumed by accident.
 
 ### 12.4 Enemy AI, Movement & Collision
@@ -643,7 +644,7 @@ This section documents the **finalized technical behavior currently present in t
 | `ANTIPAD` | Fires when `pos.y == info.floor`; clears mask (`flags.active &= ~mask`). |
 | `ANTITRIGGER` | TR2+ sector-wide deactivation (`flags.active &= ~mask`) regardless of Lara's height. |
 | `COMBAT` | Fires only when weapons are drawn and ready (`wpnReady() && !emptyHands()`). |
-| `SWITCH` | Accepts input only when idle (`asNone`). On completion (`asInactive`), toggles mask (`^=`) when `setTimer` fires. `WHEEL_KNOB` (turned with Lara's special animation) fires the same way once it has turned and she stands again. |
+| `SWITCH` | Accepts input only when idle (`asNone`). On completion (`asInactive`), toggles mask (`^=`) when `setTimer` fires. The TR3 wheel `WHEEL_SWITCH` (turned with Lara's special animation) fires the same way once it has turned and she stands again. The TR2 airlock `AIRLOCK_SWITCH` fires once, as soon as its wheel turns (tested in `updateExtra`), so its door opens with the wheel. |
 | `KEY` | Branches to `useDetonator()` for `DETONATOR`; otherwise activates when key/puzzle hole reaches `asInactive`. |
 | `PICKUP` | Fires only once the target pickup entity has been collected (`flags.invisible == true`). |
 | `DUMMY` | Returns immediately (used solely as an object floor reference). |
