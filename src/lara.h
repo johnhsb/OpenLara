@@ -522,6 +522,7 @@ struct Lara : Character {
     Snowmobile        *skidoo;
     float             skidooGunTime;
     DetonatorBox      *detonator;
+    Switch            *airlock;     // the TR2 airlock Lara turns, till its trigger goes off
     bool              startAnim;    // the level starts with the special animation
     bool              extraAnim;   // playing one of the special animations (LARA_SPEC)
     int               extraState;  // the state it goes to, -1 once there
@@ -784,6 +785,7 @@ struct Lara : Character {
         keyHole     = NULL;
         keyItem     = NULL;
         detonator   = NULL;
+        airlock     = NULL;
         extraAnim   = false;
         extraState  = -1;
         startAnim   = level->id == TR::LVL_TR2_RIG || level->id == TR::LVL_TR2_HOUSE;
@@ -990,6 +992,7 @@ struct Lara : Character {
         if (extraAnim) {
             extraAnim = false;
             detonator = NULL;
+            airlock   = NULL;
             animation.setModel(getModel());
             animation.setAnim(ANIM_STAND);
         }
@@ -1115,6 +1118,7 @@ struct Lara : Character {
         boat    = NULL;
         skidoo  = NULL;
         detonator = NULL;
+        airlock   = NULL;
         extraAnim = false;
         if (ownModel)
             animation.setModel(getModel());
@@ -3133,10 +3137,22 @@ struct Lara : Character {
             case TR::Level::Trigger::SWITCH : {
                 Switch *controller = (Switch*)level->entities[info.trigCmd[cmdIndex++].args].controller;
 
+                // the TR2 airlock goes off once, as soon as its wheel turns (Switch_Trigger fires it as the wheel
+                // leaves its first state), so the door opens with it; the TR3 wheel fires below as any switch,
+                // once it has turned and Lara stands again
+                if (controller->getEntity().type == TR::Entity::AIRLOCK_SWITCH) {
+                    if (controller != airlock || controller->state != Switch::STATE_UP) {
+                        useAirlock(controller);
+                        return;
+                    }
+                    airlock = NULL;
+                    break;
+                }
+
                 // only a switch at rest takes a press (Item_IsInactive in the original): one that has
                 // finished moving fires its trigger below first, else a press in that frame would swallow
                 // the toggle of its return and leave the items of a timed switch inverted for good
-                if (controller->flags.state == TR::Entity::asNone && controller->getEntity().type == TR::Entity::WHEEL_KNOB) {
+                if (controller->flags.state == TR::Entity::asNone && controller->getEntity().type == TR::Entity::WHEEL_SWITCH) {
                     useAirlock(controller);
                 } else if (controller->flags.state == TR::Entity::asNone) {
                     limit = state == STATE_STOP ? (controller->getEntity().type == TR::Entity::SWITCH_BUTTON ? &TR::Limits::SWITCH_BUTTON : &TR::Limits::SWITCH) : &TR::Limits::SWITCH_UNDERWATER;
@@ -4005,8 +4021,9 @@ struct Lara : Character {
         return true;
     }
 
-    // Lara turns the wheel of an airlock, it turns once; its trigger goes off as of any switch once it has turned and she
-    // stands again (the original tests no trigger in a special animation), and then holds its camera on what it opens
+    // Lara turns the wheel of a TR2 airlock (AIRLOCK_SWITCH) or a TR3 wheel (WHEEL_SWITCH), it turns once. The airlock
+    // fires its trigger as the wheel turns (updateExtra tests it then); the wheel fires as any switch once it has turned
+    // and she stands again (the original tests no trigger in a special animation), and then holds its camera on what it opens
     void useAirlock(Switch *wheel) {
         if (wheel->state != Switch::STATE_DOWN || wheel->flags.state != TR::Entity::asNone)
             return;
@@ -4014,6 +4031,8 @@ struct Lara : Character {
             return;
         if (!extraStart(LARA_EXTRA_AIRLOCK))
             return;
+        if (wheel->getEntity().type == TR::Entity::AIRLOCK_SWITCH)
+            airlock = wheel;
         wheel->activate();
     }
 
@@ -4071,12 +4090,16 @@ struct Lara : Character {
             camera->distance = 3072.0f;
         }
 
+        if (airlock && airlock->state == Switch::STATE_UP)
+            checkTrigger(this, false); // the TR2 airlock wheel turns: its door opens with it
+
         if (extraState < 0 && animation.state == 0) { // back to the breath, done
             extraAnim = false;
             if (camera->mode == Camera::MODE_CUTSCENE) // the cinematic of the special animation ends with it (as in the original)
                 camera->mode = Camera::MODE_FOLLOW;
             animation.setModel(getModel());
             animation.setAnim(ANIM_STAND);
+            airlock = NULL;
             if (detonator) { // the key trigger goes off now, then the box is spent
                 detonator->flags.state  = TR::Entity::asInactive;
                 detonator->flags.active = TR::ACTIVE;
