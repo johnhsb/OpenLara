@@ -48,6 +48,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 
 ### Progression
 - Script-granted starting items (the Seraph in Tibet/Monastery, Home Key, pistols after weapon-stripped levels) are preserved across level transitions and level-start saves
+- The start of a level gives and takes what the script of the original does: *The Great Wall* starts with the shotgun, a medipack of each kind and two flares (TR3 *Jungle* with the medipacks and flares), the Nevada prison leaves a small medipack. A level that takes the guns takes only what its script names: *Natla's Mines* the guns and the scion (Lara keeps her ammo and medipacks), the *Offshore Rig* the guns (ammo, medipacks and flares stay, the ammo of a gun as its boxes), the house and the Nevada prison everything but the artefacts, and *RX-Tech Mines* the artefacts
 - Collecting all 3 secrets awards level-specific secret rewards, plays the secret chime (`TRACK_TR2_SECRET`), and shows TR2 level statistics and original script level names
 - Level start cutscenes (Offshore Rig cell wakeup, Home Sweet Home), and *Home Sweet Home* ending sequence (`KillToComplete`)
 - PC music pack (`music/TrackNN.ogg`) playback and ambient sounds (birds, water drops, clock chimes, doorbells, alarms)

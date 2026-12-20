@@ -635,7 +635,8 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 * **플립맵과 플립 효과**: `Level::flipMap()`은 용암 면·블록 갱신과 함께 `bodiesFall = true`를 설정합니다. 트리거에 플립 명령이 포함된 경우(`canFlip`) 실제로 플립이 발생했을 때(`needFlip`)만 `Action::EFFECT`를 실행합니다. TR2 효과 5~10번은 `TR2_FLOOD`~`TR2_SET_CHANGE`로 재매핑되며, 시간제/반복 효과음은 `stopEffectSound()`로 정리됩니다.
 * **`CAMERA_TARGET` 지연 적용**: 명령 루프에서 타깃만 기록해 두고 모든 트리거 명령 처리 후 카메라가 `MODE_STATIC`/`MODE_HEAVY`일 때 반영해 명령 순서 의존성을 제거했습니다.
 * **레벨 진행 및 데이터 보정**:
-  * **시작 아이템 (`addStartItems`)**: 비어 있지 않은 레벨의 권총, `LVL_TR2_HOUSE`의 저택 열쇠(`KEY_ITEM_1`), `SKIDOO`/`MONASTRY`의 세라프(`PUZZLE_4`)를 레벨 시작 세이브 로드 시에도 복원합니다. `QUEST_ITEM_1/2`는 다음 레벨로 이월하지 않습니다.
+  * **시작 아이템 (`addStartItems`)**: 비어 있지 않은 레벨의 권총, `LVL_TR2_HOUSE`의 저택 열쇠(`KEY_ITEM_1`), `SKIDOO`/`MONASTRY`의 세라프(`PUZZLE_4`)를 레벨 시작 세이브 로드 시에도 복원하고, 첫 레벨의 스크립트 `give_item`(TR2 `WALL` 샷건·메디팩·조명탄 2개, TR3 `JUNGLE` 메디팩·조명탄 2개)과 `LVL_TR3_COMPOUND`의 작은 메디팩을 줍니다. 이 지급은 레벨 시작 세이브의 아이템에 더해지므로, 세이브(이전 레벨에서 기록)에는 들어가면 안 됩니다. `QUEST_ITEM_1/2`는 다음 레벨로 이월하지 않습니다.
+  * **시작 시 제거 (`Inventory::keepsAtStart`)**: 다음 레벨의 시작 세이브에서 그 스크립트가 빼는 것을 제외합니다(`remove_weapons`: `TR::isEmptyLevel`의 레벨, `remove_ammo`/`remove_flares`/`remove_medipacks`: TR2 `HOUSE`·TR3 `COMPOUND`, `remove_scions`: TR1 `10A` 스키온·TR3 `MINES` 유물). 총은 탄약을 품은 채 저장되므로, 탄약은 남기고 총만 빼는 레벨에서는 탄약 아이템 `탄 수 / 상자당 탄 수`개로 기록합니다.
   * **TR2 비밀**: 바닥 `Action::SECRET`을 무시하고 `SECRET_1..3` 드래곤 픽업 시 `saveStats.secrets` 기록 + `TRACK_TR2_SECRET(47)` 재생, 3개 모두 수집 시 레벨별 보상(`giveSecretReward()`)을 즉시 지급합니다.
   * **시작·엔딩 연출**: `--pos` 미지정 새 레벨 시작 시 `LARA_EXTRA_START`/`START_HOUSE`(단검 메시 스왑 + `PUZZLE_1`)를 재생합니다. `LVL_TR2_HOUSE`에서는 `CombatEnd`가 보스 제외 모든 적 전멸 시 샷건 보스를 활성화하고, 보스 사망 150틱 후 샤워 엔딩(`LARA_EXTRA_END_HOUSE` + `EndShotgun`)을 실행해 게임을 완료합니다.
   * **바닥·포맷 보정**: `fixFloorData()`가 황제의 무덤(`LVL_TR2_EMPRTOMB`) 방 91의 누락된 용암 6칸을 자동 패치하며, `isPickup()`에 `QUEST_ITEM_1/2`를 포함하고, TR3 `boxIndex == 0x7FF`를 `NO_BOX`로 매핑합니다.
