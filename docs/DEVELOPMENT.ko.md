@@ -335,6 +335,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | 스프링보드 재무장 및 착지 방향 | OpenLara `Animation`에는 지속되는 목표 상태가 없음 | 매 프레임 `setState` 재요청; 착지 뒤 발사(앞으로 키 시 `ANIM_LANDING_RUN` 속도, 키 없으면 제자리 반복+낙하 피해), `STATE_OFF` 복귀(29프레임) 시 재무장 | `cfcc96e`, `e3bfa5d` |
 | `HEAVY` 트리거 카메라가 안 보임 | ① 라라가 매 프레임 `FOLLOW`로 되돌림 ② 앞선 시선 명령이 버려짐 ③ 고정 카메라를 `STATIC`에만 적용 | 트리거 명령을 모두 처리한 뒤 시선 적용, `MODE_HEAVY`도 고정 카메라로 처리 | `bd1ded9` |
 | TR3 *Coastal Village* 가시 구덩이 바퀴를 돌리면 선반이 닫히는 장면이 한 프레임만 보임 | 바퀴가 돌기 시작할 때 라라의 특수 애니메이션 중에 트리거를 발동. 카메라는 트리거를 매 프레임 다시 검사하지 않으면 `FOLLOW`로 돌아가는데, 특수 애니메이션 중에는 검사하지 않음 | 바퀴가 다 돌고 라라가 다시 선 뒤 일반 스위치처럼 발동(원작 `LaraAboveWater`는 특수 애니메이션 중 트리거를 검사하지 않고, `SwitchTrigger`는 스위치가 멈출 때까지 기다림) | `b2cf9dd` |
+| TR2 에어록: 바퀴만 먼저 뒤로 빠지고 바퀴 없는 문짝이 라라가 손을 뗄 때까지 남음 | TR2 에어록과 TR3 바퀴가 한 타입(`WHEEL_KNOB`)이라 TR3 수정이 에어록 문까지 늦춤 | 원작처럼 두 타입으로 분리: `AIRLOCK_SWITCH`(`O_SWITCH_TYPE_AIRLOCK`, 바퀴가 첫 상태를 벗어날 때 발동)와 `WHEEL_SWITCH`(`O_SWITCH_TYPE_WHEEL`, 일반 스위치처럼 발동). 공유 타입이 원작에서 어떤 오브젝트인지 TRX로 확인할 것 | `874dd4e` |
 
 ### 8.4 AI
 
@@ -583,7 +584,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
   * `hitTouch`로 적 접촉당 피격음(`TR::SND_HIT`)을 1회만 재생합니다. 방향별 움찔(`hitDir`)은 TR1 전용이며, TR3에서는 높이 `<= 256`인 작은 적에 대한 움찔을 생략합니다.
   * TR2/TR3 열쇠는 손 정렬 대신 구멍 위치에서 `KEY_FRAME(110)`에 나타나며 `KeyItemInv::initPose()`로 모델 모양에 맞춰 자동 정렬됩니다.
   * 스위치는 완전 정지(`asNone`) 상태에서만 눌립니다.
-  * TR2 특수 상호작용(`LARA_SPEC`): **에어록 휠**(`WHEEL_KNOB`), **기폭 장치**(`DETONATOR`), **징**, **드래곤 단검 뽑기**, 레벨 시작·엔딩 연출 구현.
+  * TR2 특수 상호작용(`LARA_SPEC`): **에어록 휠**(`AIRLOCK_SWITCH`), **기폭 장치**(`DETONATOR`), **징**, **드래곤 단검 뽑기**, 레벨 시작·엔딩 연출 구현.
   * `useItem()` 기본 반환값을 `true`로 두어 사용처가 아닌 곳에서 퀘스트 아이템이 사라지지 않습니다.
 
 ### 12.4 적 AI, 움직임 및 충돌 판정
@@ -623,7 +624,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | `ANTIPAD` | `pos.y == info.floor`일 때 비트 해제 (`flags.active &= ~mask`). |
 | `ANTITRIGGER` | TR2+ 전용. 라라 높이와 무관하게 섹터 위에서 비트 해제 (`flags.active &= ~mask`). |
 | `COMBAT` | 무기를 꺼내 준비한 상태(`wpnReady() && !emptyHands()`)일 때만 발동. |
-| `SWITCH` | 정지(`asNone`) 상태에서만 입력 허용. 동작 완료(`asInactive`) 및 `setTimer` 시 비트 토글(`^=`). `WHEEL_KNOB`(라라의 특수 애니메이션으로 돌림)도 다 돌고 라라가 다시 선 뒤 같은 방식으로 발동. |
+| `SWITCH` | 정지(`asNone`) 상태에서만 입력 허용. 동작 완료(`asInactive`) 및 `setTimer` 시 비트 토글(`^=`). TR3 바퀴 `WHEEL_SWITCH`(라라의 특수 애니메이션으로 돌림)도 다 돌고 라라가 다시 선 뒤 같은 방식으로 발동. TR2 에어록 `AIRLOCK_SWITCH`는 바퀴가 돌기 시작하자마자 한 번 발동(`updateExtra`에서 검사)해 문이 바퀴와 함께 열림. |
 | `KEY` | `DETONATOR`는 `useDetonator()`로 분기; 일반 열쇠·퍼즐 구멍은 사용 완료(`asInactive`) 시 발동. |
 | `PICKUP` | 대상 픽업 엔티티가 이미 획득(`flags.invisible == true`)된 경우에만 발동. |
 | `DUMMY` | 실행하지 않고 즉시 반환(오브젝트 바닥 참조용). |
