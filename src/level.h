@@ -211,18 +211,21 @@ struct Level : IGame {
                 if (!TR::Entity::isPickup(TR::Level::convFromInv(invItem->type)))
                     continue;
 
+                TR::Entity::Type type  = invItem->type;
+                int              count = invItem->count;
+
                 if (!checkpoint) {
-                    if (!TR::Entity::isCrossLevelItem(TR::Level::convFromInv(invItem->type)))
+                    if (!TR::Entity::isCrossLevelItem(TR::Level::convFromInv(type)))
                         continue;
-                    if (TR::isEmptyLevel(id))
+                    if (!inventory->keepsAtStart(id, type, count)) // what the next level takes away as it starts
                         continue;
                 }
 
                 SaveItem *item = (SaveItem*)ptr;
                 ptr += sizeof(*item);
 
-                item->type  = invItem->type;
-                item->count = invItem->count;
+                item->type  = type;
+                item->count = count;
 
                 (*itemsCount)++;
             }

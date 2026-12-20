@@ -842,6 +842,19 @@ struct Inventory {
         if ((level->id == TR::LVL_TR2_SKIDOO || level->id == TR::LVL_TR2_MONASTRY) && contains(TR::Entity::INV_PUZZLE_4) == -1)
             add(TR::Entity::INV_PUZZLE_4);
 
+        // the first level of a game: the shotgun (TR2) and a medipack of each kind and two flares, as the script gives them
+        if (level->id == TR::LVL_TR2_WALL && contains(TR::Entity::INV_SHOTGUN) == -1)
+            add(TR::Entity::INV_SHOTGUN);
+        if (level->id == TR::LVL_TR2_WALL || level->id == TR::LVL_TR3_JUNGLE) {
+            add(TR::Entity::INV_MEDIKIT_SMALL);
+            add(TR::Entity::INV_MEDIKIT_BIG);
+            add(TR::Entity::INV_FLARES, 2, false);
+        }
+
+        // Nevada takes everything she carries but the artefacts and leaves her a small medipack in the prison
+        if (level->id == TR::LVL_TR3_COMPOUND)
+            add(TR::Entity::INV_MEDIKIT_SMALL);
+
         addLevelItems();
     }
 
@@ -851,6 +864,55 @@ struct Inventory {
         TR::Level *level = game->getLevel();
         if (level->id == TR::LVL_TR3_CRASH && contains(TR::Entity::INV_QUEST_ITEM_1) == -1)
             add(TR::Entity::INV_QUEST_ITEM_1);
+    }
+
+    // what the script of the original takes away as a level starts, for the save of the start of that level: the guns
+    // (remove_weapons), the ammo, flares and medipacks (remove_ammo, remove_flares, remove_medipacks) and the scion or the
+    // artefacts (remove_scions). False drops the item; a gun taken away while its ammo stays becomes its boxes of ammo
+    bool keepsAtStart(TR::LevelID id, TR::Entity::Type &type, int &count) {
+        bool weapons  = TR::isEmptyLevel(id); // 10A, the rig, the house, the prison of Nevada
+        bool supplies = id == TR::LVL_TR2_HOUSE || id == TR::LVL_TR3_COMPOUND;
+        bool scions   = id == TR::LVL_TR1_10A || id == TR::LVL_TR3_MINES;
+        bool tr3      = (game->getLevel()->version & TR::VER_TR3) != 0;
+
+        static const struct { TR::Entity::Type gun, ammo; int clip; } guns[] = {
+            { TR::Entity::INV_SHOTGUN,      TR::Entity::INV_AMMO_SHOTGUN,      2  },
+            { TR::Entity::INV_MAGNUMS,      TR::Entity::INV_AMMO_MAGNUMS,      25 },
+            { TR::Entity::INV_UZIS,         TR::Entity::INV_AMMO_UZIS,         50 },
+            { TR::Entity::INV_AUTOPISTOLS,  TR::Entity::INV_AMMO_AUTOPISTOLS,  40 },
+            { TR::Entity::INV_HARPOON,      TR::Entity::INV_AMMO_HARPOON,      3  },
+            { TR::Entity::INV_M16,          TR::Entity::INV_AMMO_M16,          40 },
+            { TR::Entity::INV_GRENADE,      TR::Entity::INV_AMMO_GRENADE,      2  },
+            { TR::Entity::INV_DESERT_EAGLE, TR::Entity::INV_AMMO_DESERT_EAGLE, 10 },
+            { TR::Entity::INV_MP5,          TR::Entity::INV_AMMO_MP5,          60 },
+            { TR::Entity::INV_ROCKET,       TR::Entity::INV_AMMO_ROCKET,       1  },
+        };
+
+        if (type == TR::Entity::INV_PISTOLS || type == TR::Entity::INV_AMMO_PISTOLS)
+            return !weapons;
+
+        for (int i = 0; i < COUNT(guns); i++) {
+            if (type == guns[i].ammo)
+                return !supplies;
+            if (type == guns[i].gun) {
+                if (!weapons)
+                    return true;
+                if (supplies)
+                    return false;
+                int clip = (tr3 && type == TR::Entity::INV_UZIS) ? 40 : guns[i].clip;
+                type   = guns[i].ammo;
+                count /= clip;
+                return count > 0;
+            }
+        }
+
+        if (type == TR::Entity::INV_FLARES || type == TR::Entity::INV_MEDIKIT_SMALL || type == TR::Entity::INV_MEDIKIT_BIG)
+            return !supplies;
+
+        if (type == TR::Entity::INV_SCION || (type >= TR::Entity::INV_STONE_ITEM_1 && type <= TR::Entity::INV_STONE_ITEM_4))
+            return !scions;
+
+        return true;
     }
 
     void addWeapons() {
