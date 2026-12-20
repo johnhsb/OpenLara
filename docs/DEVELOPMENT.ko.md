@@ -684,7 +684,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | **엘리베이터 (오페라)** | 2×2 샤프트의 바닥·천장을 문 개폐에 따라 동적 계산(`liftFloor()`, 닫힌 문은 벽 차단). 3초 대기 후 `22×256` 하강/복귀하며 라라 Y 위치 동기화. |
 | **지진·헬리콥터·경보·환경음** | `EarthquakeTR2`는 진동·지진음과 함께 같은 방 `TRAP_FLAME_EMITTER`/`TRAP_CEILING_1` 무작위 활성화; `Helicopter`는 `flags.once` 시 이륙 후 숨김; `SoundAlarm`(점멸 광원+경보음), `ClockChimes`, `DoorBell`, `BurglarAlarm`, `SoundSource`(새소리·물방울). |
 | **열쇠 구멍 모델 장착** | TR2/TR3에서 `KeyItemInv::initPose()`가 정점 공분산 3×3 야코비 고유값 분해로 좁은 날 방향을 벽 안쪽 40% 깊이에 자동 정렬 후 변환 행렬 고정. |
-| **TR3 오브젝트 (`objects_tr3.h`)** | `TorchFlame`(벽 횃불 코어 + 최대 16개 상승 불길 퍼프 + 동적 광원/소리), `SideFlame`(`PARTICLE_FIRE_4` 수평 화염 분사기 퍼프 및 점화/피해), `PiranhaShoal`(리더 1+피라냐 24마리, `anchorRoom` 진입 시 추적·반경 256 내 4 피해/틱, 반짝이는 동적 삼각형 렌더링), `Quadbike`(`Vehicle` 재활용), TR2 함정을 재활용한 `TRAP_WALL_KNIFE_BLADE`·`TRAP_SPIKES_VERT` 및 TR3 가시 효과음(`147`/`145`). |
+| **TR3 오브젝트 (`objects_tr3.h`)** | `TorchFlame`(벽 횃불 코어 + 최대 16개 상승 불길 퍼프 + 동적 광원/소리), `SideFlame`(`PARTICLE_FIRE_4` 수평 화염 분사기: 60프레임 쉬고 64프레임 분사. 분사기 512 뒤부터 분사 방향 좌우 256, 분사기 위 384~아래 128 상자 안의 라라는 불이 붙고 마지막 9프레임에는 5 피해, `M_TR3_SideFlameDetection`), `FireEmitter`(`PARTICLE_FIRE_1`/`3` 바닥 불: 원작 `Lara_IsNearItem`처럼 가로 600 안이고 분출구가 라라 경계 상자 위끝~발밑 100 사이일 때만 프레임당 5 피해, 450 안이면 점화. 퍼프는 표시만), `PiranhaShoal`(리더 1+피라냐 24마리, `anchorRoom` 진입 시 추적·반경 256 내 4 피해/틱, 반짝이는 동적 삼각형 렌더링), `Quadbike`(`Vehicle` 재활용), TR2 함정을 재활용한 `TRAP_WALL_KNIFE_BLADE`·`TRAP_SPIKES_VERT` 및 TR3 가시 효과음(`147`/`145`). |
 
 ### 12.7 그래픽, 셰이더 및 렌더링
 

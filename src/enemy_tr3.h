@@ -945,7 +945,6 @@ struct Shiva : Enemy {
 #define TONY_TURN               (DEG2RAD * 5.0f * 30.0f)
 #define TONY_FIREBALL_DAMAGE    200.0f  // tomb3 tonyboss.cpp:492-493
 #define TONY_METEOR_DAMAGE      200.0f
-#define TONY_SPLASH_DAMAGE      12.0f
 #define TONY_RING_DAMAGE        25.0f
 #define TONY_LIGHT_RADIUS       4096.0f
 #define TONY_MAX_FIREBALLS      8
@@ -1013,13 +1012,12 @@ struct Tony : Enemy {
     bool        exploded;
     bool        fired;
     float       attackTimer;
-    float       burnCooldown;
     float       fxTick;
     int         fxFrame;
     EffectLight light;
 
     Tony(IGame *game, int entity) : Enemy(game, entity, TONY_HP, TONY_RADIUS, 0.0f, 1.0f),
-        spriteSeq(-1), flipped(false), exploded(false), fired(false), attackTimer(0.8f), burnCooldown(0.0f), fxTick(0.0f), fxFrame(0) {
+        spriteSeq(-1), flipped(false), exploded(false), fired(false), attackTimer(0.8f), fxTick(0.0f), fxFrame(0) {
         memset(fireballs, 0, sizeof(fireballs));
         memset(puffs, 0, sizeof(puffs));
         memset(&ring, 0, sizeof(ring));
@@ -1156,26 +1154,17 @@ struct Tony : Enemy {
     }
 
     void igniteLara(Character *lara) {
-        if (!lara || lara->health <= 0.0f || lara->burn || burnCooldown > 0.0f)
+        if (!lara || lara->health <= 0.0f)
             return;
-        if (lara->stand == Character::STAND_UNDERWATER || lara->stand == Character::STAND_ONWATER)
-            return;
-        Flame::add(game, lara, 0);
-        burnCooldown = 3.0f;
+        Flame::catchFire(game, lara);
     }
 
     void explodeFireball(Fireball &b, Character *lara, bool directHit) {
         spawnBurst(b.pos, 10, 32.0f, 128.0f);
+        // the original fireball burns Lara only when it reaches her, it has no splash
         if (directHit && lara) {
             lara->hit(b.kind == BALL_METEOR ? TONY_METEOR_DAMAGE : TONY_FIREBALL_DAMAGE, this);
             igniteLara(lara);
-        } else if (lara && lara->health > 0.0f) {
-            float d = (b.pos - (lara->pos - vec3(0.0f, 384.0f, 0.0f))).length();
-            if (d < 448.0f) {
-                lara->hit(TONY_SPLASH_DAMAGE * (1.0f - d / 448.0f), this);
-                if (d < 224.0f)
-                    igniteLara(lara);
-            }
         }
         b.kind = 0;
     }
@@ -1244,7 +1233,8 @@ struct Tony : Enemy {
                 continue;
             }
 
-            if (lara && lara->health > 0.0f && lara->collide(Sphere(b.pos, 176.0f))) {
+            // tony_fire_ball.c: a ball near Lara (Lara_IsNearItem 200) who isn't on fire yet hits her
+            if (lara && lara->health > 0.0f && !lara->burn && lara->nearPoint(b.pos, 200.0f)) {
                 explodeFireball(b, lara, true);
                 continue;
             }
@@ -1369,8 +1359,6 @@ struct Tony : Enemy {
     }
 
     virtual void updatePosition() {
-        if (burnCooldown > 0.0f)
-            burnCooldown = max(0.0f, burnCooldown - Core::deltaTime);
 
         // rotate smoothly in place to face Lara while hovering or attacking
         if (state >= STATE_FLOAT && state <= STATE_ATTACK_3 && target && target->health > 0.0f) {

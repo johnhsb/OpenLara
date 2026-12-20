@@ -127,13 +127,18 @@ struct TorchFlame : Controller {
     }
 };
 
-// TR3 periodic horizontal wall flame jet (PARTICLE_FIRE_4 / SIDE_FLAME_EMITTER): placed facing into the wall,
-// pulses ON/OFF every 2 seconds shooting fire puffs out along -getDir(), burning and igniting Lara on contact
+// TR3 periodic horizontal wall flame jet (PARTICLE_FIRE_4 / FLAME_EMITTER_SIDE): placed facing into the wall, it shoots
+// out along -getDir() as the original FLAME_SIDE: 60 frames resting, then 64 frames burning (its phase from 128 down by 2)
+// with the jet growing to 2048 in the first 32. It finds Lara in a box along the jet from 512 behind the emitter, 256 to
+// each side, against her body from 384 over to 128 under the emitter, and sets her on fire (she is only singed in the
+// last 9 frames), as M_TR3_SideFlameDetection
 #define SIDE_FLAME_PUFFS        24
-#define SIDE_FLAME_CYCLE        120     // 60 ticks ON + 60 ticks OFF at 30 Hz
-#define SIDE_FLAME_ON_TIME      60
+#define SIDE_FLAME_BURN         128     // the phase of a burst, 2 a frame
+#define SIDE_FLAME_REST         60      // frames between bursts (the default interval of 2 seconds)
+#define SIDE_FLAME_LENGTH       2048
+#define SIDE_FLAME_HALF_WIDTH   256
+#define SIDE_FLAME_DAMAGE       5.0f
 #define SIDE_FLAME_LIGHT_RADIUS 3584.0f
-#define SIDE_FLAME_HIT_RADIUS   200.0f
 
 struct SideFlame : Controller {
 
@@ -144,13 +149,13 @@ struct SideFlame : Controller {
     } puffs[SIDE_FLAME_PUFFS];
 
     vec3        dir, origin;
-    int         cycle;
+    int         phase;  // flag1 of the original: the burst, from 128 down by 2 a frame
+    int         rest;   // flag2: the frames left resting
     float       tick;
-    float       sleepTime;
     bool        on;
     EffectLight light;
 
-    SideFlame(IGame *game, int entity) : Controller(game, entity), cycle(SIDE_FLAME_CYCLE), tick(0.0f), sleepTime(0.0f), on(false) {
+    SideFlame(IGame *game, int entity) : Controller(game, entity), phase(0), rest(0), tick(0.0f), on(false) {
         memset(puffs, 0, sizeof(puffs));
         dir    = -getDir(); // entity faces into the wall; jet shoots out into the room
         origin = pos + dir * 256.0f;
@@ -189,20 +194,27 @@ struct SideFlame : Controller {
             return;
         }
 
-        if (sleepTime > 0.0f)
-            sleepTime = max(0.0f, sleepTime - Core::deltaTime);
-
         bool wasOn = on;
+        Character *lara = (Character*)game->getLara(origin);
 
         tick += Core::deltaTime * 30.0f;
         while (tick >= 1.0f) {
             tick -= 1.0f;
-            if (--cycle <= 0)
-                cycle = SIDE_FLAME_CYCLE;
-            on = cycle > (SIDE_FLAME_CYCLE - SIDE_FLAME_ON_TIME);
+            if (rest > 0)
+                rest--;
+            else if (phase > 0)
+                phase -= 2;
+            else {
+                phase = SIDE_FLAME_BURN;
+                rest  = SIDE_FLAME_REST;
+            }
+            on = rest == 0 && phase > 0;
 
             if (on)
                 spawnPuff();
+
+            if (lara && lara->health > 0.0f && !lara->burn)
+                burnLara(lara);
 
             for (int i = 0; i < SIDE_FLAME_PUFFS; i++) {
                 Puff &p = puffs[i];
@@ -224,23 +236,35 @@ struct SideFlame : Controller {
             light.off(level, entity);
             Sound::stop(TR::SND_FLAME, &origin);
         }
+    }
 
-        Character *lara = (Character*)game->getLara(origin);
-        if (lara && lara->health > 0.0f) {
-            for (int i = 0; i < SIDE_FLAME_PUFFS; i++) {
-                Puff &p = puffs[i];
-                if (p.life <= 4)
-                    continue;
-                if (lara->collide(Sphere(p.pos, SIDE_FLAME_HIT_RADIUS))) {
-                    lara->hit(FLAME_HEAT_DAMAGE * Core::deltaTime, this);
-                    if (sleepTime == 0.0f && !lara->burn && lara->stand != Character::STAND_UNDERWATER && lara->stand != Character::STAND_ONWATER) {
-                        Flame::add(game, lara, 0);
-                        sleepTime = 3.0f;
-                    }
-                    break;
-                }
-            }
-        }
+    // the reach of the jet this frame (none while it rests), as the original: growing over the first 32 frames of a burst
+    int jetLength() const {
+        if (rest > 0)
+            return 0;
+        if (phase < 64)
+            return SIDE_FLAME_LENGTH;
+        return (SIDE_FLAME_BURN - phase) << 5;
+    }
+
+    // M_TR3_SideFlameDetection: Lara in the box along the jet, from 512 behind the emitter, at the height of the flame
+    void burnLara(Character *lara) {
+        int length = jetLength();
+        if (!length)
+            return;
+        vec3  o      = pos - dir * 512.0f;
+        vec3  d      = lara->pos - o;
+        float along  = d.x * dir.x + d.z * dir.z;
+        float across = d.x * -dir.z + d.z * dir.x;
+        if (along < 0.0f || along > float(length) || fabsf(across) > SIDE_FLAME_HALF_WIDTH)
+            return;
+        Box box = lara->getBoundingBoxLocal();
+        if (lara->pos.y + box.min.y > pos.y + 128.0f || lara->pos.y + box.max.y < pos.y - 384.0f)
+            return;
+        if (phase >= 18)
+            Flame::catchFire(game, lara);
+        else
+            lara->hit(SIDE_FLAME_DAMAGE, this);
     }
 
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
@@ -1074,13 +1098,18 @@ struct Quadbike : Vehicle {
 };
 
 // TR3 vertical flame emitters:
-// - PARTICLE_FIRE_1: continuous tall bonfire / flame column, lights the room and burns/ignites Lara on contact
-// - PARTICLE_FIRE_3: periodic vertical fire jet (cycles ON/OFF every ~2s), shooting rising fire puffs that burn/ignite Lara
+// - PARTICLE_FIRE_1: continuous tall bonfire / flame column (FLAME_EMITTER_BIG), lights the room
+// - PARTICLE_FIRE_3: floor fire jet (FLAME_EMITTER_JET)
+// Both burn Lara as the original flame (FLAME_BIG / FLAME_JET): only near the emitter itself, within 600 across and with
+// the emitter at the height of her body (Controller::nearPoint, Lara_IsNearItem); the rising flames hurt nothing, so a shelf over the fire is safe
 #define FIRE_EMITTER_PUFFS          24
 #define FIRE_EMITTER_CYCLE          120     // 60 ticks ON + 60 ticks OFF at 30 Hz (PARTICLE_FIRE_3)
 #define FIRE_EMITTER_ON_TIME        60
 #define FIRE_EMITTER_LIGHT_RADIUS   4096.0f
-#define FIRE_EMITTER_HIT_RADIUS     256.0f
+#define FIRE_EMITTER_NEAR           600     // M_DAMAGE_PROXIMITY
+#define FIRE_EMITTER_IGNITE         450     // she catches fire this close (dist < 202500)
+#define FIRE_EMITTER_DAMAGE         5.0f    // M_TOO_NEAR_DAMAGE of TR3, a frame at 30 Hz
+#define FIRE_EMITTER_IGNITE_WAIT    100     // frames it leaves her alone once it set her on fire
 
 struct FireEmitter : Controller {
 
@@ -1094,10 +1123,10 @@ struct FireEmitter : Controller {
     bool        on;
     int         cycle;
     float       tick;
-    float       sleepTime;
+    int         counter; // frames left before it may burn Lara again
     EffectLight light;
 
-    FireEmitter(IGame *game, int entity) : Controller(game, entity), on(false), cycle(FIRE_EMITTER_CYCLE), tick(0.0f), sleepTime(0.0f) {
+    FireEmitter(IGame *game, int entity) : Controller(game, entity), on(false), cycle(FIRE_EMITTER_CYCLE), tick(0.0f), counter(0) {
         memset(puffs, 0, sizeof(puffs));
         // tomb3 traps.cpp:348-374, 452-472: FLAME_EMITTER3 (PARTICLE_FIRE_3) is continuous flickering floor fire, not periodic
         periodic = false;
@@ -1137,10 +1166,8 @@ struct FireEmitter : Controller {
             return;
         }
 
-        if (sleepTime > 0.0f)
-            sleepTime = max(0.0f, sleepTime - Core::deltaTime);
-
         bool wasOn = on;
+        Character *lara = (Character*)game->getLara(pos);
 
         tick += Core::deltaTime * 30.0f;
         while (tick >= 1.0f) {
@@ -1154,6 +1181,17 @@ struct FireEmitter : Controller {
 
             if (on)
                 spawnPuff();
+
+            if (counter > 0)
+                counter--;
+            else if (on && lara && lara->health > 0.0f && lara->nearPoint(pos, FIRE_EMITTER_NEAR)) {
+                lara->hit(FIRE_EMITTER_DAMAGE, this);
+                float dx = lara->pos.x - pos.x, dz = lara->pos.z - pos.z;
+                if (dx * dx + dz * dz < float(FIRE_EMITTER_IGNITE * FIRE_EMITTER_IGNITE)) {
+                    counter = FIRE_EMITTER_IGNITE_WAIT;
+                    Flame::catchFire(game, lara);
+                }
+            }
 
             for (int i = 0; i < FIRE_EMITTER_PUFFS; i++) {
                 Puff &p = puffs[i];
@@ -1176,22 +1214,6 @@ struct FireEmitter : Controller {
             Sound::stop(TR::SND_FLAME, &pos);
         }
 
-        Character *lara = (Character*)game->getLara(pos);
-        if (lara && lara->health > 0.0f) {
-            for (int i = 0; i < FIRE_EMITTER_PUFFS; i++) {
-                Puff &p = puffs[i];
-                if (p.life <= 4)
-                    continue;
-                if (lara->collide(Sphere(p.pos, FIRE_EMITTER_HIT_RADIUS))) {
-                    lara->hit(FLAME_HEAT_DAMAGE * Core::deltaTime, this);
-                    if (sleepTime == 0.0f && !lara->burn && lara->stand != Character::STAND_UNDERWATER && lara->stand != Character::STAND_ONWATER) {
-                        Flame::add(game, lara, 0);
-                        sleepTime = 3.0f;
-                    }
-                    break;
-                }
-            }
-        }
     }
 
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
@@ -2422,11 +2444,11 @@ struct Area51Rocket : Controller {
                     }
                 }
 
-                // Lethal blast zone during ignition/liftoff
+                // Lethal blast zone during ignition/liftoff: behind the rocket along x, as the original (no bound across)
                 if (reqTimer >= 512.0f) {
                     float rad = min(blastRad, 8192.0f);
                     Character *lara = (Character*)game->getLara(pos);
-                    if (lara && lara->health > 0.0f && lara->pos.x > pos.x - rad - 1536.0f && fabsf(lara->pos.z - pos.z) < 4096.0f)
+                    if (lara && lara->health > 0.0f && !lara->burn && lara->pos.x > pos.x - rad - 1536.0f)
                         lara->hit(1001.0f, this, TR::HIT_LAVA);
                 }
             } else {
