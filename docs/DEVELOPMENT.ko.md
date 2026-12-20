@@ -336,6 +336,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | `HEAVY` 트리거 카메라가 안 보임 | ① 라라가 매 프레임 `FOLLOW`로 되돌림 ② 앞선 시선 명령이 버려짐 ③ 고정 카메라를 `STATIC`에만 적용 | 트리거 명령을 모두 처리한 뒤 시선 적용, `MODE_HEAVY`도 고정 카메라로 처리 | `bd1ded9` |
 | TR3 *Coastal Village* 가시 구덩이 바퀴를 돌리면 선반이 닫히는 장면이 한 프레임만 보임 | 바퀴가 돌기 시작할 때 라라의 특수 애니메이션 중에 트리거를 발동. 카메라는 트리거를 매 프레임 다시 검사하지 않으면 `FOLLOW`로 돌아가는데, 특수 애니메이션 중에는 검사하지 않음 | 바퀴가 다 돌고 라라가 다시 선 뒤 일반 스위치처럼 발동(원작 `LaraAboveWater`는 특수 애니메이션 중 트리거를 검사하지 않고, `SwitchTrigger`는 스위치가 멈출 때까지 기다림) | `b2cf9dd` |
 | TR2 에어록: 바퀴만 먼저 뒤로 빠지고 바퀴 없는 문짝이 라라가 손을 뗄 때까지 남음 | TR2 에어록과 TR3 바퀴가 한 타입(`WHEEL_KNOB`)이라 TR3 수정이 에어록 문까지 늦춤 | 원작처럼 두 타입으로 분리: `AIRLOCK_SWITCH`(`O_SWITCH_TYPE_AIRLOCK`, 바퀴가 첫 상태를 벗어날 때 발동)와 `WHEEL_SWITCH`(`O_SWITCH_TYPE_WHEEL`, 일반 스위치처럼 발동). 공유 타입이 원작에서 어떤 오브젝트인지 TRX로 확인할 것 | `874dd4e` |
+| 불이 바닥 너머나 라라 머리 위 멀리서 피해를 줌 (TR3 *Coastal Village* 선반 아래 바닥 불) | 라라 몸 상자에 구(또는 솟는 불꽃)를 충돌 검사 | 모든 불이 `Controller::nearPoint`(원작 `Lara_IsNearItem`) 사용: 가로 거리, 그리고 불이 라라 상자 위끝~발밑 100 사이. 피해·점화는 원작 수치로 프레임 단위(TRX `flame.c`, `missile.c`, `ember.c`) | |
 
 ### 8.4 AI
 

@@ -2499,11 +2499,11 @@ struct FlameStream : Sprite {
             return;
         }
 
+        // the original flame missile: Lara near it (Lara_IsNearItem 350) burns a little and catches fire, the flame flies on
         Character *lara = (Character*)game->getLara(pos);
-        if (lara->health > 0.0f && lara->collide(Sphere(pos, FLAME_STREAM_RANGE))) {
+        if (lara->health > 0.0f && lara->nearPoint(pos, FLAME_STREAM_RANGE)) {
             lara->hit(FLAME_STREAM_DAMAGE * 30.0f * Core::deltaTime, this);
-            if (!lara->burn && lara->stand != Character::STAND_UNDERWATER && lara->stand != Character::STAND_ONWATER)
-                Flame::add(game, lara, 0);
+            Flame::catchFire(game, lara);
             return;
         }
 

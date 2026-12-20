@@ -960,6 +960,19 @@ struct Controller {
         return getBoundingBoxLocal().intersect(Sphere(getMatrix().inverseOrtho() * sphere.center, sphere.radius));
     }
 
+    // Lara_IsNearItem of the original, how a fire or a missile finds Lara: the point within the distance across (in the
+    // square, then the circle), no more than three blocks above or below, and between the top of her box and 100 under
+    // her feet, so a fire under the floor she stands on doesn't reach her
+    bool nearPoint(const vec3 &p, float distance) {
+        vec3 d = p - pos;
+        if (fabsf(d.x) > distance || fabsf(d.z) > distance || fabsf(d.y) > 1024.0f * 3.0f)
+            return false;
+        if (d.x * d.x + d.z * d.z > distance * distance)
+            return false;
+        Box box = getBoundingBoxLocal();
+        return d.y >= box.min.y && d.y <= box.max.y + 100.0f;
+    }
+
     // the room or one through its portals, the rooms of the items Lara meets in the original: she reaches an item lying
     // across the border, on the floor of the room below hers (she belongs to the room of her middle), and the traps of
     // a room behind a wall don't touch her

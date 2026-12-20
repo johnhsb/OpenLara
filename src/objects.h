@@ -318,8 +318,13 @@ struct TrapDartEmitter : Controller {
     }
 };
 
-#define FLAME_HEAT_DAMAGE 90
-#define FLAME_BURN_DAMAGE 150
+// the fire as the original flame (O_FLAME): a fixed one burns Lara near it a frame at a time (3 in TR1, 5 later) and sets her
+// on fire closer in (300 in TR1, 450 later), then leaves her alone 100 frames; a flame on her burns 5 a frame in TR1, 7 later
+#define FLAME_NEAR        600
+#define FLAME_HEAT_DAMAGE(level)   (((level)->version & TR::VER_TR1) ? 3.0f : 5.0f)
+#define FLAME_IGNITE(level)        (((level)->version & TR::VER_TR1) ? 300.0f : 450.0f)
+#define FLAME_BURN_DAMAGE(level)   (((level)->version & TR::VER_TR1) ? 5.0f : 7.0f)
+#define FLAME_IGNITE_WAIT 100
 #define FLAME_EMBERS      12    // the embers in the air from a flame on a burning body
 
 struct Flame : Sprite {
@@ -345,7 +350,8 @@ struct Flame : Sprite {
 
     Controller *owner;
     int32 jointIndex;
-    float sleepTime;
+    int   counter;  // frames a fixed flame leaves Lara alone once it set her on fire
+    float tick;
     EffectLight light;
 
     // the embers that fly up from a burning body and the smoke it gives off (they only show)
@@ -356,7 +362,7 @@ struct Flame : Sprite {
     int   emberCount;
     float emberTimer, smokeTimer;
 
-    Flame(IGame *game, int entity) : Sprite(game, entity, false, Sprite::FRAME_ANIMATED), owner(NULL), jointIndex(0), sleepTime(0.0f), emberCount(0) {
+    Flame(IGame *game, int entity) : Sprite(game, entity, false, Sprite::FRAME_ANIMATED), owner(NULL), jointIndex(0), counter(0), tick(0.0f), emberCount(0) {
         time = randf() * 3.0f;
         emberTimer = randf() * 0.3f;
         smokeTimer = randf() * 0.6f;
@@ -455,21 +461,33 @@ struct Flame : Sprite {
 
             updateEmbers();
 
-            lara->hit(FLAME_BURN_DAMAGE * Core::deltaTime, this);
-        } else 
-            if (lara->health > 0.0f) {
-                if (sleepTime > 0.0f)
-                    sleepTime = max(0.0f, sleepTime - Core::deltaTime);
+            lara->hit(FLAME_BURN_DAMAGE(level) * 30.0f * Core::deltaTime, this);
+            return;
+        }
 
-                if (sleepTime == 0.0f && !lara->burn && lara->collide(Sphere(pos, 600.0f))) {
-                    lara->hit(FLAME_HEAT_DAMAGE * Core::deltaTime, this);
-
-                    if (lara->collide(Sphere(pos, 300.0f))) {
-                        Flame::add(game, lara, 0);
-                        sleepTime = 3.0f; // stay inactive for 3 seconds
-                    }
-                }
+    // a fixed flame, a frame at a time as the original
+        tick += Core::deltaTime * 30.0f;
+        for (; tick >= 1.0f; tick -= 1.0f) {
+            if (counter > 0) {
+                counter--;
+                continue;
             }
+            if (lara->health <= 0.0f || !lara->nearPoint(pos, FLAME_NEAR))
+                continue;
+            lara->hit(FLAME_HEAT_DAMAGE(level), this);
+            float dx = lara->pos.x - pos.x, dz = lara->pos.z - pos.z;
+            if (dx * dx + dz * dz < FLAME_IGNITE(level) * FLAME_IGNITE(level)) {
+                counter = FLAME_IGNITE_WAIT;
+                catchFire(game, lara);
+            }
+        }
+    }
+
+    // Lara_CatchFire: one flame on her, unless she burns already or is in the water
+    static void catchFire(IGame *game, Character *lara) {
+        if (lara->burn || lara->stand == Character::STAND_UNDERWATER || lara->stand == Character::STAND_ONWATER)
+            return;
+        Flame::add(game, lara, 0);
     }
 };
 
@@ -593,7 +611,6 @@ struct TrapLavaEmitter : Controller {
 
         void update(TR::Level *level, Controller *lara) {
             Controller::applyGravity(velocity.y);
-            vec3 opos = pos;
             pos += velocity * (30.0f * Core::deltaTime);
             age += Core::deltaTime;
 
@@ -604,7 +621,9 @@ struct TrapLavaEmitter : Controller {
                 return;
             }
 
-            if (lara->collide(Sphere(pos, 0.0f))) {
+            // the original ember: Lara near it (Lara_IsNearItem 200) takes 10 and it goes out, as it does on the floor or the
+            // ceiling
+            if (lara->nearPoint(pos, 200.0f)) {
                 lara->hit(LAVA_PARTICLE_DAMAGE);
                 frame = -1;
                 return;
@@ -619,31 +638,8 @@ struct TrapLavaEmitter : Controller {
             float floor = level->getFloor(sector, pos);
             float ceiling = level->getCeiling(sector, pos);
 
-            if (pos.y > floor || pos.y < ceiling) {
-                vec3 n;
-
-                if (pos.y - floor > 128) {
-                    int ix = int(pos.x);
-                    int iz = int(pos.z);
-                    ix -= ix / 1024 * 1024 + 512;
-                    iz -= iz / 1024 * 1024 + 512;
-
-                    if (abs(ix) > abs(iz)) {
-                        n = vec3(ix < 0 ? -1.0f : 1.0f, 0, 0);
-                    } else {
-                        n = vec3(0, 0, iz < 0 ? -1.0f : 1.0f);
-                    }
-
-                } else if (pos.y > floor) {
-                    n = vec3(0, -1, 0);
-                } else if (pos.y < ceiling) {
-                    n = vec3(0,  1, 0);
-                }
-
-                velocity = velocity.reflect(n) * 0.5f;
-                pos      = opos;
-                frame--;
-            }
+            if (pos.y >= floor || pos.y < ceiling)
+                frame = -1;
         }
     };
 
