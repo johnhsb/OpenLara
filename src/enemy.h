@@ -337,21 +337,25 @@ struct Enemy : Character {
         return true;
     }
 
-    // the box a walking creature is in: the one of the sector at the top of its body, as in the original
-    // (Creature_Animate), not the one at its feet: wading in shallow water (the swamps of TR3) its body is out of the
-    // water room and it is on the ground over it, the boxes of a water room are zones of their own apart from the ground
-    // around (the T-rex and the raptors of Crash Site wading into the swamp gave up on Lara and were shut in the water);
+    // the box a walking creature is in: the one at its feet, but wading in shallow water (the swamps of TR3) its body is
+    // out of the water room and it is on the ground over it, the boxes of a water room are zones of their own apart from
+    // the ground around (the T-rex and the raptors of Crash Site wading into the swamp gave up on Lara and were shut in
+    // the water);
     // a ceiling of the water half open to the room over it (split on its diagonal) is open to the body all over, it is
     // wider than the sector half: the half that was not sent the T-rex of Crash Site on along the diagonal from the
-    // ground box to the water one and back, it stood still at the edge of the swamp
+    // ground box to the water one and back, it stood still at the edge of the swamp;
+    // only out of the water: on dry land the head of the T-rex reaches into the room over it, where the box is a ledge or
+    // a blind corner of a zone of its own, taking that one for its own shut the T-rex in the sector (the original takes
+    // the box 512 over the feet for its own)
     uint16 bodyBox(const vec3 &p, uint16 feetBox) {
         if (feetBox == TR::NO_BOX || flying || stand == STAND_UNDERWATER || stand == STAND_ONWATER)
             return feetBox;
         int top = int(p.y + getBoundingBoxLocal().min.y);
         int16 roomIndex = getRoomIndex();
         TR::Room::Sector *s = level->getSector(roomIndex, vec3(p.x, p.y, p.z));
-        for (int i = 0; i < 8 && s->roomAbove != TR::NO_ROOM && top < s->ceiling * 256; i++) {
-            TR::Room &room = level->rooms[s->roomAbove];
+        for (int i = 0; i < 8 && level->rooms[roomIndex].flags.water && s->roomAbove != TR::NO_ROOM && top < s->ceiling * 256; i++) {
+            roomIndex = s->roomAbove;
+            TR::Room &room = level->rooms[roomIndex];
             s = room.getSector((int(p.x) - room.info.x) / 1024, (int(p.z) - room.info.z) / 1024);
         }
         return (s && s->boxIndex != TR::NO_BOX) ? s->boxIndex : feetBox;
