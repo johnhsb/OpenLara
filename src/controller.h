@@ -159,10 +159,15 @@ struct Controller {
 
     float waterLevel, waterDepth;
 
+    // TR3 spends the one-shot switches and antitriggers of an item apart from its other triggers (flags.once)
+    enum { ONCE_SWITCH = 1, ONCE_ANTI = 2 };
+    uint8 onceSpent;
+
     Controller(IGame *game, int entity) : next(NULL), game(game), level(game->getLevel()), entity(entity), animation(level, getModel(), level->entities[entity].flags.smooth), state(animation.state), invertAim(false), layers(0), explodeMask(0), explodeParts(0), lastPos(0) {
         const TR::Entity &e = getEntity();
         lockMatrix  = false;
         matrix.identity();
+        onceSpent   = 0;
 
         waterLevel = waterDepth = 0.0f;
 
@@ -611,7 +616,7 @@ struct Controller {
             data.y        = e.y ^ int32(pos.y);
             data.z        = e.z ^ int32(pos.z);
             data.rotation = e.rotation.value ^ TR::angle(normalizeAngle(angle.y)).value;
-            data.type     = 0;
+            data.type     = onceSpent; // the type of an item of the level is known, 0 in the saves made before
             data.room     = e.room ^ roomIndex;
         } else {
             data.x        = int32(pos.x);
@@ -643,6 +648,7 @@ struct Controller {
             pos.z       = float(e.z ^ data.z);
             angle.y     = TR::angle(uint16(e.rotation.value ^ data.rotation));
             roomIndex   = e.room ^ data.room;
+            onceSpent   = uint8(data.type);
         } else {
             pos.x       = float(data.x);
             pos.y       = float(data.y);

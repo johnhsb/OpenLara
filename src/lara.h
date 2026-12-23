@@ -3502,7 +3502,14 @@ struct Lara : Character {
                     TR::Entity::Flags &flags = controller->flags;
 
                     bool isAnti = (info.trigger == TR::Level::Trigger::ANTIPAD || info.trigger == TR::Level::Trigger::ANTITRIGGER);
-                    if (flags.once && !((level->version & TR::VER_TR3) && isAnti))
+                    bool isSpent = flags.once;
+                    if (level->version & TR::VER_TR3) { // a door shut by a one-shot trigger still opens by its switches
+                        if (isAnti)
+                            isSpent = (controller->onceSpent & ONCE_ANTI) != 0;
+                        else if (info.trigger == TR::Level::Trigger::SWITCH)
+                            isSpent = (controller->onceSpent & ONCE_SWITCH) != 0;
+                    }
+                    if (isSpent)
                         break;
 
                     if (level->version & TR::VER_TR3) {
@@ -3525,15 +3532,17 @@ struct Lara : Character {
                         controller->timer = timer;
                     }
 
-                    if (info.trigger == TR::Level::Trigger::SWITCH)
+                    if (info.trigger == TR::Level::Trigger::SWITCH) {
                         flags.active ^= info.trigInfo.mask;
-                    else if (isAnti) {
+                        if (info.trigInfo.once && (level->version & TR::VER_TR3))
+                            controller->onceSpent |= ONCE_SWITCH;
+                    } else if (isAnti) {
                         if (level->version & TR::VER_TR3) {
                             // TR3 ANTITRIGGER/ANTIPAD clears all codebits and IFL_REVERSE unconditionally (tomb3 TestTriggers)
                             flags.active  = 0;
                             flags.reverse = 0;
                             if (info.trigInfo.once)
-                                flags.once = 1;
+                                controller->onceSpent |= ONCE_ANTI;
                         } else {
                             flags.active &= ~info.trigInfo.mask;
                             // a one-shot antitrigger of TR1 and TR2 turns the item off for good (as in the original, see
