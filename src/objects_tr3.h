@@ -1653,8 +1653,10 @@ struct BigGun : Controller {
         float pitchRad = float(32 - rotX) * DEG2RAD;
         vec3 dir(sinf(angle.y) * cosf(pitchRad), -sinf(pitchRad), cosf(angle.y) * cosf(pitchRad));
         Projectile *rocket = (Projectile*)game->addEntity(TR::Entity::BULLET_ROCKET, getRoomIndex(), muzzle, 0);
-        if (rocket)
-            rocket->launch(driver ? (Controller*)driver : (Controller*)this, dir.normal(), 30.0f);
+        if (rocket) {
+            rocket->mounted = true;
+            rocket->launch(driver ? (Controller*)driver : (Controller*)this, dir.normal(), 60.0f);
+        }
         game->playSound(TR::SND_EXPLOSION, muzzle, Sound::PAN);
         for (int i = 0; i < 4; i++)
             game->addEntity(TR::Entity::SMOKE, getRoomIndex(), muzzle + vec3(randf() * 64.0f - 32.0f, randf() * 64.0f - 32.0f, randf() * 64.0f - 32.0f));

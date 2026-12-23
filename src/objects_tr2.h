@@ -2311,7 +2311,8 @@ struct DetonatorBox : Controller {
 #define WINDOW_SMASH_SPEED      50.0f
 
 // TR2 smashable windows: the first mesh is the whole pane, the other ones are its pieces
-// WINDOW_1 breaks when shot or when Lara runs into it, WINDOW_2 when triggered
+// WINDOW_1 breaks when shot or when Lara runs into it, WINDOW_2 when triggered; in TR3 the WINDOW_2 are the two walls of
+// Crash Site, that only the rockets of the mounted gun there break
 struct BreakableWindow : Controller {
     enum { FLAG_SMASHED = 1 };
 
@@ -2322,6 +2323,10 @@ struct BreakableWindow : Controller {
 
     bool isSmashed() const {
         return (flags.unused & FLAG_SMASHED) != 0;
+    }
+
+    bool isRocketWall() const {
+        return (level->version & TR::VER_TR3) && getEntity().type == TR::Entity::WINDOW_2;
     }
 
     virtual bool isCollider() {
@@ -2338,7 +2343,8 @@ struct BreakableWindow : Controller {
         flags.unused |= FLAG_SMASHED;
         layers[0].mask = ~1;
         explode(~((1 << 0) | (1 << 8)), 0.0f); // the frame (mesh 8) stays
-        game->playSound(SND_TR2_GLASS_BREAK, pos, Sound::PAN);
+        if (!isRocketWall())
+            game->playSound(SND_TR2_GLASS_BREAK, pos, Sound::PAN);
         activate(); // to animate the pieces
     }
 
@@ -2356,8 +2362,8 @@ struct BreakableWindow : Controller {
     }
 };
 
-// the nearest object on the way from -> to that stops a shot: an unbroken window, for the shots of Lara a bell or
-// the raptor carcass of TR3 still hanging, too
+// the nearest object on the way from -> to that stops a shot: an unbroken window, for the shots of Lara a bell, the
+// raptor carcass of TR3 still hanging or a wall of TR3 for the rockets, too
 inline Controller* getShotHit(TR::Level *level, const vec3 &from, const vec3 &to, vec3 &point, bool byLara) {
     Controller *object = NULL;
     float nearT = 1.0f;
@@ -2372,6 +2378,10 @@ inline Controller* getShotHit(TR::Level *level, const vec3 &from, const vec3 &to
                 continue;
         } else if (e.type == TR::Entity::ENEMY_RAPTOR_HUNG) {
             if (!byLara || ((Controller*)e.controller)->flags.active == TR::ACTIVE)
+                continue;
+        } else if (e.type == TR::Entity::WINDOW_2) {
+            BreakableWindow *wall = (BreakableWindow*)e.controller;
+            if (!byLara || !wall->isRocketWall() || wall->isSmashed())
                 continue;
         } else if (!(byLara && e.type == TR::Entity::BELL))
             continue;
@@ -2839,12 +2849,13 @@ struct Projectile : Controller {
     float      speed;
     float      fallSpeed;
     float      damage;
+    bool       mounted; // a rocket of the mounted gun of TR3: twice the blast, it breaks the walls
     float      fuse; // TR3 grenade 4-second (120-tick) fuse (tomb3 lara1gun.cpp:444-668)
     Puff       puffs[PROJ_MAX_PUFFS];
     int        puffCursor;
     EffectLight light;
 
-    Projectile(IGame *game, int entity) : Controller(game, entity), owner(NULL), speed(0.0f), fallSpeed(0.0f), damage(0.0f), fuse(0.0f), puffCursor(0) {
+    Projectile(IGame *game, int entity) : Controller(game, entity), owner(NULL), speed(0.0f), fallSpeed(0.0f), damage(0.0f), mounted(false), fuse(0.0f), puffCursor(0) {
         memset(puffs, 0, sizeof(puffs));
         activate();
     }
@@ -2903,26 +2914,29 @@ struct Projectile : Controller {
     }
 
     void explode(const vec3 &p) {
-        float radius = (level->version & TR::VER_TR3) ? 1024.0f : (isRocket() ? ROCKET_RADIUS : GRENADE_RADIUS);
+        float radius = (level->version & TR::VER_TR3) ? (mounted ? 2048.0f : 1024.0f) : (isRocket() ? ROCKET_RADIUS : GRENADE_RADIUS);
         Controller *c = Controller::first;
         while (c) {
-            TR::Entity::Type t = c->getEntity().type;
             if (c != owner && c->getEntity().isEnemy() && ((Character*)c)->isActiveTarget()) {
                 if (c->getBoundingBox().intersect(Sphere(p, radius)))
                     ((Character*)c)->hit(damage, owner, TR::HIT_EXPLOSION);
-            } else if ((level->version & TR::VER_TR3) && (t == TR::Entity::WINDOW_1 || t == TR::Entity::WINDOW_2)) {
-                if (c->getBoundingBox().intersect(Sphere(p, radius)))
-                    ((BreakableWindow*)c)->hit(damage, owner, TR::HIT_EXPLOSION);
             }
             c = c->next;
         }
 
-        // the hanging raptor carcass isn't among the active ones until it falls
-        for (int i = 0; i < level->entitiesBaseCount; i++) {
-            const TR::Entity &e = level->entities[i];
-            Controller *carcass = (Controller*)e.controller;
-            if (e.type == TR::Entity::ENEMY_RAPTOR_HUNG && carcass && carcass->getBoundingBox().intersect(Sphere(p, radius)))
-                carcass->hit(damage, owner, TR::HIT_EXPLOSION);
+        // the hanging raptor carcass and the windows aren't among the active ones until they fall or break
+        if (level->version & TR::VER_TR3) {
+            for (int i = 0; i < level->entitiesBaseCount; i++) {
+                const TR::Entity &e = level->entities[i];
+                Controller *object = (Controller*)e.controller;
+                bool window = e.type == TR::Entity::WINDOW_1 || e.type == TR::Entity::WINDOW_2;
+                if (!object || !(window || e.type == TR::Entity::ENEMY_RAPTOR_HUNG) || !object->getBoundingBox().intersect(Sphere(p, radius)))
+                    continue;
+                if (!window)
+                    object->hit(damage, owner, TR::HIT_EXPLOSION);
+                else if (mounted || !((BreakableWindow*)object)->isRocketWall())
+                    ((BreakableWindow*)object)->smash();
+            }
         }
 
         if (level->version & TR::VER_TR3)
@@ -3031,16 +3045,22 @@ struct Projectile : Controller {
 
         Character *target = getTarget(opos, pos, 0.0f);
 
-        if (level->version & TR::VER_TR3) { // the hanging raptor carcass stops it and falls
+        if (level->version & TR::VER_TR3) { // the hanging raptor carcass stops it and falls, a window breaks as it flies on
             vec3 point;
-            Controller *carcass = getShotHit(level, opos, pos, point, true);
-            if (carcass && carcass->getEntity().type == TR::Entity::ENEMY_RAPTOR_HUNG) {
+            Controller *object = getShotHit(level, opos, pos, point, true);
+            TR::Entity::Type type = object ? object->getEntity().type : TR::Entity::NONE;
+            if (type == TR::Entity::ENEMY_RAPTOR_HUNG) {
                 if (isGrenade() || isRocket())
                     explode(point);
                 else {
-                    carcass->hit(damage, owner);
+                    object->hit(damage, owner);
                     game->removeEntity(this);
                 }
+                return;
+            } else if (type == TR::Entity::WINDOW_1) {
+                ((BreakableWindow*)object)->smash();
+            } else if (type == TR::Entity::WINDOW_2 && isRocket()) {
+                explode(point);
                 return;
             }
         }

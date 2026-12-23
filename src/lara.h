@@ -1706,7 +1706,7 @@ struct Lara : Character {
             if (object && object->getEntity().type == TR::Entity::ENEMY_RAPTOR_HUNG) {
                 object->hit(wpnGetDamage(), this);
                 hits++;
-            } else if (object && !bell) {
+            } else if (object && !bell && object->getEntity().type != TR::Entity::WINDOW_2) { // the bullets ricochet off that one
                 ((BreakableWindow*)object)->smash();
                 hits++;
             } else if (!bell && arm->target && checkHit(arm->target, p, hit, hit)) {
@@ -5182,7 +5182,7 @@ struct Lara : Character {
         } else {
             updateAnimation(true);
             bg->syncAnim(animation.index, animation.frameIndex);
-            if ((bg->gunFlags & 4) && animation.isEnded) {
+            if ((bg->gunFlags & 4) && (animation.isEnded || animation.state != BigGun::STATE_GETOFF)) { // it goes on into getting on
                 dismountBigGun();
                 return;
             }
