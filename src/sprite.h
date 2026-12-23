@@ -63,6 +63,11 @@ struct Sprite : Controller {
 #define BLOOD_SPRAY_LIFE  24
 #define BLOOD_SPRAY_FADE  10
 
+// in the water it is a red cloud lying level, that spreads for 6 seconds (TriggerUnderwaterBlood), so many at once
+#define BLOOD_CLOUD_MAX   16
+#define BLOOD_CLOUD_FULL  60    // frames before it starts to fade
+#define BLOOD_CLOUD_LIFE  180
+
 struct BloodSpray : Sprite {
 
     struct Particle {
@@ -80,10 +85,42 @@ struct BloodSpray : Sprite {
     int   count;
     int   life;
     float tick;
+    bool  cloud;
+    int   cloudLight, cloudSize;
 
-    BloodSpray(IGame *game, int entity) : Sprite(game, entity, true, FRAME_ANIMATED), count(0), life(BLOOD_SPRAY_LIFE), tick(0.0f) {}
+    BloodSpray(IGame *game, int entity) : Sprite(game, entity, true, FRAME_ANIMATED), count(0), life(BLOOD_SPRAY_LIFE), tick(0.0f), cloud(false), cloudLight(0), cloudSize(0) {}
+
+    virtual ~BloodSpray() {
+        if (cloud)
+            cloudsCount()--;
+    }
+
+    static int& cloudsCount() {
+        static int value = 0;
+        return value;
+    }
+
+    void initCloud() {
+        count = 1;
+        if (cloudsCount() >= BLOOD_CLOUD_MAX) {
+            life = 0; // no more of them, gone at the next frame
+            return;
+        }
+        cloud = true;
+        cloudsCount()++;
+        life       = BLOOD_CLOUD_LIFE;
+        cloudLight = 240 + (rand() & 7);
+        cloudSize  = rand() & 7;
+        pos.x += float((rand() & 63) - 32);
+        pos.z += float((rand() & 63) - 32);
+    }
 
     void init() {
+        if (getRoom().flags.water) {
+            initCloud();
+            return;
+        }
+
         float angle = (velocity.x != 0.0f || velocity.z != 0.0f) ? atan2f(velocity.x, velocity.z) : (randf() * PI * 2.0f);
 
         for (int i = 0; i < BLOOD_SPRAY_MIST; i++) {
@@ -127,6 +164,13 @@ struct BloodSpray : Sprite {
                 return;
             }
 
+            if (cloud) {
+                cloudSize = min(cloudSize + 2, 254);
+                if (life < BLOOD_CLOUD_LIFE - BLOOD_CLOUD_FULL)
+                    cloudLight = max(cloudLight - 2, 0);
+                continue;
+            }
+
             for (int i = 0; i < BLOOD_SPRAY_MIST; i++) {
                 Mist &m = mists[i];
                 if (m.life <= 0)
@@ -156,6 +200,13 @@ struct BloodSpray : Sprite {
 
         const TR::SpriteSequence &seq = getSequence();
         int maxFrame = min(3, int(seq.sCount) - 1);
+
+        if (cloud || life <= 0) {
+            vec3 v = pos - Core::viewPos.xyz();
+            if (cloud && fabsf(v.x) < 30000.0f && fabsf(v.y) < 30000.0f && fabsf(v.z) < 30000.0f)
+                mesh->addDynSpriteFlat(seq.sStart, short3(int16(v.x), int16(v.y), int16(v.z)), int16(cloudSize * 4), Color32(cloudLight / 2, 0, 0, 255));
+            return;
+        }
 
         // soft crimson mist puff at impact center
         for (int i = 0; i < BLOOD_SPRAY_MIST; i++) {

@@ -2356,8 +2356,9 @@ struct BreakableWindow : Controller {
     }
 };
 
-// the nearest object on the way from -> to that stops a shot: an unbroken window, or a bell for the shots of Lara
-inline Controller* getShotHit(TR::Level *level, const vec3 &from, const vec3 &to, vec3 &point, bool bells) {
+// the nearest object on the way from -> to that stops a shot: an unbroken window, for the shots of Lara a bell or
+// the raptor carcass of TR3 still hanging, too
+inline Controller* getShotHit(TR::Level *level, const vec3 &from, const vec3 &to, vec3 &point, bool byLara) {
     Controller *object = NULL;
     float nearT = 1.0f;
     vec3  v = to - from;
@@ -2369,7 +2370,10 @@ inline Controller* getShotHit(TR::Level *level, const vec3 &from, const vec3 &to
         if (e.type == TR::Entity::WINDOW_1) {
             if (((BreakableWindow*)e.controller)->isSmashed())
                 continue;
-        } else if (!(bells && e.type == TR::Entity::BELL))
+        } else if (e.type == TR::Entity::ENEMY_RAPTOR_HUNG) {
+            if (!byLara || ((Controller*)e.controller)->flags.active == TR::ACTIVE)
+                continue;
+        } else if (!(byLara && e.type == TR::Entity::BELL))
             continue;
 
         Controller *c = (Controller*)e.controller;
@@ -2906,15 +2910,19 @@ struct Projectile : Controller {
             if (c != owner && c->getEntity().isEnemy() && ((Character*)c)->isActiveTarget()) {
                 if (c->getBoundingBox().intersect(Sphere(p, radius)))
                     ((Character*)c)->hit(damage, owner, TR::HIT_EXPLOSION);
-            } else if ((level->version & TR::VER_TR3) && (t == TR::Entity::WINDOW_1 || t == TR::Entity::WINDOW_2 || t == TR::Entity::ENEMY_RAPTOR_HUNG)) {
-                if (c->getBoundingBox().intersect(Sphere(p, radius))) {
-                    if (t == TR::Entity::ENEMY_RAPTOR_HUNG)
-                        c->activate();
-                    else
-                        ((BreakableWindow*)c)->hit(damage, owner, TR::HIT_EXPLOSION);
-                }
+            } else if ((level->version & TR::VER_TR3) && (t == TR::Entity::WINDOW_1 || t == TR::Entity::WINDOW_2)) {
+                if (c->getBoundingBox().intersect(Sphere(p, radius)))
+                    ((BreakableWindow*)c)->hit(damage, owner, TR::HIT_EXPLOSION);
             }
             c = c->next;
+        }
+
+        // the hanging raptor carcass isn't among the active ones until it falls
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            Controller *carcass = (Controller*)e.controller;
+            if (e.type == TR::Entity::ENEMY_RAPTOR_HUNG && carcass && carcass->getBoundingBox().intersect(Sphere(p, radius)))
+                carcass->hit(damage, owner, TR::HIT_EXPLOSION);
         }
 
         if (level->version & TR::VER_TR3)
@@ -3022,6 +3030,20 @@ struct Projectile : Controller {
         float ceiling = level->getCeiling(sector, pos);
 
         Character *target = getTarget(opos, pos, 0.0f);
+
+        if (level->version & TR::VER_TR3) { // the hanging raptor carcass stops it and falls
+            vec3 point;
+            Controller *carcass = getShotHit(level, opos, pos, point, true);
+            if (carcass && carcass->getEntity().type == TR::Entity::ENEMY_RAPTOR_HUNG) {
+                if (isGrenade() || isRocket())
+                    explode(point);
+                else {
+                    carcass->hit(damage, owner);
+                    game->removeEntity(this);
+                }
+                return;
+            }
+        }
 
         if (isGrenade() && (level->version & TR::VER_TR3)) {
             if (target || fuse <= 0.0f) {

@@ -1696,13 +1696,17 @@ struct Lara : Character {
             int room;
             vec3 hit = trace(getRoomIndex(), p, t, room, false);
 
-        // a window in the way stops the bullet and breaks, a bell rings and the bullet ricochets off it
+        // a window in the way stops the bullet and breaks, a bell rings and the bullet ricochets off it, the hanging
+        // raptor carcass of TR3 falls down
             Controller *object = getShotHit(level, p, hit, hit, true);
             bool bell = object && object->getEntity().type == TR::Entity::BELL;
             if (bell)
                 ((Bell*)object)->ring();
 
-            if (object && !bell) {
+            if (object && object->getEntity().type == TR::Entity::ENEMY_RAPTOR_HUNG) {
+                object->hit(wpnGetDamage(), this);
+                hits++;
+            } else if (object && !bell) {
                 ((BreakableWindow*)object)->smash();
                 hits++;
             } else if (!bell && arm->target && checkHit(arm->target, p, hit, hit)) {

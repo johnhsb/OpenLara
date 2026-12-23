@@ -1737,7 +1737,7 @@ struct MeshBuilder {
         addSprite(dynIndices, dynVertices, dynICount, dynVCount, 0, center.x, center.y, center.z, false, false, sprite, color, color);
     }
 
-    void addDynSpriteTri(int spriteIndex, const short3 &a, const short3 &b, const short3 &c, const Color32 &color) { // a triangle in the world with the sprite on it: a at the middle of its left side, b and c at its right corners
+    void addDynSpriteTri(int spriteIndex, const short3 &a, const short3 &b, const short3 &c, bool upper, const Color32 &color) { // a triangle in the world with a half of the sprite cut by its diagonal: a at the corner of the half, the upper left or the lower right one
         dynCheck(2 * 6);
 
         const TR::TextureInfo &sprite = level->spriteTextures[spriteIndex];
@@ -1751,14 +1751,34 @@ struct MeshBuilder {
 
         int16 u0 = sprite.texCoordAtlas[0].x, u1 = sprite.texCoordAtlas[1].x;
         int16 v0 = sprite.texCoordAtlas[0].y, v1 = sprite.texCoordAtlas[1].y;
-        quad[0].texCoord = short4(u0, int16((int(v0) + int(v1)) / 2), 0, 0);
-        quad[1].texCoord = short4(u1, v0, 0, 0);
-        quad[2].texCoord = quad[3].texCoord = short4(u1, v1, 0, 0);
+        quad[0].texCoord = upper ? short4(u0, v0, 0, 0) : short4(u1, v1, 0, 0);
+        quad[1].texCoord = upper ? short4(u1, v0, 0, 0) : short4(u0, v1, 0, 0);
+        quad[2].texCoord = quad[3].texCoord = upper ? short4(u0, v1, 0, 0) : short4(u1, v0, 0, 0);
 
         for (int i = 0; i < 4; i++) {
             quad[i].normal = short4(0, 0, 0, 0);
             quad[i].color  = ubyte4(255, 255, 255, 255);
             quad[i].light  = ubyte4(color.r, color.g, color.b, color.a);
+        }
+
+        dynVCount += 4;
+    }
+
+    void addDynSpriteFlat(int spriteIndex, const short3 &center, int16 size, const Color32 &color) { // the sprite lying level in the world, both sides
+        dynCheck(2 * 6);
+
+        const TR::TextureInfo &sprite = level->spriteTextures[spriteIndex];
+
+        addQuad(dynIndices, dynICount, dynVCount, 0, NULL, NULL, true, false);
+
+        Vertex *quad = &dynVertices[dynVCount];
+        for (int i = 0; i < 4; i++) {
+            bool right = i == 1 || i == 2, deep = i >= 2;
+            quad[i].coord    = short4(center.x + (right ? size : -size), center.y, center.z + (deep ? size : -size), 0);
+            quad[i].texCoord = short4(sprite.texCoordAtlas[right].x, sprite.texCoordAtlas[deep].y, 0, 0);
+            quad[i].normal   = short4(0, 0, 0, 0);
+            quad[i].color    = ubyte4(255, 255, 255, 255);
+            quad[i].light    = ubyte4(color.r, color.g, color.b, color.a);
         }
 
         dynVCount += 4;

@@ -511,6 +511,10 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 			#endif
 
 			#ifdef UNDERWATER
+				vec3 haze = UNDERWATER_COLOR * 0.2 * color.w;
+				#ifdef TYPE_SPRITE
+					haze *= step(0.000001, uFogParams.w); // no fog set, an additive sprite: it would add the haze over all of it
+				#endif
 				#ifdef OPT_UNDERWATER_FOG
 					float dist;
 					if (uViewPos.y < uParam.y)
@@ -520,10 +524,10 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 					float fog = clamp(exp(-dist * WATER_FOG_DIST * uwSign), 0.0, 1.0);
 					dist += vCoord.y - uParam.y;
 					color.xyz *= mix(vec3(1.0), UNDERWATER_COLOR, clamp(dist * WATER_COLOR_DIST * uwSign, 0.0, 2.0));
-					color.xyz = mix(UNDERWATER_COLOR * 0.2 * color.w, color.xyz, fog);
+					color.xyz = mix(haze, color.xyz, fog);
 				#else
 					color.xyz = mix(color.xyz, color.xyz * UNDERWATER_COLOR, uwSign);
-					color.xyz = mix(UNDERWATER_COLOR * 0.2 * color.w, color.xyz, vNormal.w);
+					color.xyz = mix(haze, color.xyz, vNormal.w);
 				#endif
 			#else
 				color.xyz = mix(uFogParams.xyz * color.w, color.xyz, vNormal.w); // premultiplied as the color

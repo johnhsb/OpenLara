@@ -109,6 +109,7 @@ struct Level : IGame {
     vec3 underwaterColor;
     vec4 underwaterFogParams;
     vec4 levelFogParams;
+    bool submergedOnly; // draws the blood in the water before its surface, nothing else
 
     mat4 mLightProj[2];
     bool hasAnyDynLight;
@@ -1245,7 +1246,7 @@ struct Level : IGame {
     }
 //==============================
 
-    Level(Stream &stream) : level(stream), waitTrack(false), isEnded(false), bodiesFall(false), cutsceneWaitTimer(0.0f), animTexTimer(0.0f), statsTimeDelta(0.0f), normalRooms(NULL), normalObjects(NULL), hdTiles(NULL), hdScale(1), headRectsCount(0) {
+    Level(Stream &stream) : level(stream), waitTrack(false), isEnded(false), bodiesFall(false), cutsceneWaitTimer(0.0f), animTexTimer(0.0f), statsTimeDelta(0.0f), normalRooms(NULL), normalObjects(NULL), hdTiles(NULL), hdScale(1), submergedOnly(false), headRectsCount(0) {
         headTex[0] = headTex[1] = NULL;
         paused = false;
 
@@ -3304,6 +3305,13 @@ struct Level : IGame {
         if (!entity.isLara() && !entity.isActor() && !roomVisible)
             return;
 
+        // the blood in the water seen from over it is drawn before the surface, that would hide it
+        if ((level.version & TR::VER_TR3) && entity.type == TR::Entity::BLOOD && mesh->transparent == 2 &&
+            submergedOnly != (room.flags.water && !camera->isUnderwater()))
+            return;
+        if (submergedOnly && entity.type != TR::Entity::BLOOD)
+            return;
+
         bool isModel;
 
         if ((entity.type == TR::Entity::ENEMY_TONY || ((level.version & TR::VER_TR3) && (entity.type == TR::Entity::BULLET_ROCKET || entity.type == TR::Entity::GRENADE_BULLET))) && mesh->transparent == 2) {
@@ -3838,7 +3846,7 @@ struct Level : IGame {
         }
 
     // the rain and the snow, the textures of their own (the small white spot of the atlas bleeds in its mipmaps)
-        if (transp == 2 && Core::pass == Core::passCompose && weather.isActive()) {
+        if (transp == 2 && !submergedOnly && Core::pass == Core::passCompose && weather.isActive()) {
             PROFILE_MARKER("WEATHER");
             setupDynSprites(Core::whiteTex); // before, the buffer is drawn each time it's full
             mesh->dynBegin();
@@ -3857,7 +3865,7 @@ struct Level : IGame {
         tex->bind(sDiffuse);
         Core::lightPos[0]   = vec4(0, 0, 0, 0);
         Core::lightColor[0] = vec4(0, 0, 0, 1);
-        setRoomParams(getLara()->getRoomIndex(), Shader::SPRITE, 1.0f, 1.0f, 0.0f, 1.0f, mesh->transparent == 1);
+        setRoomParams(getLara()->getRoomIndex(), Shader::SPRITE, submergedOnly ? 0.4f : 1.0f, 1.0f, 0.0f, 1.0f, mesh->transparent == 1); // the water dims the blood in it
 
         Basis b;
         b.w   = 1.0f;
@@ -4114,6 +4122,23 @@ struct Level : IGame {
         renderEntities(1);
     }
 
+    void renderSubmergedBlood() {
+        vec4 oldLevelFogParams = levelFogParams;
+        vec4 oldUnderwaterFogParams = underwaterFogParams;
+        levelFogParams = FOG_NONE;
+        underwaterFogParams = FOG_NONE;
+
+        submergedOnly = true;
+        Core::setDepthWrite(false);
+        Core::setBlendMode(bmAdd);
+        renderEntitiesTransp(2);
+        Core::setDepthWrite(true);
+        submergedOnly = false;
+
+        levelFogParams = oldLevelFogParams;
+        underwaterFogParams = oldUnderwaterFogParams;
+    }
+
     void renderAdditive(RoomDesc *roomsList, int roomsCount) {
         // don't apply fog for additive geometry
         vec4 oldLevelFogParams = levelFogParams;
@@ -4351,6 +4376,8 @@ struct Level : IGame {
 
         if (camera->isUnderwater())
             renderAdditive(roomsList, roomsCount);
+        else if (Core::pass == Core::passCompose && (level.version & TR::VER_TR3))
+            renderSubmergedBlood();
 
         Core::setFog(FOG_NONE);
 

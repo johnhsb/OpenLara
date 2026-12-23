@@ -298,7 +298,7 @@ struct SideFlame : Controller {
 #define SHOAL_BITE_RANGE    256.0f
 #define SHOAL_BITE_DAMAGE   4.0f
 #define SHOAL_BLOOD_WAIT    8
-#define SHOAL_SPRITE        20      // the pieces of the sprites of the level the fish wear
+#define SHOAL_SPRITE        10      // of MISC_SPRITES: two piranhas, a fish in each half, the next one has two tropical fish
 
 struct PiranhaShoal : Controller {
 
@@ -556,7 +556,7 @@ struct PiranhaShoal : Controller {
             f.pos.z = clamp(f.pos.z, -32000.0f, 32000.0f);
 
             if (fabsf(f.pos.y - f.destY) < 16.0f)
-                f.destY = attack ? (lara->pos.y - anchor.y + float(rnd(0xFF))) : (randf() * range.y);
+                f.destY = attack ? (targetPos.y - anchor.y + float(rnd(0xFF))) : (randf() * range.y);
             f.pos.y += (f.destY - f.pos.y) / 16.0f;
         }
     }
@@ -586,6 +586,9 @@ struct PiranhaShoal : Controller {
         if (seq.sCount <= SHOAL_SPRITE + 1)
             return;
 
+        // both kinds of piranhas swim in a shoal, the tropical fish of a shoal are all of the kind of its number (S_DrawFish)
+        int shoal = (timer > 0.0f && timer < 1.0f) ? 1 : int(timer); // a trigger timer of 1 is less than a second here
+
         vec3 view = Core::viewPos.xyz();
 
         for (int i = 0; i < SHOAL_FISH; i++) {
@@ -599,28 +602,16 @@ struct PiranhaShoal : Controller {
             float size   = 192.0f + 128.0f * sinf(float(i) * (PI * 2.0f / 64.0f));
             vec3  back   = p - heading(ang, size);
 
-            // it glints as it turns; tropical fish (ENEMY_FISH) carry colorful reef tints
+            // it glints as it turns
             int shade = ang & 1023;
             shade = (shade < 256) ? (shade >> 2) : (shade < 512 ? ((512 - shade) >> 2) : 0);
             shade = min(shade + i, 128) + 80;
             uint8 c = uint8(shade >> 1);
-            Color32 col(c, c, c, 255);
-            if (!hostile) {
-                static const uint8 PAL[4][3] = {
-                    { 255, 200,  48 }, // golden yellow
-                    {  48, 224, 232 }, // reef cyan
-                    { 255, 108,  64 }, // coral orange
-                    {  80, 152, 255 }, // cobalt blue
-                };
-                const uint8 *p = PAL[i & 3];
-                col = Color32(uint8((int(c) * p[0]) >> 7), uint8((int(c) * p[1]) >> 7), uint8((int(c) * p[2]) >> 7), 255);
-            }
-
-            mesh->addDynSpriteTri(seq.sStart + SHOAL_SPRITE + (i & 1),
+            mesh->addDynSpriteTri(seq.sStart + SHOAL_SPRITE + (hostile ? 0 : 1),
                                   short3(int16(p.x), int16(p.y), int16(p.z)),
                                   short3(int16(back.x), int16(back.y - size), int16(back.z)),
                                   short3(int16(back.x), int16(back.y + size), int16(back.z)),
-                                  col);
+                                  ((hostile ? i : shoal) & 1) != 0, Color32(c, c, c, 255));
         }
     }
 };
@@ -1473,6 +1464,14 @@ struct Carcass : Controller {
 
     Carcass(IGame *game, int entity) : Controller(game, entity), fallSpeed(0.0f), tickAccum(0.0f), landed(false) {}
 
+    // any shot of Lara or a blast knocks it down (SmashItem of the original), nothing does it twice
+    virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
+        if (flags.active == TR::ACTIVE)
+            return;
+        flags.active = TR::ACTIVE;
+        activate();
+    }
+
     virtual void update() {
         if (!isActive() || landed)
             return;
@@ -1484,11 +1483,9 @@ struct Carcass : Controller {
             bool  wasWater = (oldRoom >= 0 && oldRoom < level->roomsCount) && level->rooms[oldRoom].flags.water;
 
             pos.y += fallSpeed;
-            int16 newRoom = oldRoom;
+            level->getSector(roomIndex, pos); // follows it down through the rooms into the water
             TR::Level::FloorInfo info;
-            getFloorInfo(newRoom, pos, info);
-            if (newRoom != oldRoom && newRoom >= 0 && newRoom < level->roomsCount)
-                roomIndex = newRoom;
+            getFloorInfo(roomIndex, pos, info);
 
             bool isWater = (roomIndex >= 0 && roomIndex < level->roomsCount) && level->rooms[roomIndex].flags.water;
 
