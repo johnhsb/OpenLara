@@ -87,6 +87,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - Lara no longer swims below the surface as if she were on it, after coming up under a rock over the water or being pulled down by a current (TR3 *Coastal Village*); she dives instead, as in the original
 - Lara slides down a steep slope in shallow water instead of standing on it, and no longer swims through the floor when pushed aside from a wall
 - Lara hanging on a climbable wall moves to both sides under a sloped top (TR3 *Crash Site*)
+- A game saved in the doorway of an open door no longer drops Lara from the sky when loaded (TR3)
 - Traps deal damage only when Lara is actually inside their room/bounds (`touchLara`)
 - Wall checks between two bodies test the floor at each step along the line so lower enemies on slopes are not falsely occluded
 - Vehicles drive across triggered object floors such as closed trapdoor bridges (*Tibetan Foothills*)
