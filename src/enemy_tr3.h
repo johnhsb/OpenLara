@@ -2852,8 +2852,6 @@ struct LizardMan : Enemy {
     bool  summoned;
     int   deathFrames;
 
-    static bool &summonActive() { static bool a = false; return a; }
-
     LizardMan(IGame *game, int entity) : Enemy(game, entity, LIZMAN_HP, LIZMAN_RADIUS, 0.0f, 1.0f),
         maxTurn(0.0f), gasTick(0.0f), gasSpeed(0), summoned(false), deathFrames(0) {
         memset(clouds, 0, sizeof(clouds));
@@ -2868,7 +2866,6 @@ struct LizardMan : Enemy {
         if (state == STATE_DEATH) {
             if (summoned && animation.frameIndex >= 50) {
                 flags.invisible = true;
-                summonActive()  = false;
                 deactivate();
             }
             return state;
@@ -3111,7 +3108,6 @@ struct Puna : Enemy {
         attackFlag(false), shieldOn(true), exploded(false), beamFired(false),
         attackHeadCount(0), summonSide(0), lizmanIdx(-1), attackCount(0.0f), deathShake(0.0f), beamTarget(0.0f) {
         ai = AI_FIXED;
-        LizardMan::summonActive() = false;
         int myRoom = getRoomIndex();
         for (int i = 0; i < level->entitiesBaseCount; i++) {
             const TR::Entity &e = level->entities[i];
@@ -3132,25 +3128,29 @@ struct Puna : Enemy {
         Enemy::hit(damage, enemy, hitType);
     }
 
+    LizardMan* getLizardMan() {
+        return lizmanIdx < 0 ? NULL : (LizardMan*)level->entities[lizmanIdx].controller;
+    }
+
     void summonLizardMan() {
-        if (lizmanIdx < 0 || !level->entities[lizmanIdx].controller)
+        LizardMan *lm = getLizardMan();
+        if (!lm)
             return;
         static const vec3 summonCoords[2] = {
             vec3(61952.0f, -5376.0f, 62976.0f),
             vec3(61952.0f, -5376.0f, 52736.0f)
         };
         int side = (summonSide == 2) ? 1 : 0;
-        LizardMan *lm = (LizardMan*)level->entities[lizmanIdx].controller;
         lm->pos             = summonCoords[side];
         lm->angle           = vec3(0.0f, side == 0 ? -PI : 0.0f, 0.0f);
         lm->roomIndex       = getRoomIndex();
         lm->health          = LIZMAN_HP;
         lm->flags.invisible = false;
-        lm->flags.state     = TR::Entity::asActive;
+        lm->flags.active    = TR::ACTIVE; // no trigger does it, a creature doesn't move without it
         lm->summoned        = true;
         lm->animation.setAnim(0);
-        lm->activate();
-        LizardMan::summonActive() = true;
+        lm->updateZone();
+        lm->activate(); // puts it in the list of the active ones, its state must not be set before
         game->addEntity(TR::Entity::SMOKE, getRoomIndex(), summonCoords[side]);
     }
 
@@ -3170,7 +3170,11 @@ struct Puna : Enemy {
         if (!attackFlag && alive && targetDist < PUNA_WAKE_DIST)
             attackFlag = true;
 
-        bool lizActive = LizardMan::summonActive();
+    // only Puna wakes this one up, so it is known after loading a game too
+        LizardMan *lm = getLizardMan();
+        bool lizActive = lm && lm->flags.state == TR::Entity::asActive;
+        if (lizActive)
+            lm->summoned = true;
 
         switch (state) {
             case STATE_IDLE :
