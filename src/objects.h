@@ -105,7 +105,8 @@ struct Switch : Controller {
 
 // A key left in its hole (an addition of OpenLara, the originals draw nothing there).
 // Its pos is the point Lara puts it at: the hole + vec3(0, -590, 484) turned by the hole.
-// TR1 stands its inventory model up with angle.x. The models of TR2 and TR3 lie in all
+// TR3 has none either, only the saved games of the versions that did still hold some.
+// TR1 stands its inventory model up with angle.x. The models of TR2 lie in all
 // axes (a key flat in XY or along Z, tilted ones, a card), so the pose comes from the mesh:
 // its longest axis goes into the wall with the narrow end (the blade) first, its broad
 // side stands upright, and the handle stays out of the plate of the hole.
@@ -119,7 +120,8 @@ struct KeyItemInv : Controller {
             angle.x = PI * 0.5f;
             return;
         }
-        posed = initPose();
+        if (!(level->version & TR::VER_TR3))
+            posed = initPose();
     }
 
     bool initPose() {
@@ -251,6 +253,7 @@ struct KeyItemInv : Controller {
     }
 
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (level->version & TR::VER_TR3) return;
         if (posed) updatePose();
         Controller::render(frustum, mesh, type, caustics);
     }

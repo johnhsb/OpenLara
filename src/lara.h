@@ -3491,7 +3491,8 @@ struct Lara : Character {
 
                     keyHole = controller;
 
-                    if (game->invUse(camera->cameraIndex, usedItem)) {
+                    // TR3 leaves no key in the hole (as in the original), its keys have too many shapes to look right there
+                    if (game->invUse(camera->cameraIndex, usedItem) && !(level->version & TR::VER_TR3)) {
                         keyItem = game->addEntity(usedItem, getRoomIndex(), pos, 0);
                         keyItem->lockMatrix = true;
                         keyItem->pos     = keyHole->pos + vec3(0, -590, 484).rotateY(-keyHole->angle.y);
@@ -7269,7 +7270,7 @@ struct Lara : Character {
                         if (keyItem) {
                             if (state == STATE_USE_KEY) {
                                 keyItem->lockMatrix = false;
-                                keyItem->flags.invisible = false; // TR2 and TR3 show it from here, posed by KeyItemInv
+                                keyItem->flags.invisible = false; // TR2 shows it from here, posed by KeyItemInv
                             }
                             else
                                 game->removeEntity(keyItem);
@@ -7480,7 +7481,7 @@ struct Lara : Character {
         }
 
         if (keyItem && !(level->version & TR::VER_TR1)) {
-            // the hand of TR2 and TR3 holds nothing (as in the original), the alignment below is for
+            // the hand of TR2 holds nothing (as in the original), the alignment below is for
             // the models of TR1; the key shows in its hole from KEY_FRAME on
             keyItem->flags.invisible = true;
         } else if (keyItem) {
