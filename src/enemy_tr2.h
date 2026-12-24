@@ -1839,7 +1839,7 @@ struct Diver : Enemy {
     float getSurface() {
         int16 roomIndex = getRoomIndex();
         TR::Room::Sector *sector = level->getWaterLevelSector(roomIndex, pos);
-        return sector ? sector->ceiling * 256.0f : -32512.0f;
+        return sector ? level->getWaterSurface(sector, pos) : -32512.0f;
     }
 
     // it sees Lara ahead, from its eyes to hers out of the water
@@ -1973,7 +1973,7 @@ struct Fish : Enemy {
     float getSurface() {
         int16 roomIndex = getRoomIndex();
         TR::Room::Sector *sector = level->getWaterLevelSector(roomIndex, pos);
-        return sector ? sector->ceiling * 256.0f : -32512.0f;
+        return sector ? level->getWaterSurface(sector, pos) : -32512.0f;
     }
 
     // a bite of the meshes of the mask touching Lara, once an attack

@@ -537,7 +537,7 @@ struct Rat : Enemy {
             if (water) {
                 TR::Room::Sector *sector = level->getWaterLevelSector(rIndex, pos);
                 if (sector) {
-                    pos.y = float(sector->ceiling * 256);
+                    pos.y = level->getWaterSurface(sector, pos);
                     roomIndex = rIndex;
                 }
             } else {
@@ -721,7 +721,7 @@ struct Crocodile : Enemy {
             if (water) {
                 TR::Room::Sector *sector = level->getWaterLevelSector(rIndex, pos);
                 if (sector) {
-                    pos.y = float(sector->ceiling * 256);
+                    pos.y = level->getWaterSurface(sector, pos);
                     roomIndex = rIndex;
                 }
             } else {
@@ -840,7 +840,7 @@ struct Crocodile : Enemy {
             int16 rIndex = getRoomIndex();
             TR::Room::Sector *sector = level->getWaterLevelSector(rIndex, pos);
             if (sector) {
-                float waterLevel = float(sector->ceiling * 256) + 256;
+                float waterLevel = level->getWaterSurface(sector, pos) + 256;
                 if (pos.y < waterLevel)
                     pos.y = waterLevel;
             }

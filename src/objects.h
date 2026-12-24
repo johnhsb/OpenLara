@@ -1230,6 +1230,8 @@ struct Door : Controller {
 
     } block[2];
 
+    bool shut;
+
     Door(IGame *game, int entity) : Controller(game, entity) {
         vec3 p = pos - getDir() * 1024.0f;
         block[0] = BlockInfo(level, getRoomIndex(), int(pos.x), int(pos.z), int(p.x), int(p.z), false);
@@ -1237,7 +1239,32 @@ struct Door : Controller {
         updateBlock(false);
     }
 
+    // the door is shut and stands between two points: it has shut the sector the second one is in, or it is in the frame
+    // from the sector of the one to that of the other (a door in the water shuts no sector where the way goes on only in
+    // the room over it, Temple of Xian)
+    bool isBetween(const vec3 &from, const vec3 &to, const TR::Room::Sector *sector) const {
+        if (!shut)
+            return false;
+
+        for (int i = 0; i < 2; i++)
+            for (int j = 0; j < 2; j++) {
+                int room = block[i].roomIndex[j];
+                if (room != TR::NO_ROOM && sector == &level->rooms[room].sectors[block[i].sectorIndex[j]])
+                    return true;
+            }
+
+        if (fabsf(pos.y - from.y) > 1024.0f)
+            return false;
+        vec3 front = pos - getDir() * 1024.0f;
+        return (inSector(from, pos) && inSector(to, front)) || (inSector(from, front) && inSector(to, pos));
+    }
+
+    static bool inSector(const vec3 &a, const vec3 &b) {
+        return int(a.x) / 1024 == int(b.x) / 1024 && int(a.z) / 1024 == int(b.z) / 1024;
+    }
+
     void updateBlock(bool open) {
+        shut = !open;
         if (open) {
             block[0].reset(level);
             block[1].reset(level);
