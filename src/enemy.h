@@ -80,6 +80,7 @@ struct Enemy : Character {
     float aggression;
     int   radius;
     int   hitSound;
+    int   wadeRoom;     // the room over the water it wades in
 
     Character *target;
     Path      *path;
@@ -96,6 +97,7 @@ struct Enemy : Character {
 
     Enemy(IGame *game, int entity, float health, int radius, float length, float aggression) : Character(game, entity, health), ai(AI_RANDOM), mood(MOOD_SLEEP), wound(false), nextState(0), targetBox(TR::NO_BOX), failBox(TR::NO_BOX), failTimer(0.0f), thinkTime(1.0f / 30.0f), touchBits(0), touchNow(0), length(length), aggression(aggression), radius(radius), hitSound(-1), target(NULL), path(NULL), carriedCount(0) {
         targetDist   = +INF;
+        wadeRoom     = TR::NO_ROOM;
         targetInView = targetFromView = targetCanAttack = false;
         waypoint     = pos;
         flyHeight    = pos.y;
@@ -140,11 +142,20 @@ struct Enemy : Character {
         TR::Box &a = level->boxes[box];
         if (a.contains(x, z))
             return true;
+        if (checkSector(getRoomIndex(), x, z))
+            return true;
+
+        TR::Level::FloorInfo info;
+        return getWadeFloor(vec3(float(x), pos.y, float(z)), info) && checkSector(wadeRoom, x, z);
+    }
+
+    bool checkSector(int room, int x, int z) {
+        TR::Box &a = level->boxes[box];
 
     // a closed door takes the box off its sector (the box itself may stay open), the body keeps out of it as the
     // centre does (as in the original, which tests the sectors at the radius of the creature)
         TR::Level::FloorInfo info;
-        getFloorInfo(getRoomIndex(), vec3(float(x), pos.y, float(z)), info);
+        getFloorInfo(room, vec3(float(x), pos.y, float(z)), info);
         if (info.boxIndex == TR::NO_BOX)
             return false;
 
@@ -255,6 +266,7 @@ struct Enemy : Character {
         if (!flags.active) return;
 
         vec3 p = pos;
+        updateWadeRoom();
         pos += velocity * (30.0f * Core::deltaTime);
 
         bool tr12 = (level->version & (TR::VER_TR1 | TR::VER_TR2)) != 0;
@@ -265,6 +277,19 @@ struct Enemy : Character {
 
         TR::Level::FloorInfo info;
         getFloorInfo(getRoomIndex(), pos, info);
+
+    // blocked in the water, but the way goes on in the room over it
+        if (!canEnter(info, pos)) {
+            TR::Level::FloorInfo wadeInfo;
+            if (getWadeFloor(pos, wadeInfo)) {
+                int waterRoom = getRoomIndex();
+                roomIndex = wadeRoom;
+                if (canEnter(wadeInfo, pos))
+                    info = wadeInfo;
+                else
+                    roomIndex = waterRoom;
+            }
+        }
 
     // blocked, slide along the wall instead of stopping dead (the corners of narrow passages)
         if (!canEnter(info, pos) && stand == STAND_GROUND) {
@@ -350,15 +375,59 @@ struct Enemy : Character {
     uint16 bodyBox(const vec3 &p, uint16 feetBox) {
         if (feetBox == TR::NO_BOX || flying || stand == STAND_UNDERWATER || stand == STAND_ONWATER)
             return feetBox;
-        int top = int(p.y + getBoundingBoxLocal().min.y);
-        int16 roomIndex = getRoomIndex();
-        TR::Room::Sector *s = level->getSector(roomIndex, vec3(p.x, p.y, p.z));
-        for (int i = 0; i < 8 && level->rooms[roomIndex].flags.water && s->roomAbove != TR::NO_ROOM && top < s->ceiling * 256; i++) {
-            roomIndex = s->roomAbove;
-            TR::Room &room = level->rooms[roomIndex];
-            s = room.getSector((int(p.x) - room.info.x) / 1024, (int(p.z) - room.info.z) / 1024);
-        }
+        int16 room = getRoomIndex();
+        TR::Room::Sector *s = bodySector(p, room);
         return (s && s->boxIndex != TR::NO_BOX) ? s->boxIndex : feetBox;
+    }
+
+    // the sector the top of the body is in, from the given room up out of the water
+    TR::Room::Sector* bodySector(const vec3 &p, int16 &room) {
+        int top = int(p.y + getBoundingBoxLocal().min.y);
+        TR::Room::Sector *s = level->getSector(room, p);
+        for (int i = 0; i < 8 && level->rooms[room].flags.water && s->roomAbove != TR::NO_ROOM && top < s->ceiling * 256; i++) {
+            room = s->roomAbove;
+            TR::Room &r = level->rooms[room];
+            s = r.getSector((int(p.x) - r.info.x) / 1024, (int(p.z) - r.info.z) / 1024);
+        }
+        return s;
+    }
+
+    // the room over the water a walking creature wades in, NO_ROOM if it doesn't
+    void updateWadeRoom() {
+        wadeRoom = TR::NO_ROOM;
+        if (flying || stand != STAND_GROUND || !level->rooms[getRoomIndex()].flags.water)
+            return;
+        int16 room = getRoomIndex();
+        bodySector(pos, room);
+        if (room != getRoomIndex())
+            wadeRoom = room;
+    }
+
+    // the water room may end in a wall where the ground goes on in the room over it (the banks of the swamps of Crash Site,
+    // the raptors ran against them for ever). The original tests the way at the top of the body, in the room over the
+    // water. That one alone isn't enough here: it may end where the water goes on (under a bridge), or lie far over the
+    // floor of deep water (the centaurs of TR1 got up there). So it is asked only where the water room refuses the way,
+    // and only for a floor within a step; a way that was open stays open and TR1 and TR2 move as they did
+    bool getWadeFloor(const vec3 &p, TR::Level::FloorInfo &info) {
+        if (wadeRoom == TR::NO_ROOM)
+            return false;
+        getFloorInfo(wadeRoom, p, info);
+        if (info.boxIndex == TR::NO_BOX)
+            return false;
+        float d = p.y - info.floor;
+        return d <= stepHeight && d >= dropHeight && !isDoorClosed(p);
+    }
+
+    // the room over a door shut in the water may be open: the wall of the water room doesn't tell of the door
+    bool isDoorClosed(const vec3 &p) {
+        int16 room = getRoomIndex();
+        const TR::Room::Sector *s = level->getSector(room, p);
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            if (e.isDoor() && e.controller && ((Door*)e.controller)->isBetween(pos, p, s))
+                return true;
+        }
+        return false;
     }
 
     bool canEnter(const TR::Level::FloorInfo &info, const vec3 &p) {
