@@ -5893,7 +5893,10 @@ struct Lara : Character {
     // (the hands may be far below its top when the wall is too narrow for the feet)
     void moveLadderHang() {
         vec3 opos = pos;
-        vec3 vel  = velocity * Core::deltaTime * 30.0f;
+    // she goes level along the wall: the velocity follows the slope of the floor on top of it, however far over her
+    // hands, and going up it testLadderHang took her for rising (the original has no fallspeed while she hangs)
+        velocity = vec3(sinf(angleExt), 0.0f, cosf(angleExt)) * speed;
+        vec3 vel = velocity * Core::deltaTime * 30.0f;
         pos.x += vel.x;
         pos.z += vel.z;
 
