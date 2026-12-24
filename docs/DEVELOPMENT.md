@@ -350,7 +350,42 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | Dragon dagger cutscene and bones trigger twice | Pulling dagger while rising (`ANIM_RESURRECT`) kept advancing anim to standing, re-triggering knockdown | Return before `Creature_Animate` while dissolving (`phase < 0`) | `716456d` |
 | Enemies wading into shallow water (TR3 Crash Site swamp) give up on Lara and stay trapped | The box was read at the feet, inside the water room, whose boxes form a zone of their own apart from the ground around | As in `Creature_Animate`, read the sector at the **top of the body** (`pos.y + bounds.min.y`), climbing through `roomAbove` (`Enemy::bodyBox`), out of water rooms only (see the next row). Climb half-open (diagonally split) ceiling portals too: sampling one point made the T-Rex running along the diagonal flip between the ground and water zones and freeze at the swamp edge | `666a90f` |
 | The T-Rex of TR3 Crash Site runs on the spot for good on a block (sector 34304, 62976) | The box at the top of the body was taken on dry land too: its head reached through a half-open ceiling into a blind corner of the room above, a zone of a single box, so every sector around was closed and Lara out of its zone. A detour doesn't help, there is no other box in that zone | Climb to the box above only out of a **water** room. For a creature standing still while its run animation plays, log `box`, `zone` and the zone of Lara first | `eecc1c5` |
+| Raptors in the shallow water of TR3 Crash Site run against the bank and never get out | The way was tested in the water room only. That room ends in a wall where the ground goes on in the room above it, so the path led out over a bank `clipByBox()`/`canEnter()` refused | Where the water room refuses the way, ask the room at the top of the body too, for a floor within a step and with no shut door between (`Enemy::getWadeFloor`). See [the cases reviewed](#wading-creatures-the-cases-reviewed) | `56d561d` |
 | Before/after test comparison flipped | Fixed RNG seed shifts sequence if another enemy behaves differently | Remove interfering enemies and run multiple trials under identical conditions | (door tests) |
+
+#### Wading Creatures: the Cases Reviewed
+
+Why `getWadeFloor()` is a fallback and not the plain rule of the original. The code is shared by TR1, TR2 and TR3.
+
+**The case.** TR3 Crash Site, raptor at (45475, 1792, 71339) in water room 52. The path leads +z over the bank. The sector ahead is a wall in room 52 (`NO_BOX`), while room 50 above it has a floor within a step in box 660, in the same zone as Lara. The raptor was pushed back a radius from the sector edge every frame.
+
+**Why the earlier fixes did not cover it.** `bodyBox()` (`666a90f`, `eecc1c5`) corrected which zone the creature is *in*, not the test of the sector it moves *to*. The detour (`Enemy::detours`, TR3 branch) did start, but its new paths mostly led over the same bank.
+
+| Option | Result | Decision |
+| :--- | :--- | :--- |
+| Keep `box`/`zone` from being overwritten with the ones at the feet after a move (`updateZone()`) | Raptor still stuck. Added to the chosen option it showed no further gain | Left out |
+| Always test in the room at the top of the body, as the original does | Raptor gets out, but others got worse: TR1 centaurs in deep water were lifted onto structures far above them, and TR2 enemies were newly blocked where a waterway goes on under a bridge (Venice boat level, room 66 to 97: the room above ends in a wall there) | Rejected |
+| **Test the water room first, the room above only where it refuses** | Ways that were open stay open, only the refused banks are added | **Chosen** |
+
+**Conditions of the fallback.**
+
+* Only for creatures walking in a water room. Dry land, flyers and swimmers are untouched, so the T-Rex case above does not come back.
+* The floor must be within the creature's own `stepHeight`/`dropHeight`, which keeps it off structures above deep water.
+* No shut door between (`Door::isBetween`). A door standing in the water shuts no sector there when the way only goes on in the room above it (`emprtomb.tr2`, rooms 85/86/99/100). Comparing sectors was not enough, so the door also refuses the step across its frame.
+
+**Comparison with the previous code.** Walking enemies were put at random places in the levels of the three games, with maps as loaded and flipped, 10 seconds each, the same start and random seed for both versions:
+
+| Start in water | Runs | Stuck | Reached Lara |
+| :--- | ---: | :--- | :--- |
+| TR1 | 526 | 3 → 3, every run identical | 312 → 312 |
+| TR2 | 5,973 | 89 → 89, every run identical | 2,339 → 2,339 |
+| TR3 | 3,556 | 235 → 212 | 2,279 → 2,304 |
+| Crash Site raptor | 772 | 65 → 51 | 688 → 702 |
+| Crash Site T-Rex | 1,097 | 28 → 25 | 746 → 760 |
+
+Runs ending in a wall or at a wrong height did not increase from the water. All 1,472 crossings of the 736 doors were refused with the door shut; with it open 1,469 were free (the other three were not looked into). In the save of the case the raptor got out in 3 of 3 runs.
+
+**Not covered.** The remaining stuck runs have other causes and were not analysed. The TR1 `LEVEL4` comparison did not finish because the harness hangs there on the previous code too; that level has no bank the fallback could open. TR2 `deck` was run without one enemy type for the same reason. Doors and blocks were not tested while moving.
 
 ### 8.5 Saving & Loading
 
@@ -602,6 +637,7 @@ This section documents the **finalized technical behavior currently present in t
 * **Turning, Sector-Boundary Wall Clipping & Vaulting**:
   * Turning limits (`maxTurn`) persist across state transitions (e.g., into attacks) for `Yeti`, `Monk`, `Tiger`, `XianWarrior`, and `Dragon`, resetting only on stop/wait.
   * **Body Box (`Enemy::bodyBox`)**: Walking enemies take their box (and zone) from the sector at their feet. In a water room they climb `roomAbove` while the top of their body (`pos.y + bounds.min.y`) is above the sector ceiling, including diagonally split half-portals, until they are out of the water. The original takes its own box 512 above the feet and tests the top of the body (`Creature_Animate`) only for the sector it moves to; `canEnter()` tests that box at each candidate position. Flying and swimming enemies keep the box at their position.
+  * **Wading (`Enemy::getWadeFloor`)**: Where a water room refuses the way of a walking enemy, `checkPoint()` and `updatePosition()` test the same point in the room at the top of its body (`wadeRoom`). It passes for a floor within `stepHeight`/`dropHeight` in its own zone with no shut door between (`Door::isBetween`), and the enemy moves on in that room. The original always tests at the top of the body; see section 8.4 for why this is only a fallback here.
   * `clipByBox()` clips enemies against their **current 1024×1024 sector edges** inset by `radius`, rejecting `info.boxIndex == NO_BOX` (closed doors), `blockable` boxes for big enemies, cross-zone transitions, and out-of-range steps/drops. Blocked diagonal corners resolve along facing direction; ground movement attempts single-axis wall sliding before reverting.
   * `vaultTo()` snaps climbing/dropping enemies (`ClubThug`, `Yeti`, `Monkey`) cleanly to sector edges and cardinal angles.
 * **Enemy-Enemy & Lara Collision**:
