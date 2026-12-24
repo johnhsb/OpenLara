@@ -1778,7 +1778,7 @@ struct Kayak : Vehicle {
         getFloorInfo(r, vec3(float(outX), float(y), float(outZ)), info);
         TR::Room::Sector *ws = level->getWaterLevelSector(r, vec3(float(outX), float(y), float(outZ)));
         if (ws)
-            return int(ws->ceiling * 256.0f) - 5;
+            return int(level->getWaterSurface(ws, vec3(float(outX), float(y), float(outZ)))) - 5;
         return int(info.floor);
     }
 
@@ -1876,7 +1876,7 @@ struct Kayak : Vehicle {
         TR::Room::Sector *ws = level->getWaterLevelSector(r, vec3(float(x), float(y), float(z)));
         if (ws) {
             trueWater = true;
-            waterY    = int(ws->ceiling * 256.0f) - 5;
+            waterY    = int(level->getWaterSurface(ws, vec3(float(x), float(y), float(z)))) - 5;
         } else {
             trueWater = false;
             waterY    = int(info.floor);
