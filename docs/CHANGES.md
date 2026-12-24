@@ -85,6 +85,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - Ladder climbs stop under closed trapdoors (the climb ceiling includes object ceilings such as `TrapDoorCeiling`), and shimmying sideways on a ladder next to a solid wall sector no longer reads the wall's tilted no-height ceiling as a gap, which made Lara let go with her feet
 - Wading stops at near-surface ledges and treats steep uphill slopes as walls; climbing out of water rejects steep slopes; water currents carry Lara cleanly across overlapping path boxes
 - Lara no longer swims below the surface as if she were on it, after coming up under a rock over the water or being pulled down by a current (TR3 *Coastal Village*); she dives instead, as in the original
+- Lara slides down a steep slope in shallow water instead of standing on it, and no longer swims through the floor when pushed aside from a wall
 - Traps deal damage only when Lara is actually inside their room/bounds (`touchLara`)
 - Wall checks between two bodies test the floor at each step along the line so lower enemies on slopes are not falsely occluded
 - Vehicles drive across triggered object floors such as closed trapdoor bridges (*Tibetan Foothills*)
