@@ -1346,69 +1346,157 @@ struct SmokeEmitter : Controller {
     }
 };
 
-// TR3 dynamic room lights:
-// - LIGHT_1: strobe / rotating beacon flash
-// - LIGHT_2: smooth sinusoidal pulsing light
-// - LIGHT_3: steady toggleable light
-// - LIGHT_4: flickering electrical arc light (white-blue)
-// - LIGHT_5: pulsing red alarm / beacon light
-#define TR3_LIGHT_RADIUS 3584.0f
+// TR3 dynamic room lights (objlight.cpp of the original), all but the first have nothing to see but their light:
+// - LIGHT_1 (STROBE_LIGHT)    : alarm lamp, turns about, throws its light on the walls around and rings
+// - LIGHT_2 (ELECTRICAL_LIGHT): fluorescent tube, flickers on
+// - LIGHT_3 (ON_OFF_LIGHT)    : steady white light
+// - LIGHT_4 (PULSE_LIGHT)     : amber light growing and shrinking
+// - LIGHT_5 (EXTRA_LIGHT1)    : beacon, a short white flash every two seconds
+// The originals of the other colours do nothing and no level has them, they stay steady here.
+#define SND_TR3_ALARM           208
+#define TR3_LIGHT_RADIUS        4096.0f
+#define STROBE_TURN             (16.0f * DEG2RAD)       // in a frame
+#define STROBE_LIGHT_ANGLE      (123.75f * DEG2RAD)     // of the light to the lamp
+#define STROBE_RANGE            8192.0f
+#define STROBE_WALL_OFFSET      128.0f                  // of the light from the wall it falls on, to light it up
+#define STROBE_RING_FRAMES      32
+#define STROBE_ALARM_FRAMES     1800                    // in Area 51 it stops then, till a laser is touched again
+#define STROBE_SPOT_ID          0x10000                 // the second light of the lamp
+#define BEACON_FRAMES           64
+#define BEACON_FLASH            3
 
 struct DynamicLight : Controller {
-    float       phase;
+    float       time;       // since the last frame of the original (30 per second)
+    int         frame;      // frames since the light went on
+    float       pulse;
+    vec3        color;
+    float       radius;
     EffectLight light;
+    EffectLight spot;
 
-    DynamicLight(IGame *game, int entity) : Controller(game, entity), phase(randf() * PI * 2.0f) {}
+    DynamicLight(IGame *game, int entity) : Controller(game, entity), time(0.0f), frame(0), pulse(0.0f), color(0.0f), radius(TR3_LIGHT_RADIUS) {}
 
     virtual ~DynamicLight() {
+        turnOff();
+    }
+
+    void turnOff() {
         light.off(level, entity);
+        spot.off(level, entity | STROBE_SPOT_ID);
+    }
+
+    static int random(int mask) {
+        return rand() & mask;
+    }
+
+    void nextFrame() {
+        switch (getEntity().type) {
+            case TR::Entity::LIGHT_1 :
+                if (frame % STROBE_RING_FRAMES == 0)
+                    game->playSound(SND_TR3_ALARM, pos, Sound::PAN);
+                if (++frame > STROBE_ALARM_FRAMES) {
+                    flags.unused = 0;
+                    frame = 0;
+                }
+                break;
+            case TR::Entity::LIGHT_2 : {
+                int rg, b;
+                if (frame < 16) {
+                    rg = random(7) << 2;
+                    b  = rg + random(3);
+                    frame++;
+                } else if (frame < 96) {
+                    rg = ((frame & 15) && random(7)) ? random(7) : (24 - random(7));
+                    b  = rg + random(3);
+                    frame++;
+                } else if (frame < 160) {
+                    rg = 12 - random(3);
+                    b  = rg + random(3);
+                    if (!random(31) && frame > 128)
+                        frame = 160;
+                    else
+                        frame++;
+                } else {
+                    rg = 31 - random(3);
+                    b  = 31 - random(1);
+                }
+                color = vec3(float(rg), float(rg), float(b)) * (8.0f / 255.0f);
+                break;
+            }
+            case TR::Entity::LIGHT_4 : {
+                pulse += 4.0f * DEG2RAD;
+                float size = min(31.0f, fabsf(sinf(pulse)) * 32.0f);
+                if (size < 8.0f) {
+                    size   = 8.0f;
+                    pulse += 11.25f * DEG2RAD;
+                }
+                pulse  = clampAngle(pulse);
+                radius = size * 256.0f;
+                color  = vec3(1.0f, 96.0f / 255.0f, 0.0f);
+                break;
+            }
+            case TR::Entity::LIGHT_5 :
+                frame = (frame + 1) % BEACON_FRAMES;
+                if (frame < BEACON_FLASH) {
+                    float rg = float(255 - random(3));
+                    color = vec3(rg, rg, float(255 - random(31))) * (1.0f / 255.0f);
+                } else
+                    color = vec3(0.0f);
+                break;
+            default :
+                color = vec3(1.0f);
+        }
+    }
+
+    void updateStrobe() {
+        angle.y = clampAngle(angle.y + STROBE_TURN * 30.0f * Core::deltaTime);
+
+        float a = angle.y + STROBE_LIGHT_ANGLE;
+        vec3 dir(sinf(a), 0.0f, cosf(a));
+
+        TR::Location from, to;
+        from.room = getRoomIndex();
+        from.pos  = pos - vec3(0.0f, 512.0f, 0.0f);
+        level->getSector(from.room, from.pos);
+        to.room   = from.room;
+        to.pos    = from.pos + dir * STROBE_RANGE;
+
+        // a room shows its first light only: that on the wall goes before that around the lamp
+        turnOff();
+        if (!trace(from, to))
+            spot.set(level, entity | STROBE_SPOT_ID, to.room, to.pos - dir * STROBE_WALL_OFFSET, vec3(1.0f, 64.0f / 255.0f, 0.0f), 2048.0f);
+        light.set(level, entity, getRoomIndex(), pos + dir * 256.0f - vec3(0.0f, 768.0f, 0.0f), vec3(1.0f, 96.0f / 255.0f, 0.0f), 1536.0f);
     }
 
     virtual void update() {
+        bool strobe = getEntity().type == TR::Entity::LIGHT_1;
+
         if (!isActive()) {
-            light.off(level, entity);
+            if (!strobe)
+                frame = 0;
+            turnOff();
             return;
         }
 
-        phase += Core::deltaTime;
-
-        vec3  color(0.9f, 0.85f, 0.75f);
-        float radius = TR3_LIGHT_RADIUS;
-        float intens = 1.0f;
-
-        switch (getEntity().type) {
-            case TR::Entity::LIGHT_1 : { // strobe flash
-                float s = sinf(phase * 6.0f);
-                intens  = s > 0.5f ? ((s - 0.5f) * 2.4f) : 0.0f;
-                color   = vec3(1.0f, 0.9f, 0.75f);
-                radius  = 4096.0f;
-                break;
-            }
-            case TR::Entity::LIGHT_2 : { // smooth pulse
-                intens  = 0.35f + (sinf(phase * 3.0f) * 0.5f + 0.5f) * 0.65f;
-                color   = vec3(0.85f, 0.9f, 1.0f);
-                break;
-            }
-            case TR::Entity::LIGHT_4 : { // electrical arc flicker
-                intens  = (randf() < 0.25f) ? (0.8f + randf() * 0.6f) : (0.15f + randf() * 0.2f);
-                color   = vec3(0.6f, 0.8f, 1.0f);
-                radius  = 4096.0f;
-                break;
-            }
-            case TR::Entity::LIGHT_5 : { // red warning beacon
-                intens  = 0.2f + (sinf(phase * 5.0f) * 0.5f + 0.5f) * 1.1f;
-                color   = vec3(1.0f, 0.14f, 0.08f);
-                radius  = 4096.0f;
-                break;
-            }
-            default :
-                break;
+        if (strobe && level->id == TR::LVL_TR3_AREA51 && !flags.unused) { // waits for the lasers
+            turnOff();
+            return;
         }
 
-        if (intens > 0.02f)
-            light.set(level, entity, getRoomIndex(), pos, color * intens, radius);
-        else
-            light.off(level, entity);
+        time += 30.0f * Core::deltaTime;
+        while (time >= 1.0f) {
+            time -= 1.0f;
+            nextFrame();
+        }
+
+        if (strobe) {
+            updateStrobe();
+            return;
+        }
+
+        light.off(level, entity); // the light of a room only grows
+        if (color.x > 0.0f || color.z > 0.0f)
+            light.set(level, entity, getRoomIndex(), pos, color, radius);
     }
 };
 
@@ -2105,9 +2193,8 @@ struct SecurityLaser : Controller {
             if (t == TR::Entity::GUN_TURRET && c->flags.active == TR::ACTIVE) {
                 c->flags.unused = 1; // really_active = 1
                 c->activate();
-            } else if (t == TR::Entity::SOUND_ALARM && c->flags.active == TR::ACTIVE) {
-                c->activate();
-            }
+            } else if (t == TR::Entity::LIGHT_1 && c->flags.active == TR::ACTIVE)
+                c->flags.unused = 1; // the alarm lamps
         }
     }
 

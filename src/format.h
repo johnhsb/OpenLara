@@ -6874,7 +6874,7 @@ namespace TR {
 
         //#ifndef _DEBUG
             if ((type >= Entity::AI_GUARD && type <= Entity::AI_CHECK) || 
-                (type >= Entity::GLOW_2 && type <= Entity::ENEMY_BAT_SWARM) ||
+                (type >= Entity::GLOW_2 && type <= Entity::ENEMY_BAT_SWARM && type != Entity::LIGHT_1) || // of the lights of TR3 only the alarm lamp is seen
                 type == Entity::WATERFALL || type == Entity::KILL_ALL_TRIGGERS || type == Entity::VIEW_TARGET || type == Entity::SOUND_DOOR_BELL || type == Entity::SOUND_ALARM_BELL || type == Entity::TRIPWIRE)
                 return 0;
         //#endif
