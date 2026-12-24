@@ -1170,6 +1170,14 @@ struct Door : Controller {
         return int(a.x) / 1024 == int(b.x) / 1024 && int(a.z) / 1024 == int(b.z) / 1024;
     }
 
+    // a door is made shut, one saved open lets go of its sectors at once and not in its first update: Lara may be updated
+    // before it, she was in a wall then and put on top of it (the original updates her after the objects). A door on the
+    // move keeps the sectors as they were in the state it leaves, which is its state until the animation is over
+    virtual void setSaveData(const SaveEntity &data) {
+        Controller::setSaveData(data);
+        updateBlock(state == STATE_OPEN);
+    }
+
     void updateBlock(bool open) {
         shut = !open;
         if (open) {
