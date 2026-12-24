@@ -1085,6 +1085,30 @@ struct Lara : Character {
         collision.side = Collision::FRONT;
     }
 
+    // wading she slides down a steep slope as on dry land, once she is up on her feet. She may wade down one, the
+    // original tests the slope in the collision of standing, turning and stepping but not of wading (TestLaraSlide)
+    bool isWadeSlide() {
+        if ((stand != STAND_WADE && stand != STAND_SLIDE) || health <= 0.0f)
+            return false;
+        switch (state) {
+            case STATE_STOP       :
+            case STATE_WALK       :
+            case STATE_RUN        :
+            case STATE_BACK       :
+            case STATE_FAST_BACK  :
+            case STATE_TURN_LEFT  :
+            case STATE_TURN_RIGHT :
+            case STATE_FAST_TURN  :
+            case STATE_STEP_LEFT  :
+            case STATE_STEP_RIGHT :
+            case STATE_SLIDE      :
+            case STATE_SLIDE_BACK :
+                return isFloorSteep();
+            default : ;
+        }
+        return false;
+    }
+
     // on her feet on the floor of a water room in a state of no swimming
     bool isWadingOnFloor() {
         switch (state) {
@@ -3573,6 +3597,10 @@ struct Lara : Character {
                         animation.setAnim(ANIM_SWIM_STAND);
                         return STAND_WADE;
                     }
+                } else if (isWadeSlide()) {
+                    pos.y = waterLevel + waterDepth;
+                    slide();
+                    return STAND_SLIDE;
                 } else if (stand == STAND_ONWATER && isFloorSteep()) {
                     return STAND_ONWATER; // she does not stand up on a steep slope, she swims on over it (as the original does)
                 } else if (stand == STAND_ONWATER || stand == STAND_GROUND) {
