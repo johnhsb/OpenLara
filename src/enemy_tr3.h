@@ -1884,8 +1884,6 @@ struct TribesmanDart : TribesmanBase {
 #define ALLIGATOR_DEPTH         256.0f
 #define ALLIGATOR_DAMAGE        100.0f
 #define ALLIGATOR_TURN          (DEG2RAD * 3.0f * 30.0f)
-#define ALLIGATOR_ATTACK_RANGE  1024.0f
-#define ALLIGATOR_TOUCH_MASK    0x0300  // head (8) and lower jaw (9)
 #define ALLIGATOR_JOINT_HEAD    8
 #define ALLIGATOR_JOINT_JAW     9
 
@@ -1912,28 +1910,26 @@ struct Alligator : Fish {
         if (!think(false))
             return state;
 
-        bool alive = target && target->health > 0.0f;
+        // it bites only what it touches, Lara on a vehicle has no collisions (CrocControl)
+        bool canBite = targetCanAttack && !target->inVehicle() && touching() != 0;
 
         switch (state) {
             case STATE_SWIM :
                 flags.unused = 0;
-                if (alive && targetInView && targetDist < ALLIGATOR_ATTACK_RANGE && !walledFrom(target))
+                if (canBite)
                     return STATE_ATTACK;
                 break;
 
             case STATE_ATTACK :
-                if (animation.index == 2 && animation.frameIndex < 2)
-                    flags.unused = 0; // allow one bite per snap cycle
-                if (alive) {
-                    if (!flags.unused && ((touching() & ALLIGATOR_TOUCH_MASK) ||
-                        (animation.index == 2 && animation.frameIndex >= 8 && animation.frameIndex <= 20 && targetDist < ALLIGATOR_ATTACK_RANGE && targetInView))) {
-                        target->hit(ALLIGATOR_DAMAGE, this);
-                        game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), getJoint(ALLIGATOR_JOINT_JAW) * vec3(0.0f, 0.0f, 150.0f));
-                        flags.unused = 1;
-                    }
-                }
-                if (!alive || targetDist > ALLIGATOR_ATTACK_RANGE * 1.25f || !targetInView)
+                if (animation.frameIndex == 0)
+                    flags.unused = 0; // one bite a snap
+                if (!canBite)
                     return STATE_SWIM;
+                if (!flags.unused) {
+                    target->hit(ALLIGATOR_DAMAGE, this);
+                    game->addEntity(TR::Entity::BLOOD, target->getRoomIndex(), getJoint(ALLIGATOR_JOINT_JAW) * vec3(0.0f, 0.0f, 150.0f));
+                    flags.unused = 1;
+                }
                 break;
         }
         return state;
@@ -2793,13 +2789,19 @@ struct ArmySMG : Enemy {
 };
 
 // TR3 Madubu Gorge & Temple of Puna Lizard Man (LIZARD_MAN, LizManControl):
-// 36 HP, melee swipe (120 dmg, mask 0x20), bite (100 dmg, mask 0xC00), and toxic green gas breath (PUNCH0, frames 7..28).
+// 36 HP, melee swipe (120 dmg, mask 0x20), bite (100 dmg, mask 0xC00), and toxic green gas breath (PUNCH0, frames 7..28):
+// its clouds fly on for 20 ticks and poison Lara near them, with her poisoned to the full it goes for her with its claws.
+// It climbs up 2..4 clicks and jumps down a block.
 // Also tracks summon state when spawned by Puna (TribeBoss).
 #define LIZMAN_HP               36
 #define LIZMAN_RADIUS           204
 #define LIZMAN_SWIPE_DAMAGE     120.0f
 #define LIZMAN_BITE_DAMAGE      100.0f
-#define LIZMAN_GAS_DAMAGE       6.0f
+#define LIZMAN_GAS_POISON       4.0f    // a tick for each cloud near her
+#define LIZMAN_GAS_REACH        350.0f
+#define LIZMAN_GAS_LIFE         20      // ticks
+#define LIZMAN_CLOUDS           24
+#define LIZMAN_VAULT_SHIFT      260
 #define LIZMAN_SWIPE_MASK       0x0020
 #define LIZMAN_BITE_MASK        0x0C00
 #define LIZMAN_JOINT_SWIPE      5
@@ -2814,8 +2816,17 @@ struct ArmySMG : Enemy {
 struct LizardMan : Enemy {
 
     enum {
-        ANIM_DEATH = 26,
+        ANIM_DEATH   = 26,
+        ANIM_CLIMB_4 = 27,
+        ANIM_CLIMB_2 = 28,
+        ANIM_CLIMB_3 = 29,
+        ANIM_FALL_4  = 30,
     };
+
+    struct Cloud {
+        vec3 pos, vel;
+        int  life;
+    } clouds[LIZMAN_CLOUDS];
 
     enum {
         STATE_STOP   = 1,
@@ -2837,13 +2848,17 @@ struct LizardMan : Enemy {
 
     float maxTurn;
     float gasTick;
+    int   gasSpeed;
     bool  summoned;
     int   deathFrames;
 
     static bool &summonActive() { static bool a = false; return a; }
 
     LizardMan(IGame *game, int entity) : Enemy(game, entity, LIZMAN_HP, LIZMAN_RADIUS, 0.0f, 1.0f),
-        maxTurn(0.0f), gasTick(0.0f), summoned(false), deathFrames(0) {
+        maxTurn(0.0f), gasTick(0.0f), gasSpeed(0), summoned(false), deathFrames(0) {
+        memset(clouds, 0, sizeof(clouds));
+        stepHeight =  1024;
+        dropHeight = -1024;
         ai         = AI_FIXED;
         jointChest = 1;
         jointHead  = 9;
@@ -2861,6 +2876,65 @@ struct LizardMan : Enemy {
         return animation.setAnim(ANIM_DEATH);
     }
 
+    // no gas for Lara poisoned to the full, but where it can't get at her (a box closed to the creatures)
+    bool canGas() {
+        if (!targetCanAttack || targetDist >= LIZMAN_GAS_RANGE || walledFrom(target))
+            return false;
+        return target->getPoison() < 256.0f || (target->box != TR::NO_BOX && level->boxes[target->box].overlap.blockable);
+    }
+
+    // it turns to Lara on the spot, a tick at a time (turn() needs it to walk)
+    void aimGas() {
+        const float step = LIZMAN_TURN_RUN / 30.0f;
+        angle.y = clampAngle(angle.y + clamp(targetAngle, -step, step));
+    }
+
+    void breathe(float cloudSpeed) {
+        Basis head  = getJoint(LIZMAN_JOINT_GAS);
+        vec3  mouth = head * vec3(0.0f, -64.0f, 56.0f);
+        vec3  dir   = (head * vec3(0.0f, -512.0f, 224.0f) - mouth).normal();
+        for (int i = 0; i < LIZMAN_CLOUDS; i++) {
+            Cloud &c = clouds[i];
+            if (c.life > 0)
+                continue;
+            c.pos  = mouth;
+            c.vel  = dir * cloudSpeed;
+            c.life = LIZMAN_GAS_LIFE;
+            if (i & 1)
+                game->addEntity(TR::Entity::SMOKE, getRoomIndex(), mouth + dir * (128.0f + randf() * 256.0f));
+            break;
+        }
+        getRoom().addDynLight(entity, vec4(mouth + dir * 256.0f, 0.0f), vec4(0.0f, 0.65f, 0.15f, 1.0f / 1536.0f));
+    }
+
+    // ControlFlameThrower of the original, the fire of the gas
+    void updateClouds() {
+        Character *lara = (Character*)game->getLara(pos);
+        for (int i = 0; i < LIZMAN_CLOUDS; i++) {
+            Cloud &c = clouds[i];
+            if (c.life <= 0 || --c.life == 0)
+                continue;
+            c.pos += c.vel;
+            TR::Level::FloorInfo info;
+            getFloorInfo(getRoomIndex(), c.pos, info);
+            if (c.pos.y >= info.floor || c.pos.y <= info.ceiling) {
+                c.life = 0;
+                continue;
+            }
+            if (lara && lara->health > 0.0f && lara->nearPoint(c.pos, LIZMAN_GAS_REACH))
+                lara->addPoison(LIZMAN_GAS_POISON);
+        }
+    }
+
+    virtual void update() {
+        Enemy::update();
+        gasTick += Core::deltaTime * 30.0f;
+        while (gasTick >= 1.0f) {
+            gasTick -= 1.0f;
+            updateClouds();
+        }
+    }
+
     virtual int getStateGround() {
         if (!think(false))
             return state;
@@ -2870,12 +2944,13 @@ struct LizardMan : Enemy {
         switch (state) {
             case STATE_STOP :
                 flags.unused = 0;
+                gasSpeed     = 0;
                 maxTurn      = 0.0f;
                 if (!alive)
                     return (randControl() < 0x4000) ? STATE_WALK : STATE_WAIT;
-                if (targetInView && targetDist < LIZMAN_SWIPE_RANGE)
+                if (targetCanAttack && targetDist < LIZMAN_SWIPE_RANGE)
                     return STATE_AIM1;
-                if (targetInView && targetDist < LIZMAN_GAS_RANGE && !walledFrom(target))
+                if (canGas())
                     return STATE_AIM0;
                 return STATE_RUN;
 
@@ -2883,11 +2958,11 @@ struct LizardMan : Enemy {
                 maxTurn = LIZMAN_TURN_WALK;
                 if (!alive)
                     return (randControl() < 256) ? STATE_STOP : STATE_WALK;
-                if (targetInView && targetDist < LIZMAN_SWIPE_RANGE)
+                if (targetCanAttack && targetDist < LIZMAN_SWIPE_RANGE)
                     return STATE_STOP;
-                if (targetInView && targetDist < LIZMAN_BITE_RANGE)
+                if (targetCanAttack && targetDist < LIZMAN_BITE_RANGE)
                     return STATE_AIM2;
-                if (targetInView && targetDist < LIZMAN_GAS_RANGE && !walledFrom(target))
+                if (canGas())
                     return STATE_STOP;
                 if (targetDist > 2048.0f)
                     return STATE_RUN;
@@ -2897,9 +2972,9 @@ struct LizardMan : Enemy {
                 maxTurn = LIZMAN_TURN_RUN;
                 if (!alive)
                     return STATE_WALK;
-                if (targetInView && targetDist < LIZMAN_SWIPE_RANGE)
+                if (targetCanAttack && targetDist < LIZMAN_SWIPE_RANGE)
                     return STATE_STOP;
-                if (targetInView && targetDist < LIZMAN_GAS_RANGE && !walledFrom(target))
+                if (canGas())
                     return STATE_STOP;
                 if (targetInView && targetDist < 2048.0f)
                     return STATE_WALK;
@@ -2914,20 +2989,21 @@ struct LizardMan : Enemy {
             case STATE_AIM1 :
                 maxTurn      = LIZMAN_TURN_WALK;
                 flags.unused = 0;
-                if (alive && targetInView && targetDist < LIZMAN_SWIPE_RANGE)
+                if (alive && targetCanAttack && targetDist < LIZMAN_SWIPE_RANGE)
                     return STATE_PUNCH1;
                 return STATE_STOP;
 
             case STATE_AIM2 :
                 maxTurn      = LIZMAN_TURN_WALK;
                 flags.unused = 0;
-                if (alive && targetInView && targetDist < LIZMAN_BITE_RANGE)
+                if (alive && targetCanAttack && targetDist < LIZMAN_BITE_RANGE)
                     return STATE_PUNCH2;
                 return STATE_WALK;
 
             case STATE_AIM0 :
-                maxTurn = LIZMAN_TURN_RUN;
-                if (alive && targetInView && targetDist < LIZMAN_GAS_RANGE && !walledFrom(target))
+                maxTurn = 0.0f;
+                aimGas();
+                if (alive && canGas())
                     return STATE_PUNCH0;
                 return STATE_STOP;
 
@@ -2952,19 +3028,11 @@ struct LizardMan : Enemy {
                 return STATE_STOP;
 
             case STATE_PUNCH0 :
-                maxTurn = LIZMAN_TURN_RUN;
+                maxTurn = 0.0f;
+                aimGas();
                 if (animation.frameIndex >= 7 && animation.frameIndex <= 28) {
-                    gasTick += Core::deltaTime * 30.0f;
-                    if (gasTick >= 2.0f) {
-                        gasTick -= 2.0f;
-                        vec3 mouth = getJoint(LIZMAN_JOINT_GAS) * vec3(0.0f, -64.0f, 56.0f);
-                        vec3 dir   = getDir();
-                        game->addEntity(TR::Entity::SMOKE, getRoomIndex(), mouth + dir * (128.0f + randf() * 256.0f));
-                        getRoom().addDynLight(entity, vec4(mouth + dir * 256.0f, 0.0f), vec4(0.0f, 0.65f, 0.15f, 1.0f / 1536.0f));
-                        if (alive && targetInView && targetDist < LIZMAN_GAS_RANGE * 0.75f && fabsf(targetAngle) < 25.0f * DEG2RAD && !walledFrom(target)) {
-                            target->hit(LIZMAN_GAS_DAMAGE, this, TR::HIT_DART);
-                        }
-                    }
+                    gasSpeed = min(gasSpeed + 2, 24);
+                    breathe(float(gasSpeed < 24 ? gasSpeed : 8 + (rand() & 15)) * 4.0f);
                 }
                 if (animation.frameIndex > 28)
                     return STATE_STOP;
@@ -2974,9 +3042,34 @@ struct LizardMan : Enemy {
     }
 
     virtual void updatePosition() {
+        if (state >= STATE_DEATH) {
+            if (state == STATE_DEATH)
+                animation.overrideMask = 0;
+            Enemy::updatePosition();
+            return;
+        }
+
         if (maxTurn > 0.0f)
             turn(false, maxTurn);
+
+        vec3 old = pos;
+        TR::Level::FloorInfo info;
+        getFloorInfo(getRoomIndex(), old, info);
+        old.y = info.floor;
+
         Enemy::updatePosition();
+
+        getFloorInfo(getRoomIndex(), pos, info);
+        int clicks = int(floorf((old.y - info.floor) / 256.0f + 0.5f));
+        if (((clicks >= 2 && clicks <= 4) || clicks == -4) && vaultTo(old, LIZMAN_VAULT_SHIFT)) {
+            maxTurn = 0.0f;
+            switch (clicks) {
+                case  2 : animation.setAnim(ANIM_CLIMB_2); break;
+                case  3 : animation.setAnim(ANIM_CLIMB_3); break;
+                case  4 : animation.setAnim(ANIM_CLIMB_4); break;
+                default : animation.setAnim(ANIM_FALL_4);
+            }
+        }
     }
 };
 

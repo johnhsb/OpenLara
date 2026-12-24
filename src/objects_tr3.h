@@ -134,7 +134,8 @@ struct TorchFlame : Controller {
 // last 9 frames), as M_TR3_SideFlameDetection
 #define SIDE_FLAME_PUFFS        24
 #define SIDE_FLAME_BURN         128     // the phase of a burst, 2 a frame
-#define SIDE_FLAME_REST         60      // frames between bursts (the default interval of 2 seconds)
+#define SIDE_FLAME_REST         60      // frames between bursts
+#define SIDE_FLAME_REST_RAPIDS  120
 #define SIDE_FLAME_LENGTH       2048
 #define SIDE_FLAME_HALF_WIDTH   256
 #define SIDE_FLAME_DAMAGE       5.0f
@@ -206,7 +207,7 @@ struct SideFlame : Controller {
                 phase -= 2;
             else {
                 phase = SIDE_FLAME_BURN;
-                rest  = SIDE_FLAME_REST;
+                rest  = level->id == TR::LVL_TR3_RAPIDS ? SIDE_FLAME_REST_RAPIDS : SIDE_FLAME_REST;
             }
             on = rest == 0 && phase > 0;
 
@@ -1772,7 +1773,10 @@ struct BigGun : Controller {
 #define KAYAK_MAX_VEL       0x380000
 #define KAYAK_FRICTION      0x8000
 #define KAYAK_ROT_FRICTION  0x50000
+#define KAYAK_NO_HEIGHT     (TR::NO_FLOOR * 256)
 #define KAYAK_WAKE_HEIGHT   20.0f   // over the water
+#define KAYAK_TRAP_DAMAGE   5.0f    // a tick for each trap
+#define KAYAK_TRAP_RADIUS   256.0f
 
 struct Kayak : Vehicle {
 
@@ -1795,7 +1799,11 @@ struct Kayak : Vehicle {
     };
 
     enum {
-        ANIM_POSE      = 2,
+        ANIM_BACK      = 2,
+        ANIM_SIT_DOWN  = 4,
+        ANIM_DEATH     = 5,
+        ANIM_JUMPOUT   = 14,
+        ANIM_POSE      = 16,
         ANIM_CLIMBIN_R = 3,
         ANIM_CLIMBOUTL = 24,
         ANIM_RAPIDS_DROWN = 25, // Lara without the kayak
@@ -1814,10 +1822,16 @@ struct Kayak : Vehicle {
     bool  turnMode;
     int   curVelX, curVelZ;
     int   rippleTick;
+    int   animIndex, animFrame, animPrev;   // the frames of the driver since the last update
+    int   strokes;                          // in a row on the same side
+    int   exitSide;                         // -1 left, 1 right
+    bool  paddle;                           // the driver has taken it, she sits in the hull
+    int   turnDir;                          // the paddle held in the water turns the moving kayak
 
     Kayak(IGame *game, int entity) : Vehicle(game, entity),
         vel(0), rot(0), fallL(0), fallR(0), fallF(0), waterY(0), trueWater(true),
-        forwardMode(false), turnMode(false), curVelX(0), curVelZ(0), rippleTick(0) {
+        forwardMode(false), turnMode(false), curVelX(0), curVelZ(0), rippleTick(0),
+        animIndex(-1), animFrame(-1), animPrev(-1), strokes(0), exitSide(0), paddle(false), turnDir(0) {
         reset();
     }
 
@@ -1825,6 +1839,63 @@ struct Kayak : Vehicle {
         resetPos();
         speed = fallSpeed = vel = rot = fallL = fallR = fallF = curVelX = curVelZ = 0;
         waterY = y;
+    }
+
+    virtual void setSaveData(const SaveEntity &data) {
+        Controller::setSaveData(data);
+        driver  = NULL;
+        control = false;
+        reset();
+        animation.setAnim(0);
+    }
+
+    // a game saved on the river goes on there, the motion is kept with Lara: the speed, the fall and the turn
+    void restore(const vec3 &motion) {
+        bool water;
+        Pos  p = { x, y, z };
+        int  height = getSurface(p, water);
+        if (height != KAYAK_NO_HEIGHT)
+            waterY = water ? height - 5 : height;
+        trueWater = water;
+        vel       = int(motion.x * 65536.0f);
+        rot       = int(motion.z * 65536.0f);
+        fallSpeed = fallL = fallR = fallF = int(motion.y);
+        paddle    = true;
+    }
+
+    vec3 getMotion() const {
+        return vec3(float(vel) / 65536.0f, float(fallSpeed), float(rot) / 65536.0f);
+    }
+
+    // the only traps that hurt her in the kayak, by the box of the hull (KayakToBaddieCollision)
+    void hitTraps() {
+        Box hull = getBoundingBoxLocal();
+        for (int i = 0; i < level->entitiesCount && driver->health > 0.0f; i++) {
+            const TR::Entity &e = level->entities[i];
+            Controller *c = (Controller*)e.controller;
+            if (!c || c->flags.invisible)
+                continue;
+            switch (e.type) {
+                case TR::Entity::TRAP_SPIKES           :
+                case TR::Entity::DART                  :
+                case TR::Entity::TRAP_SLAM             : break;
+                case TR::Entity::TRAP_WALL_KNIFE_BLADE :
+                case TR::Entity::TRAP_BLADE_WALL       : if (c->animation.state == 1) continue; break; // at rest
+                case TR::Entity::TRAP_ICICLES          : if (c->animation.state == 3) continue; break; // on the floor
+                default : continue;
+            }
+            vec3 d = vec3(float(x), float(y), float(z)) - c->pos;
+            if (fabsf(d.x) >= 2048.0f || fabsf(d.y) >= 2048.0f || fabsf(d.z) >= 2048.0f || !isNearRoom(getRoomIndex(), c->getRoomIndex()))
+                continue;
+            Box box = c->getBoundingBoxLocal();
+            if (d.y + hull.max.y <= box.min.y || d.y + hull.min.y >= box.max.y)
+                continue;
+            d = d.rotateY(c->angle.y);
+            if (d.x < box.min.x - KAYAK_TRAP_RADIUS || d.x > box.max.x + KAYAK_TRAP_RADIUS ||
+                d.z < box.min.z - KAYAK_TRAP_RADIUS || d.z > box.max.z + KAYAK_TRAP_RADIUS)
+                continue;
+            driver->hit(KAYAK_TRAP_DAMAGE, c, TR::HIT_BLADE);
+        }
     }
 
     int canMount(Character *lara) const {
@@ -1845,6 +1916,10 @@ struct Kayak : Vehicle {
         control     = false;
         forwardMode = false;
         turnMode    = false;
+        animIndex   = -1;
+        strokes     = 0;
+        turnDir     = 0;
+        paddle      = false;
         waterY      = y;
         activate();
     }
@@ -1858,19 +1933,58 @@ struct Kayak : Vehicle {
         deactivate();
     }
 
-    int testWaterOrFloor(int ox, int oz, int &outX, int &outY, int &outZ) {
-        float c = cosf(float(rotY) * (PI * 2.0f / 65536.0f));
-        float s = sinf(float(rotY) * (PI * 2.0f / 65536.0f));
-        outX = x + int(oz * s + ox * c);
-        outZ = z + int(oz * c - ox * s);
-        outY = y;
-        int16 r = getRoomIndex();
-        TR::Level::FloorInfo info;
-        getFloorInfo(r, vec3(float(outX), float(y), float(outZ)), info);
-        TR::Room::Sector *ws = level->getWaterLevelSector(r, vec3(float(outX), float(y), float(outZ)));
+    void trackFrame(int index, int frame) {
+        if (index != animIndex) {
+            animPrev = -1;
+            strokes  = 0;
+        } else // the strokes go on from the frame 2 again
+            animPrev = frame < animFrame ? -1 : animFrame;
+        animIndex = index;
+        animFrame = frame;
+        if (passedFrame(2))
+            strokes++;
+    }
+
+    bool passedFrame(int frame) const {
+        return animPrev < frame && animFrame >= frame;
+    }
+
+    void stroke(int side) { // on the left (-1) it turns left, as in the original
+        int r = turnMode ? 0x1000000 : (forwardMode ? 0x800000 : 0xC00000);
+        int m = (forwardMode || turnMode) ? 0x1000000 : 0xC00000;
+        rot = side < 0 ? max(-m, rot - r) : min(m, rot + r);
+        if (!turnMode)
+            vel += forwardMode ? 0x180000 : 0x100000;
+    }
+
+    // the water, or the floor (the rapids) where there is none
+    int getSurface(const Pos &p, bool &water) {
+        vec3  v    = vec3(float(p.x), float(p.y), float(p.z));
+        int16 room = getRoomIndex();
+        level->getSector(room, v);
+        TR::Room::Sector *ws = level->getWaterLevelSector(room, v);
+        water = ws != NULL;
         if (ws)
-            return int(level->getWaterSurface(ws, vec3(float(outX), float(y), float(outZ)))) - 5;
-        return int(info.floor);
+            return int(level->getWaterSurface(ws, v));
+        room = getRoomIndex();
+        return getHeight(room, p);
+    }
+
+    // the same under a point of the hull
+    int testHeight(int xOff, int zOff, Pos &p) {
+        int s = tsin(rotY), c = tcos(rotY);
+        p.x = x + ((xOff * c + zOff * s) >> 14);
+        p.y = y + ((xOff * tsin(rotZ)) >> 14) - ((zOff * tsin(rotX)) >> 14);
+        p.z = z + ((zOff * c - xOff * s) >> 14);
+        bool water;
+        int  height = getSurface(p, water);
+        return height == KAYAK_NO_HEIGHT ? height : height - 5;
+    }
+
+    // not in a current, nor onto a bank or into a wall (CanGetOut)
+    bool canGetOut(int side) {
+        Pos p;
+        return !curVelX && !curVelZ && y <= testHeight(side * 768, 0, p);
     }
 
     int kayakDynamics(int h, int fs, int &py) {
@@ -1905,7 +2019,7 @@ struct Kayak : Vehicle {
                     float dz = float(sink.z - z);
                     float len = sqrtf(dx * dx + dz * dz);
                     if (len > 1.0f) {
-                        float sp = float(sink.room) * 64.0f;
+                        float sp = float(sink.room) * 1024.0f; // 4 units a tick for each of its speed
                         int tx = int((dx / len) * sp);
                         int tz = int((dz / len) * sp);
                         curVelX += (tx - curVelX) >> 4;
@@ -1927,7 +2041,16 @@ struct Kayak : Vehicle {
 
     virtual void step() {
         int oldFall = fallSpeed;
-        int oldX = x, oldZ = z;
+
+        if (turnDir) {
+            if (vel >= 0) {
+                rot = clamp(rot + turnDir * 0x200000, -0x1000000, 0x1000000);
+                vel = max(0, vel - KAYAK_FRICTION);
+            } else {
+                rot -= turnDir * 0x200000;
+                vel = min(0, vel + KAYAK_FRICTION);
+            }
+        }
 
         if (vel > 0) {
             vel = max(0, vel - KAYAK_FRICTION);
@@ -1942,45 +2065,65 @@ struct Kayak : Vehicle {
         else if (rot > 0)
             rot = max(0, rot - KAYAK_ROT_FRICTION);
 
-        rotY = int16(rotY + (rot >> 16));
+    // the hull, from the bow to the stern (KayakToBackground)
+        static const int hull[8][2] = { { 0, 1024 }, { -96, 512 }, { 96, 512 }, { -128, 128 }, { 128, 128 }, { -128, -320 }, { 128, -320 }, { 0, -640 } };
 
-        float a = float(rotY) * (PI * 2.0f / 65536.0f);
-        x += int(float(speed) * sinf(a));
-        z += int(float(speed) * cosf(a));
+        Pos old = { x, y, z }, hullOld[8], front, left, right, p;
+        for (int i = 0; i < 8; i++) {
+            int height = testHeight(hull[i][0], hull[i][1], hullOld[i]);
+            hullOld[i].y = min(hullOld[i].y, height);
+        }
+        int hf = testHeight(   0, 1024, front);
+        int hl = testHeight(-128,  128, left);
+        int hr = testHeight( 128,  128, right);
+
+        rotY = int16(rotY + (rot >> 16));
+        x += (speed * tsin(rotY)) >> 14;
+        z += (speed * tcos(rotY)) >> 14;
         applyCurrent();
 
-        // Wall collision check: revert XZ if running into a solid wall/rock
-        int16 r = getRoomIndex();
-        TR::Level::FloorInfo info;
-        getFloorInfo(r, vec3(float(x), float(y), float(z)), info);
-        if (info.floor < y - 256 || info.ceiling > y - 256) {
-            x   = oldX;
-            z   = oldZ;
-            vel = -vel / 4;
-        }
-
-        int fx, fy, fz, lx, ly, lz, rx, ry, rz;
-        int hf = testWaterOrFloor(0, 1024, fx, fy, fz);
-        int hl = testWaterOrFloor(-128, 128, lx, ly, lz);
-        int hr = testWaterOrFloor(128, 128, rx, ry, rz);
-
-        TR::Room::Sector *ws = level->getWaterLevelSector(r, vec3(float(x), float(y), float(z)));
-        if (ws) {
-            trueWater = true;
-            waterY    = int(level->getWaterSurface(ws, vec3(float(x), float(y), float(z)))) - 5;
-        } else {
-            trueWater = false;
-            waterY    = int(info.floor);
-        }
-
-        fallL     = kayakDynamics(hl, fallL, ly);
-        fallR     = kayakDynamics(hr, fallR, ry);
-        fallF     = kayakDynamics(hf, fallF, fy);
+        fallL     = kayakDynamics(hl, fallL, left.y);
+        fallR     = kayakDynamics(hr, fallR, right.y);
+        fallF     = kayakDynamics(hf, fallF, front.y);
         fallSpeed = kayakDynamics(waterY, fallSpeed, y);
 
-        int midLR = (ry + ly) >> 1;
-        rotX = int16(tatan(1024, y - fy));
-        rotZ = int16(tatan(128, midLR - ly));
+        rotX = int16(tatan(1024, y - front.y));
+        rotZ = int16(tatan(128, ((right.y + left.y) >> 1) - left.y));
+
+        int movedX = x, movedZ = z, shift = 0;
+        for (int i = 7; i >= 0; i--)
+            if (testHeight(hull[i][0], hull[i][1], p) < hullOld[i].y - 64)
+                shift += doShift(p, hullOld[i]);
+        rotY = int16(rotY + shift);
+
+        Pos cur = { x, y, z };
+        int height = getSurface(cur, trueWater);
+        if (height < y - 64) {
+            doShift(cur, old);
+            cur.x  = x;
+            cur.z  = z;
+            height = getSurface(cur, trueWater);
+        }
+
+        if (height == KAYAK_NO_HEIGHT) { // in a wall, back to where it was
+            cur.x  = x = old.x;
+            cur.y  = y = old.y;
+            cur.z  = z = old.z;
+            height = getSurface(cur, trueWater);
+        }
+
+        if (getCollisionAnim(movedX, movedZ)) { // a wall takes its speed
+            int push = (((x - old.x) * tsin(rotY) + (z - old.z) * tcos(rotY)) >> 14) << 8;
+            if ((vel > 0 && push < vel) || (vel < 0 && push > vel))
+                vel = push;
+            vel = max(vel, -KAYAK_MAX_VEL);
+        }
+
+        int16 r = getRoomIndex();
+        level->getSector(r, vec3(float(x), float(y), float(z)));
+
+        if (height != KAYAK_NO_HEIGHT)
+            waterY = trueWater ? height - 5 : height;
 
         int damage = oldFall - fallSpeed;
         if (damage > 128 && fallSpeed == 0 && trueWater) {
@@ -1994,6 +2137,9 @@ struct Kayak : Vehicle {
 
         if (r >= 0 && r < level->roomsCount)
             roomIndex = r;
+
+        if (driver)
+            hitTraps();
 
         rippleTick++;
         if (trueWater && (rippleTick & 7) == 0 && (speed != 0 || curVelX != 0 || curVelZ != 0))
@@ -2022,6 +2168,32 @@ struct Kayak : Vehicle {
         }
         updateSteps();
         updateLights();
+    }
+};
+
+// TR3 KILL_ALL_TRIGGERS (KillAllCurrentItems): in Madubu Gorge it lies behind a stretch of the river with no way back, the
+// creatures, the flames, the falls and the traps set off there are gone for good, so they don't go on out of sight.
+// The other levels with one keep theirs
+struct KillAllTriggers : Controller {
+    KillAllTriggers(IGame *game, int entity) : Controller(game, entity) {}
+
+    virtual void update() {
+        if (level->id == TR::LVL_TR3_RAPIDS) {
+            for (int i = 0; i < level->entitiesBaseCount; i++) {
+                const TR::Entity &e = level->entities[i];
+                Controller *c = (Controller*)e.controller;
+                if (!c || c->flags.active != TR::ACTIVE || c->flags.reverse || c->flags.state != TR::Entity::asActive)
+                    continue;
+                if (e.isEnemy()) {
+                    c->flags.invisible = true;
+                    c->deactivate(true);
+                } else if (e.type == TR::Entity::WATERFALL || e.type == TR::Entity::TRAP_WALL_KNIFE_BLADE || e.type == TR::Entity::TRAP_DART_EMITTER ||
+                           (e.type >= TR::Entity::PARTICLE_FIRE_1 && e.type <= TR::Entity::PARTICLE_FIRE_4))
+                    c->flags.active = 0; // they go out by themselves
+            }
+        }
+        flags.active = 0;
+        deactivate(true);
     }
 };
 

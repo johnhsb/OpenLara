@@ -6985,9 +6985,23 @@ namespace TR {
             floorsCount++;
         }
 
+        // what the deadly floor does, the script of the original has it for the level (GF_DeathTile)
+        HitType getDeathTile() const {
+            switch (id) {
+                case LVL_TR3_RAPIDS : return HIT_RAPIDS;
+                case LVL_TR3_NEVADA :
+                case LVL_TR3_OFFICE :
+                case LVL_TR3_AREA51 : return HIT_ELECTRIC;
+                default             : return HIT_LAVA;
+            }
+        }
+
         // the floor at the bottom of the column of sectors at x, z kills as lava (the lava pits of TR2 are water rooms
         // with a crust of lava over the surface, its faces stay as the original draws them, no water there)
         bool isLavaFloor(int roomIndex, int x, int z) {
+            if (getDeathTile() != HIT_LAVA) // the rapids of TR3 have the same floor
+                return false;
+
             int dx, dz;
             Room::Sector *s = &getSector(roomIndex, x, z, dx, dz);
             while (s->roomBelow != NO_ROOM)

@@ -85,6 +85,10 @@ struct Character : Controller {
         return false;
     }
 
+    virtual bool inKayak() const {
+        return false;
+    }
+
     virtual int getRoomIndex() const {
         int index = Controller::getRoomIndex();
         
@@ -165,6 +169,7 @@ struct Character : Controller {
     // a springboard under her feet throws her up, false if she can't be (as on the boat)
     virtual bool spring() { return false; }
     virtual void addPoison(float amount) {}
+    virtual float getPoison() const { return 0.0f; }
     virtual void curePoison() {}
     virtual bool hasWeaponDrawn() { return false; }
     virtual bool deflectsShot(Controller *attacker, TR::HitType hitType = TR::HIT_DEFAULT) { return false; }

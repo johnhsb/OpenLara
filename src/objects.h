@@ -41,6 +41,9 @@ struct EffectLight {
 // within the bounds of the trap widened by her radius, then the spheres of their meshes are tested
 // (spheres = false: the bounds only, returns 1 then)
 inline int touchLara(Controller *trap, Controller *lara, bool spheres = true) {
+    if (((Character*)lara)->inKayak()) // the traps get at the hull (Kayak::hitTraps)
+        return 0;
+
     // only the traps of her room and the rooms through its portals (M_ObjectCollision): the spinning blade of the
     // room behind the wall of the long ladder in The Great Wall reached her on the ladder
     if (!lara->isNearRoom(lara->getRoomIndex(), trap->getRoomIndex()))
@@ -1478,7 +1481,9 @@ struct CrystalPickup : Controller {
     float burstTick;
 
     CrystalPickup(IGame *game, int entity) : Controller(game, entity), picked(false), burstLife(0), burstTick(0.0f) {
+        bool hidden = flags.invisible;
         activate();
+        flags.invisible = hidden;
     }
 
     virtual void deactivate(bool removeFromList = false) {
@@ -1543,6 +1548,13 @@ struct CrystalPickup : Controller {
             return;
         }
 
+        if (flags.invisible) { // not there until its trigger (once, a taken one stays away)
+            if (!getEntity().flags.invisible || flags.active != TR::ACTIVE || flags.reverse || flags.unused)
+                return;
+            flags.unused    = 1;
+            flags.invisible = false;
+        }
+
         updateAnimation(false);
         vec3 lightPos = getJoint(0).pos;
         getRoom().addDynLight(entity, vec4(lightPos, 0.0f), CRYSTAL_PICKUP_LIGHT_COLOR);
@@ -1592,10 +1604,18 @@ struct CrystalPickup : Controller {
 
 struct TrapSpikes : Controller {
     TrapSpikes(IGame *game, int entity) : Controller(game, entity) {
+        bool hidden = flags.invisible && (level->version & TR::VER_TR3);
         activate();
+        flags.invisible = hidden;
     }
 
     virtual void update() {
+        if (flags.invisible && (level->version & TR::VER_TR3)) { // not there until their trigger
+            if (!isActive())
+                return;
+            flags.invisible = false;
+        }
+
     // the floor spikes of Coastal Village and Madubu Gorge rise out of the floor once their trigger is on and stay up
     // (their animation ends on its last frame), as the original SpikeControl: isActive as TriggerActive, so the spikes
     // the level starts on (reversed) rise at once, they stood sunk in the floor of their pit, a pit of no danger

@@ -320,6 +320,9 @@ struct Level : IGame {
                 level.state.flags.flipped = true;
             }
 
+            if (players[0]) // the vehicle and the rooms are in place now
+                ((Lara*)players[0])->restoreKayak();
+
             uint8 track = level.state.flags.track;
             level.state.flags.track = 0;
             playTrack(track);
@@ -1770,8 +1773,8 @@ struct Level : IGame {
 
             case TR::Entity::HELICOPTER_FLYING      : return new HelicopterFlying(this, index);
 
-            case TR::Entity::FISH_EMITTER           :
-            case TR::Entity::KILL_ALL_TRIGGERS       : return new DummyController(this, index);
+            case TR::Entity::FISH_EMITTER           : return new DummyController(this, index);
+            case TR::Entity::KILL_ALL_TRIGGERS       : return new KillAllTriggers(this, index);
 
             case TR::Entity::TRAP_SPINDLE           : return new TrapSpindle(this, index);
             case TR::Entity::TRAP_WALL_KNIFE_BLADE :

@@ -547,6 +547,7 @@ struct Lara : Character {
     Quadbike          *quad;
     BigGun            *bigGun;
     Kayak             *kayak;
+    int                kayakSaved;  // the kayak of the save being read, its entity + 1
     const TR::Model   *animModel; // Lara's own animation model (LARA, not LARA_SKIN on TR3/TR4)
     float             skidooGunTime;
     DetonatorBox      *detonator;
@@ -778,6 +779,7 @@ struct Lara : Character {
         quad         = NULL;
         bigGun       = NULL;
         kayak        = NULL;
+        kayakSaved   = 0;
         skidooGunTime = 0.0f;
         itemHolster  = TR::Entity::NONE;
         hitTimer     = 0.0f;
@@ -1062,6 +1064,14 @@ struct Lara : Character {
         return boat || skidoo || quad || bigGun || kayak;
     }
 
+    virtual bool inKayak() const {
+        return kayak != NULL;
+    }
+
+    virtual float getPoison() const {
+        return poison;
+    }
+
     virtual bool getSaveData(SaveEntity &data) {
         if (camera->cameraIndex != 0) // only player1 can be saved
             return false;
@@ -1089,6 +1099,13 @@ struct Lara : Character {
         data.extra.lara.spec.value  = 0;
         data.extra.lara.spec.burn   = burn;
         data.extra.lara.spec.wet    = specular > LARA_MIN_SPECULAR;
+        if (kayak) { // the original keeps her in it, on foot she would drown in the rapids
+            vec3 motion = kayak->getMotion();
+            data.extra.lara.velX = motion.x;
+            data.extra.lara.velY = motion.y;
+            data.extra.lara.velZ = motion.z;
+            data.extra.lara.spec.kayak = kayak->entity + 1;
+        }
         return true;
     }
 
@@ -1129,6 +1146,7 @@ struct Lara : Character {
         startAnim      = false;
 
         velocity = vec3(data.extra.lara.velX, data.extra.lara.velY, data.extra.lara.velZ);
+        kayakSaved = (level->version & TR::VER_TR3) ? data.extra.lara.spec.kayak : 0;
         angle.x  = TR::angle(data.extra.lara.angleX);
         health   = data.extra.lara.health;
         oxygen   = data.extra.lara.oxygen;
@@ -2956,7 +2974,7 @@ struct Lara : Character {
             getFloorInfo(getRoomIndex(), pos, info);
 
             if (info.lava && info.floor == pos.y)
-                hitType = getDeathTile();
+                hitType = level->getDeathTile();
         }
 
         if (hitType == TR::HIT_RAPIDS)
@@ -2974,17 +2992,6 @@ struct Lara : Character {
         if (state != oldState)
             velocity = vec3(0.0f);
     };
-
-    // what the deadly floor does, the script of the original has it for the level
-    TR::HitType getDeathTile() const {
-        switch (level->id) {
-            case TR::LVL_TR3_RAPIDS : return TR::HIT_RAPIDS;
-            case TR::LVL_TR3_NEVADA :
-            case TR::LVL_TR3_OFFICE :
-            case TR::LVL_TR3_AREA51 : return TR::HIT_ELECTRIC;
-            default                 : return TR::HIT_LAVA;
-        }
-    }
 
     void stopElectric() {
         if (electricFX.isActive()) {
@@ -3483,9 +3490,10 @@ struct Lara : Character {
         TR::Level::FloorInfo info;
         getFloorInfo(controller->getRoomIndex(), controller->pos, info);
 
-        if (!heavy && getEntity().isLara() && info.lava &&
+    // the kayak carries her over the deadly floor of the rapids, whatever the height she sits at
+        if (!heavy && getEntity().isLara() && info.lava && !kayak &&
             (info.floor == pos.y || ((level->version & TR::VER_TR3) && (stand == STAND_UNDERWATER || stand == STAND_ONWATER || stand == STAND_WADE)))) {
-            hit(LARA_MAX_HEALTH + 1, NULL, getDeathTile());
+            hit(LARA_MAX_HEALTH + 1, NULL, level->getDeathTile());
             return;
         }
 
@@ -5371,6 +5379,24 @@ struct Lara : Character {
         hitDir          = -1;
     }
 
+    // back into the kayak of the save, once all the items are read
+    void restoreKayak() {
+        int index = kayakSaved - 1;
+        kayakSaved = 0;
+        if (index < 0 || index >= level->entitiesBaseCount || level->entities[index].type != TR::Entity::VEHICLE_KAYAK)
+            return;
+        vec3 motion = velocity;
+        velocity = vec3(0.0f);
+        Kayak *ky = (Kayak*)level->entities[index].controller;
+        if (!ky)
+            return;
+        mountKayak(ky, 1);
+        if (!kayak)
+            return;
+        animation.setAnim(Kayak::ANIM_POSE);
+        kayak->restore(motion);
+    }
+
     void dismountKayak(int dirSign) {
         if (!kayak) return;
         angle.x = angle.z = 0.0f;
@@ -5392,103 +5418,104 @@ struct Lara : Character {
         if (!kayak) return;
 
         Kayak *ky = kayak;
-        int prevFrame = animation.frameIndex;
-        bool rollInput  = (input & (FORTH | BACK)) == (FORTH | BACK) || Input::state[camera->cameraIndex][cRoll];
+        ky->trackFrame(animation.index, animation.frameIndex);
+        ky->turnDir = 0;
+        bool moving     = ky->vel != 0 || ky->curVelX != 0 || ky->curVelZ != 0;
+        int  pid        = camera->cameraIndex;
+        bool rollInput  = (input & (FORTH | BACK)) == (FORTH | BACK) || Input::state[pid][cRoll];
+        int  exitSide   = 0;
+        if (rollInput) { // she stops paddling to get out, getInput drops the arrows for the roll key
+            if ((input & LEFT) || Input::state[pid][cLeft])
+                exitSide = -1;
+            else if ((input & RIGHT) || Input::state[pid][cRight])
+                exitSide = 1;
+            input &= ~(FORTH | BACK | LEFT | RIGHT);
+        }
         bool stepLInput = (input & (WALK | LEFT))  == (WALK | LEFT);
         bool stepRInput = (input & (WALK | RIGHT)) == (WALK | RIGHT);
 
+    // the paddle is in the water at these frames, they are checked before the state (and the frame) changes
+        bool stroke      = ky->passedFrame(7);
+        bool strokeBackL = animation.index == Kayak::ANIM_BACK && ky->passedFrame(8);
+        bool strokeBackR = animation.index == Kayak::ANIM_BACK && ky->passedFrame(31);
+
+        if (health <= 0.0f && animation.state != Kayak::STATE_DEATHIN) // no state leads there
+            animation.setAnim(Kayak::ANIM_DEATH);
+
         switch (animation.state) {
             case Kayak::STATE_POSE :
-                if (health <= 0.0f) {
-                    animation.setState(Kayak::STATE_DEATHIN);
-                } else if (rollInput) {
-                    if (input & LEFT)
-                        animation.setAnim(Kayak::ANIM_CLIMBOUTL);
-                    else if (input & RIGHT)
-                        animation.setAnim(Kayak::ANIM_CLIMBOUTR);
+                if (rollInput) {
+                    if (exitSide && ky->canGetOut(exitSide)) { // she puts the paddle down first
+                        ky->exitSide = exitSide;
+                        animation.setState(Kayak::STATE_JUMPOUT);
+                    }
                 } else if (input & FORTH) {
                     ky->forwardMode = true;
                     ky->turnMode    = false;
-                    animation.setState((input & RIGHT) ? Kayak::STATE_RIGHT : Kayak::STATE_LEFT);
-                } else if (input & BACK) {
-                    ky->forwardMode = false;
-                    animation.setState(Kayak::STATE_BACK);
-                } else if (input & LEFT) {
-                    ky->forwardMode = false;
-                    ky->turnMode    = true;
-                    animation.setState(Kayak::STATE_LEFT);
-                } else if (input & RIGHT) {
-                    ky->forwardMode = false;
-                    ky->turnMode    = true;
                     animation.setState(Kayak::STATE_RIGHT);
-                } else if (stepLInput) {
+                } else if (input & BACK) {
+                    animation.setState(Kayak::STATE_BACK);
+                } else if (stepLInput && moving) { // before the strokes, the walk key comes with the same arrows
                     animation.setState(Kayak::STATE_TURNL);
-                } else if (stepRInput) {
+                } else if (stepRInput && moving) {
                     animation.setState(Kayak::STATE_TURNR);
+                } else if (input & (LEFT | RIGHT)) {
+                    ky->forwardMode = false;
+                    ky->turnMode    = ky->vel == 0; // turns on the spot
+                    animation.setState((input & LEFT) ? Kayak::STATE_LEFT : Kayak::STATE_RIGHT);
                 }
                 break;
 
             case Kayak::STATE_LEFT :
-                if (ky->forwardMode) {
-                    animation.setState((input & FORTH) ? Kayak::STATE_RIGHT : Kayak::STATE_POSE);
-                } else if (!(input & LEFT)) {
-                    animation.setState(Kayak::STATE_POSE);
-                }
-                if (prevFrame < 7 && animation.frameIndex >= 7) {
-                    if (ky->forwardMode) {
-                        ky->rot = max(-0x1000000, ky->rot - 0x800000);
-                        ky->vel += 0x180000;
-                    } else if (ky->turnMode) {
-                        ky->rot = max(-0x1000000, ky->rot - 0x1000000);
-                    } else {
-                        ky->rot = max(-0xC00000, ky->rot - 0xC00000);
-                        ky->vel += 0x100000;
-                    }
-                }
-                break;
+            case Kayak::STATE_RIGHT : {
+                bool left = animation.state == Kayak::STATE_LEFT;
+                int  side = input & (left ? LEFT : RIGHT);
 
-            case Kayak::STATE_RIGHT :
-                if (ky->forwardMode) {
-                    animation.setState((input & FORTH) ? Kayak::STATE_LEFT : Kayak::STATE_POSE);
-                } else if (!(input & RIGHT)) {
+                if (!ky->forwardMode) {
+                    if (!side)
+                        animation.setState(Kayak::STATE_POSE);
+                } else if (!(input & FORTH)) {
                     animation.setState(Kayak::STATE_POSE);
-                }
-                if (prevFrame < 7 && animation.frameIndex >= 7) {
-                    if (ky->forwardMode) {
-                        ky->rot = min(0x1000000, ky->rot + 0x800000);
-                        ky->vel += 0x180000;
-                    } else if (ky->turnMode) {
-                        ky->rot = min(0x1000000, ky->rot + 0x1000000);
-                    } else {
-                        ky->rot = min(0xC00000, ky->rot + 0xC00000);
-                        ky->vel += 0x100000;
-                    }
-                }
+                } else if (!side || ky->strokes >= 2) // two strokes on the side she steers from, one on the other
+                    animation.setState(left ? Kayak::STATE_RIGHT : Kayak::STATE_LEFT);
+
+                if (stroke)
+                    ky->stroke(left ? -1 : 1);
                 break;
+            }
 
             case Kayak::STATE_BACK :
                 if (!(input & BACK))
                     animation.setState(Kayak::STATE_POSE);
-                if (prevFrame < 7 && animation.frameIndex >= 7)
-                    ky->vel -= 0x140000;
+                if (strokeBackL || strokeBackR) {
+                    ky->rot += strokeBackL ? 0x800000 : -0x800000;
+                    ky->vel -= 0x180000;
+                }
                 break;
 
             case Kayak::STATE_TURNL :
-                if (!stepLInput)
+                if (!stepLInput || !moving)
                     animation.setState(Kayak::STATE_POSE);
-                else {
-                    ky->rot = max(-0x1000000, ky->rot - 0x180000);
-                    ky->vel = max(0, ky->vel - KAYAK_FRICTION);
-                }
+                else if (animation.index == Kayak::ANIM_TURNL)
+                    ky->turnDir = -1;
                 break;
 
             case Kayak::STATE_TURNR :
-                if (!stepRInput)
+                if (!stepRInput || !moving)
                     animation.setState(Kayak::STATE_POSE);
-                else {
-                    ky->rot = min(0x1000000, ky->rot + 0x180000);
-                    ky->vel = max(0, ky->vel - KAYAK_FRICTION);
-                }
+                else if (animation.index == Kayak::ANIM_TURNR)
+                    ky->turnDir = 1;
+                break;
+
+            case Kayak::STATE_CLIMBIN :
+                if (animation.index == Kayak::ANIM_SIT_DOWN && ky->passedFrame(24))
+                    ky->paddle = true;
+                break;
+
+            case Kayak::STATE_JUMPOUT :
+                if (ky->passedFrame(27))
+                    ky->paddle = false;
+                animation.setState(ky->exitSide < 0 ? Kayak::STATE_CLIMBOUTL : Kayak::STATE_CLIMBOUTR);
                 break;
 
             case Kayak::STATE_CLIMBOUTL :
@@ -8410,7 +8437,24 @@ struct Lara : Character {
         uint32 visMask = visibleMask;
         if (Core::pass != Core::passShadow && (camera->firstPerson || camera->eyeAtHead) && camera->viewIndex == -1 && game->getCamera() == camera) // hide head in first person view // TODO: fix for firstPerson with viewIndex always == -1
             visibleMask &= ~JOINT_MASK_HEAD;
+
+        // the right hand with the paddle is a part of the model of the ride, her legs are in the hull
+        const TR::Model *paddle = (kayak && kayak->paddle) ? getLaraModel(TR::Entity::LARA_UPV) : NULL;
+        if (paddle)
+            visibleMask &= ~(JOINT_MASK_LOWER | JOINT_MASK_ARM_R3);
+
+        bool rendered = flags.rendered;
+        flags.rendered = false;
         Controller::render(frustum, mesh, type, caustics);
+        bool visible   = flags.rendered; // not culled in this pass
+        flags.rendered |= rendered;
+
+        if (paddle && visible) {
+            for (int i = 0; i < paddle->mCount; i++)
+                joints[i].w = (i == JOINT_ARM_R3) ? 1.0f : 0.0f;
+            Core::setBasis(joints, paddle->mCount);
+            mesh->renderModel(int(paddle - level->models), caustics);
+        }
 
         if (level->extra.laraJoints > -1) {
             const TR::Model *model = getModel();

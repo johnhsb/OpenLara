@@ -61,7 +61,7 @@ struct SaveEntity {
             uint16 itemBack;
             uint16 itemHolster;
             union {
-                struct { uint16 wet:1, burn:1; };
+                struct { uint16 wet:1, burn:1, kayak:10; }; // the entity of the kayak she rides + 1
                 uint16 value;
             } spec;
         } lara;
