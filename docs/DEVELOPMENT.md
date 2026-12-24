@@ -723,7 +723,7 @@ See also Section 8.9 (Lighting & Shading Pipeline) and Section 8.10 (Performance
   * **Interactive Object Highlight (`getInteractGlow`)**: Subtle sine-wave brightness lift on switches, unused key/puzzle holes, unused detonators, and Midas Hand (turns off once used).
   * **HD Lara Face**: Optional `texture/LARA_HEAD.png` (+ `LARA_HEAD_ANGRY.png` and `LARA_HEAD.txt`) mapped exclusively to head polygons via cloned `HEAD_CLUT`.
   * **Visible Room Deduplication**: `getVisibleRooms()` merges portal bounds when re-entering an already-visible room, eliminating room overflow flicker in large open levels (e.g., *Floating Islands*).
-  * **Animated Texture Crossfade**: Blends between consecutive animated texture frames using `animTexFrac` overlay.
+  * **Animated Texture Crossfade**: Blends between consecutive animated texture frames using `animTexFrac` overlay. The frames shift every 5 of the 30 Hz ticks (1/6 s) in TR1 and TR2.
   * **TR3 Blood Spray (`BloodSpray`)**: 6–13 flat billboard particles simulating gravity and color fade over 24 ticks.
   * **Hardware Clamping & GLES 2 Fallback**: Settings (`SETTINGS_VERSION = 10`, backward-compatible with v7–v9) clamp to GPU capabilities on load; WSL Mesa D3D12 caps water quality at `MEDIUM` to avoid GPU hangs; SDL2 falls back from GLES 3 to GLES 2 during both window and context creation for GPUs without GLES 3 (e.g., Raspberry Pi 3 VideoCore IV).
 

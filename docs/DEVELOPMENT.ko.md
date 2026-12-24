@@ -724,7 +724,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
   * **상호작용 오브젝트 강조 (`getInteractGlow`)**: 스위치, 미사용 열쇠/퍼즐 구멍, 미사용 기폭 장치, 마이다스의 손을 사인파 맥동으로 은은하게 밝힙니다(사용 후 해제).
   * **라라 얼굴 텍스처**: `texture/LARA_HEAD.png`(+ `LARA_HEAD_ANGRY.png`, `LARA_HEAD.txt`)를 복제 `HEAD_CLUT`로 머리 폴리곤에만 적용합니다.
   * **가시 방 중복 제거**: `getVisibleRooms()`가 이미 보이는 방의 포털 영역을 합집합으로 병합해 대형 개방 레벨(*부유섬* 등)의 방 목록 넘침 깜박임을 제거했습니다.
-  * **애니메이션 텍스처 블렌딩**: `animTexFrac`으로 연속 프레임 간 크로스페이드를 적용합니다.
+  * **애니메이션 텍스처 블렌딩**: `animTexFrac`으로 연속 프레임 간 크로스페이드를 적용합니다. TR1·TR2의 프레임은 30Hz 틱 5개(1/6초)마다 넘어갑니다.
   * **TR3 피 스프레이 (`BloodSpray`)**: 6~13개 플랫 빌보드 입자로 중력·페이드를 24틱 시뮬레이션합니다.
   * **하드웨어 클램핑 및 GLES 2 폴백**: 설정(`SETTINGS_VERSION = 10`, v7~v9 호환)을 하드웨어 지원 범위로 제한하고, WSL Mesa D3D12는 수면 품질을 `MEDIUM`으로 상한 제한합니다. SDL2는 GLES 3 미지원 GPU(라즈베리파이 3 VideoCore IV 등)에서 창·컨텍스트 생성을 자동으로 GLES 2로 폴백합니다.
 
