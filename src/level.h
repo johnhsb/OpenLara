@@ -3454,8 +3454,8 @@ struct Level : IGame {
                 animTexTimer += Core::deltaTime;
 
                 float timeStep = ANIM_TEX_TIMESTEP;
-                if (level.version & TR::VER_TR1)
-                    timeStep *= 0.5f;
+                if (level.version & (TR::VER_TR1 | TR::VER_TR2))
+                    timeStep *= 0.5f; // every 5 ticks, as in the original
 
                 if (animTexTimer > timeStep) {
                     level.shiftAnimTex();
