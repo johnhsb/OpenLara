@@ -653,7 +653,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
   * TR3에서 라라의 사격에는 아직 매달린 랩터(`ENEMY_RAPTOR_HUNG`, 떨어짐)와 *Crash Site*의 부서지지 않은 벽(`WINDOW_2`, 총알은 도탄·로켓은 그 자리에서 폭발)도 돌려줍니다.
 * **상호작용 및 피격 규칙**:
   * `hitTouch`로 적 접촉당 피격음(`TR::SND_HIT`)을 1회만 재생합니다. 방향별 움찔(`hitDir`)은 TR1 전용이며, TR3에서는 높이 `<= 256`인 작은 적에 대한 움찔을 생략합니다.
-  * TR2/TR3 열쇠는 손 정렬 대신 구멍 위치에서 `KEY_FRAME(110)`에 나타나며 `KeyItemInv::initPose()`로 모델 모양에 맞춰 자동 정렬됩니다.
+  * TR2 열쇠는 손 정렬 대신 구멍 위치에서 `KEY_FRAME(110)`에 나타나며 `KeyItemInv::initPose()`로 모델 모양에 맞춰 자동 정렬됩니다. TR3는 원작처럼 열쇠를 전혀 그리지 않습니다. 열쇠 모양이 다양해 구멍에 꽂힌 모습이 어색하기 때문이며, 이전 세이브의 구멍에 남아 있는 열쇠도 그리지 않습니다. 퍼즐 구멍은 그대로 `PUZZLE_DONE` 모델로 바뀝니다(예: *Temple Ruins* 시바 석상의 손에 쥐이는 칼).
   * 스위치는 완전 정지(`asNone`) 상태에서만 눌립니다.
   * TR2 특수 상호작용(`LARA_SPEC`): **에어록 휠**(`AIRLOCK_SWITCH`), **기폭 장치**(`DETONATOR`), **징**, **드래곤 단검 뽑기**, 레벨 시작·엔딩 연출 구현.
   * `useItem()` 기본 반환값을 `true`로 두어 사용처가 아닌 곳에서 퀘스트 아이템이 사라지지 않습니다.
@@ -734,7 +734,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | **종·징·큰 그릇** | `Bell`은 라라 사격에 울리며 스윙 중 `HEAVY` 발동. `Gong`은 `KEY_ITEM_2` 사용 시 `GongBonger`를 생성(41프레임 트랙 61+진동, 79프레임 `HEAVY`). `LavaBowl`은 210틱 `HotLiquid` 투하, 150틱에 플립맵 4 강제 전환, 마지막 방울 착지 시 반복음 정지. |
 | **엘리베이터 (오페라)** | 2×2 샤프트의 바닥·천장을 문 개폐에 따라 동적 계산(`liftFloor()`, 닫힌 문은 벽 차단). 3초 대기 후 `22×256` 하강/복귀하며 라라 Y 위치 동기화. |
 | **지진·헬리콥터·경보·환경음** | `EarthquakeTR2`는 진동·지진음과 함께 같은 방 `TRAP_FLAME_EMITTER`/`TRAP_CEILING_1` 무작위 활성화; `Helicopter`는 `flags.once` 시 이륙 후 숨김; `SoundAlarm`(점멸 광원+경보음), `ClockChimes`, `DoorBell`, `BurglarAlarm`, `SoundSource`(새소리·물방울). |
-| **열쇠 구멍 모델 장착** | TR2/TR3에서 `KeyItemInv::initPose()`가 정점 공분산 3×3 야코비 고유값 분해로 좁은 날 방향을 벽 안쪽 40% 깊이에 자동 정렬 후 변환 행렬 고정. |
+| **열쇠 구멍 모델 장착** | TR2에서(TR3는 구멍에 열쇠를 그리지 않음) `KeyItemInv::initPose()`가 정점 공분산 3×3 야코비 고유값 분해로 좁은 날 방향을 벽 안쪽 40% 깊이에 자동 정렬 후 변환 행렬 고정. |
 | **TR3 오브젝트 (`objects_tr3.h`)** | `TorchFlame`(벽 횃불 코어 + 최대 16개 상승 불길 퍼프 + 동적 광원/소리), `SideFlame`(`PARTICLE_FIRE_4` 수평 화염 분사기: 60프레임 쉬고 64프레임 분사. 분사기 512 뒤부터 분사 방향 좌우 256, 분사기 위 384~아래 128 상자 안의 라라는 불이 붙고 마지막 9프레임에는 5 피해, `M_TR3_SideFlameDetection`), `FireEmitter`(`PARTICLE_FIRE_1`/`3` 바닥 불: 원작 `Lara_IsNearItem`처럼 가로 600 안이고 분출구가 라라 경계 상자 위끝~발밑 100 사이일 때만 프레임당 5 피해, 450 안이면 점화. 퍼프는 표시만), `PiranhaShoal`(리더 1+피라냐 24마리, `anchorRoom` 진입 시 추적·반경 256 내 4 피해/틱, 떨어진 랩터가 있으면 그 높이로 몰려감. 스프라이트를 반씩 입힌 반짝이는 동적 삼각형 렌더링: `MISC_SPRITES` 10 피라냐, 11 열대어), `Quadbike`(`Vehicle` 재활용), TR2 함정을 재활용한 `TRAP_WALL_KNIFE_BLADE`·`TRAP_SPIKES_VERT` 및 TR3 가시 효과음(`147`/`145`). |
 
 ### 12.7 그래픽, 셰이더 및 렌더링
