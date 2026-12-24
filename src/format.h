@@ -1557,6 +1557,8 @@ namespace TR {
         HIT_YETI,
         HIT_GUARD,
         HIT_EXPLOSION,
+        HIT_RAPIDS,
+        HIT_ELECTRIC,
     };
 
     struct Action {

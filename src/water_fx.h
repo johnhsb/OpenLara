@@ -123,6 +123,25 @@ struct WaterFX {
         }
     }
 
+// a row of 4 puffs every 4 ticks across dir, called every frame
+    void addFallMist(const vec3 &pos, const vec3 &dir) {
+        if (!isActive()) return;
+
+        static const float offsets[] = { 576.0f, 203.0f, -203.0f, -576.0f };
+        vec3 base = pos + dir * 544.0f;
+        vec3 side(dir.z, 0.0f, -dir.x);
+
+        for (int k = 0; k < due; k++) {
+            int f = frame - k;
+            if (f & 3) continue;
+            for (int i = 0; i < COUNT(offsets); i++) {
+                if (isLow() && ((i ^ (f >> 2)) & 1)) continue;
+                addPuff(base + side * (offsets[i] + spread(16.0f)) + vec3(spread(8.0f), spread(8.0f), spread(8.0f)), vec3(0.0f),
+                        float((rand() & 7) + 12) * 32.0f, 192.0f, (rand() & 3) + 6, true);
+            }
+        }
+    }
+
 // a waterfall that runs, called every frame: dir - to the wall it falls down, dist - to Lara
     void addFall(const vec3 &pos, const vec3 &dir, float dist, int index) {
         if (!hasSource(pos) && (sndDist < 0.0f || dist < sndDist)) {
@@ -132,18 +151,13 @@ struct WaterFX {
 
         if (!isActive() || !due) return;
 
-        static const float offsets[] = { 576.0f, 203.0f, -203.0f, -576.0f };
         vec3 base = pos + dir * 544.0f;
         vec3 side(dir.z, 0.0f, -dir.x);
 
+        addFallMist(pos, dir);
+
         for (int k = 0; k < due; k++) {
             int f = frame - k;
-            if ((f & 3) == 0) // 4 puffs every 4 ticks
-                for (int i = 0; i < COUNT(offsets); i++) {
-                    if (isLow() && ((i ^ (f >> 2)) & 1)) continue;
-                    addPuff(base + side * (offsets[i] + spread(16.0f)) + vec3(spread(8.0f), spread(8.0f), spread(8.0f)), vec3(0.0f),
-                            float((rand() & 7) + 12) * 32.0f, 192.0f, (rand() & 3) + 6, true);
-                }
 
             if (isHigh() && ((f + index) & 3) == 2) // the spray rises off the water and drifts away from the wall
                 for (int i = 0; i < 2; i++)

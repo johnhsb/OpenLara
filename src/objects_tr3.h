@@ -1798,6 +1798,7 @@ struct Kayak : Vehicle {
         ANIM_POSE      = 2,
         ANIM_CLIMBIN_R = 3,
         ANIM_CLIMBOUTL = 24,
+        ANIM_RAPIDS_DROWN = 25, // Lara without the kayak
         ANIM_TURNL     = 26,
         ANIM_TURNR     = 27,
         ANIM_CLIMBIN_L = 28,
@@ -2174,7 +2175,7 @@ struct ElectricFence : Controller {
             if (lara->pos.x >= cx - hx && lara->pos.x <= cx + hx &&
                 lara->pos.z >= cz - hz && lara->pos.z <= cz + hz &&
                 lara->pos.y >= pos.y - 3072.0f && lara->pos.y <= pos.y + 32.0f) {
-                lara->hit(1001.0f, this, TR::HIT_LIGHTNING);
+                lara->hit(1001.0f, this, TR::HIT_ELECTRIC);
                 for (int i = 0; i < 6; i++) {
                     vec3 sp = lara->pos + vec3((randf() - 0.5f) * 512.0f, -randf() * 768.0f, (randf() - 0.5f) * 512.0f);
                     game->addEntity(TR::Entity::SPARKLES, lara->getRoomIndex(), sp);

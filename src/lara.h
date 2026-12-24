@@ -7,6 +7,7 @@
 #include "objects.h"
 #include "sprite.h"
 #include "enemy.h"
+#include "electric_fx.h"
 #include "inventory.h"
 
 // TODO: slide to slide in WALL
@@ -168,6 +169,11 @@ static void laraStartGive(const char *arg) {
 #define LARA_EXTRA_START_HOUSE 9    // she comes home with the dagger of Xian and puts it away
 #define LARA_EXTRA_DAGGER   7       // she pulls the dagger out of the dragon
 #define LARA_EXTRA_GUARD    2       // a Xian spearman lifts her on his spear (the level's own animation under the yeti's number)
+#define SND_TR3_ELECTRIC_LOOP       127
+#define SND_TR3_ELECTRIC_CRACKLES   128
+
+#define LARA_EXTRA_RAPIDS   12      // the rapids of Madubu Gorge drown her (an animation of the vehicle one)
+#define LARA_RAPIDS_SINK    128.0f  // how deep she is in them, 384 in the original: the opaque surface would hide all of her here
 #define LARA_EXTRA_END_HOUSE 10     // she goes to the shower when the last fight in her house is over
 
 // the shower at the end of the game (frames of its animation, as in the original)
@@ -550,6 +556,8 @@ struct Lara : Character {
     int               extraState;  // the state it goes to, -1 once there
     Controller        *keyItem;
     Lightning         *lightning;
+    ElectricFX        electricFX;   // the electricity that killed her (TR3)
+    EffectLight       electricLight;
     Texture           *environment;
     vec2              rotFactor;
 
@@ -823,6 +831,7 @@ struct Lara : Character {
         startAnim   = level->id == TR::LVL_TR2_RIG || level->id == TR::LVL_TR2_HOUSE;
         lightning   = NULL;
         environment = NULL;
+        stopElectric();
 
         flags.active = 1;
         initMeshOverrides();
@@ -2851,7 +2860,10 @@ struct Lara : Character {
             case TR::HIT_SPIKES    : addBloodSpikes(); break;
             case TR::HIT_SWORD     : addBloodBlade(); break;
             case TR::HIT_SLAM      : addBloodSlam(enemy); break;
-            case TR::HIT_LIGHTNING : lightning = (Lightning*)enemy; break;
+            case TR::HIT_LIGHTNING :
+                if (enemy && enemy->getEntity().type == TR::Entity::LIGHTNING) // the tripwires of TR3 hit like that too
+                    lightning = (Lightning*)enemy;
+                break;
             default                : ;
         }
 
@@ -2939,13 +2951,19 @@ struct Lara : Character {
             default : ;
         }
 
-        if (hitType != TR::HIT_LAVA) {
+        if (hitType != TR::HIT_LAVA && hitType != TR::HIT_RAPIDS && hitType != TR::HIT_ELECTRIC) {
             TR::Level::FloorInfo info;
             getFloorInfo(getRoomIndex(), pos, info);
 
             if (info.lava && info.floor == pos.y)
-                hitType = TR::HIT_LAVA;
+                hitType = getDeathTile();
         }
+
+        if (hitType == TR::HIT_RAPIDS)
+            rapidsDrown();
+
+        if (hitType == TR::HIT_ELECTRIC)
+            electricFX.start();
 
         if (hitType == TR::HIT_LAVA) {
             Flame::add(game, this, 0);
@@ -2956,6 +2974,83 @@ struct Lara : Character {
         if (state != oldState)
             velocity = vec3(0.0f);
     };
+
+    // what the deadly floor does, the script of the original has it for the level
+    TR::HitType getDeathTile() const {
+        switch (level->id) {
+            case TR::LVL_TR3_RAPIDS : return TR::HIT_RAPIDS;
+            case TR::LVL_TR3_NEVADA :
+            case TR::LVL_TR3_OFFICE :
+            case TR::LVL_TR3_AREA51 : return TR::HIT_ELECTRIC;
+            default                 : return TR::HIT_LAVA;
+        }
+    }
+
+    void stopElectric() {
+        if (electricFX.isActive()) {
+            electricLight.off(level, entity);
+            Sound::stop(SND_TR3_ELECTRIC_LOOP, &pos);
+            Sound::stop(SND_TR3_ELECTRIC_CRACKLES, &pos);
+        }
+        electricFX.reset();
+    }
+
+    void updateElectric() {
+        if (!electricFX.isActive()) return;
+
+        if (health > 0.0f) { // she is alive again (the cheats, the second player)
+            stopElectric();
+            return;
+        }
+
+        if (electricFX.update()) {
+            vec3  color;
+            float radius;
+            electricFX.getLight(color, radius);
+            electricLight.set(level, entity, getRoomIndex(), pos - vec3(0.0f, 128.0f, 0.0f), color, radius);
+            game->playSound(SND_TR3_ELECTRIC_CRACKLES, pos, Sound::PAN | Sound::UNIQUE);
+        }
+        game->playSound(SND_TR3_ELECTRIC_LOOP, pos, Sound::PAN);
+    }
+
+    // the rapids whirl her around, the floor is the surface of them (LaraRapidsDrown)
+    void rapidsDrown() {
+        const TR::Model *model = getLaraModel(TR::Entity::LARA_UPV);
+        if (!model || extraAnim || inVehicle())
+            return;
+
+        TR::Level::FloorInfo info;
+        getFloorInfo(getRoomIndex(), pos, info);
+
+        animation.setModel(model);
+        animation.setAnim(Kayak::ANIM_RAPIDS_DROWN);
+        extraState      = -1;
+        extraAnim       = true;
+        stand           = STAND_GROUND;
+        pos.y           = info.floor + LARA_RAPIDS_SINK;
+        angle.x         = angle.z = 0.0f;
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        hitDir          = -1;
+    }
+
+    bool isRapidsDrowning() const {
+        return extraAnim && health <= 0.0f && level->id == TR::LVL_TR3_RAPIDS && animation.state == LARA_EXTRA_RAPIDS;
+    }
+
+    void updateRapidsDrown() {
+        Controller::updateAnimation(true);
+
+        angle.y  = clampAngle(angle.y + (1024.0f * 30.0f) * (PI / 32768.0f) * Core::deltaTime);
+        velocity = vec3(0.0f);
+
+        if (game->getWaterFX()) {
+            float a = randf() * PI2;
+            game->getWaterFX()->addFallMist(pos - vec3(0.0f, LARA_RAPIDS_SINK, 0.0f), vec3(sinf(a), 0.0f, cosf(a)));
+        }
+    }
 
     bool useItem(TR::Entity::Type item) {
         if (game->isCutscene()) return false;
@@ -3390,7 +3485,7 @@ struct Lara : Character {
 
         if (!heavy && getEntity().isLara() && info.lava &&
             (info.floor == pos.y || ((level->version & TR::VER_TR3) && (stand == STAND_UNDERWATER || stand == STAND_ONWATER || stand == STAND_WADE)))) {
-            hit(LARA_MAX_HEALTH + 1, NULL, TR::HIT_LAVA);
+            hit(LARA_MAX_HEALTH + 1, NULL, getDeathTile());
             return;
         }
 
@@ -4459,6 +4554,11 @@ struct Lara : Character {
     void updateExtra() {
         lastInput = input;
         input = 0;
+
+        if (isRapidsDrowning()) {
+            updateRapidsDrown();
+            return;
+        }
 
         if (extraState >= 0) {
             if (animation.state == extraState)
@@ -7414,6 +7514,8 @@ struct Lara : Character {
 
         if (level->isCutsceneLevel())
             return;
+
+        updateElectric();
 
         if (damageTime > 0.0f)
             damageTime = max(0.0f, damageTime - Core::deltaTime);

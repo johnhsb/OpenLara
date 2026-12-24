@@ -3866,6 +3866,16 @@ struct Level : IGame {
 
         if (transp == 2 && !submergedOnly && Core::pass == Core::passCompose && !Core::isReflection) {
             PROFILE_MARKER("WATER_FX");
+            for (int i = 0; i < COUNT(players); i++) {
+                Lara *lara = players[i];
+                if (!lara || !lara->electricFX.isActive() || !lara->getModel() || lara->getModel()->mCount < 15)
+                    continue;
+                setupDynSprites(Core::whiteTex);
+                mesh->dynBegin();
+                lara->updateJoints();
+                lara->electricFX.render(mesh, lara->joints, Core::viewPos.xyz());
+                mesh->dynEnd();
+            }
             if (waterFX.hasWake()) {
                 setupDynSprites(Core::whiteTex);
                 mesh->dynBegin();
@@ -3936,6 +3946,8 @@ struct Level : IGame {
                 for (int i = 0; i < level.entitiesCount; i++) {
                     TR::Entity &entity = level.entities[i];
                     Controller *controller = (Controller*)entity.controller;
+                    if (entity.isLara() && controller && ((Lara*)controller)->isRapidsDrowning())
+                        continue; // no shadow on the water she is in
                     if (controller && controller->flags.rendered && controller->getEntity().castShadow())
                         controller->renderShadow(mesh);
                 }
