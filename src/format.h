@@ -7118,6 +7118,70 @@ namespace TR {
             return true;
         }
 
+        // the lowest floor and the highest ceiling of a sector, of its half at the point if it is split in triangles (TR3): past
+        // them the point is in the room under or over it (GetMaximumFloor and GetMinimumCeiling of the original). The height
+        // of the sector may be over the one of the half open to the room below: the boat on the water of Antarctica went down
+        // into the room of the water there, whose walls are elsewhere
+        int getTriangleRange(const FloorData *fd, bool ceiling, int x, int z) const {
+            int func = fd->cmd.func;
+            int h1, h2, adj = 0;
+
+            if (func == (ceiling ? FloorData::CEILING : FloorData::FLOOR)) {
+                h1 = fd[1].slantX;
+                h2 = fd[1].slantZ;
+            } else {
+                bool nwse, nesw;
+                if (ceiling) {
+                    nwse = func == FloorData::CEILING_NW_SE_SOLID || func == FloorData::CEILING_NW_SE_PORTAL_SE || func == FloorData::CEILING_NW_SE_PORTAL_NW;
+                    nesw = func == FloorData::CEILING_NE_SW_SOLID || func == FloorData::CEILING_NE_SW_PORTAL_SW || func == FloorData::CEILING_NE_SW_PORTAL_NE;
+                } else {
+                    nwse = func == FloorData::FLOOR_NW_SE_SOLID || func == FloorData::FLOOR_NW_SE_PORTAL_SE || func == FloorData::FLOOR_NW_SE_PORTAL_NW;
+                    nesw = func == FloorData::FLOOR_NE_SW_SOLID || func == FloorData::FLOOR_NE_SW_PORTAL_SW || func == FloorData::FLOOR_NE_SW_PORTAL_NE;
+                }
+                if (!nwse && !nesw)
+                    return 0;
+
+                int dx = x & 1023;
+                int dz = z & 1023;
+                int a = fd[1].a, b = fd[1].b, c = fd[1].c, d = fd[1].d;
+
+                bool low = nwse ? (dx <= 1024 - dz) : (dx <= dz);
+                adj = low ? fd->cmd.triangle.b : fd->cmd.triangle.a;
+                if (low) {
+                    h1 = c - b;
+                    h2 = (nwse != ceiling) ? (a - b) : (d - c);
+                } else {
+                    h1 = d - a;
+                    h2 = (nwse != ceiling) ? (d - c) : (a - b);
+                }
+            }
+
+            int range = abs(h1) + abs(h2);
+            return (adj + (ceiling ? -range : range)) * 256;
+        }
+
+        int getSectorMaxFloor(const Room::Sector *sector, int x, int z) const {
+            int height = sector->floor * 256;
+            if (!(version & VER_TR3) || sector->floor == NO_FLOOR || !sector->floorIndex)
+                return height;
+            return height + getTriangleRange(&floors[sector->floorIndex], false, x, z);
+        }
+
+        int getSectorMinCeiling(const Room::Sector *sector, int x, int z) const {
+            int height = sector->ceiling * 256;
+            if (!(version & VER_TR3) || sector->ceiling == NO_FLOOR || !sector->floorIndex)
+                return height;
+            const FloorData *fd = &floors[sector->floorIndex];
+            int func = fd->cmd.func;
+            if (func == FloorData::FLOOR || func == FloorData::FLOOR_NW_SE_SOLID || func == FloorData::FLOOR_NE_SW_SOLID ||
+                (func >= FloorData::FLOOR_NW_SE_PORTAL_SE && func <= FloorData::FLOOR_NE_SW_PORTAL_NE)) {
+                if (fd->cmd.end)
+                    return height;
+                fd += 2;
+            }
+            return height + getTriangleRange(fd, true, x, z);
+        }
+
         Room::Sector* getSector(int16 &roomIndex, const vec3 &pos) {
             ASSERT(roomIndex >= 0 && roomIndex <= roomsCount);
 
@@ -7146,12 +7210,12 @@ namespace TR {
             };
 
         // check vertical
-            while (sector->roomAbove != NO_ROOM && y < sector->ceiling * 256 && !isSolidCeilingTriangle(sector, x, z)) {
+            while (sector->roomAbove != NO_ROOM && y < getSectorMinCeiling(sector, x, z) && !isSolidCeilingTriangle(sector, x, z)) {
                 Room &room = rooms[roomIndex = sector->roomAbove];
                 sector = room.getSector((x - room.info.x) / 1024, (z - room.info.z) / 1024);
             }
 
-            while (sector->roomBelow != NO_ROOM && y >= sector->floor * 256 && !isSolidFloorTriangle(sector, x, z)) {
+            while (sector->roomBelow != NO_ROOM && y >= getSectorMaxFloor(sector, x, z) && !isSolidFloorTriangle(sector, x, z)) {
                 Room &room = rooms[roomIndex = sector->roomBelow];
                 sector = room.getSector((x - room.info.x) / 1024, (z - room.info.z) / 1024);
             }

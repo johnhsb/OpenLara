@@ -4657,7 +4657,8 @@ struct Lara : Character {
     }
 
     void mountBoat(SpeedBoat *b, int getOn) {
-        const TR::Model *model = getLaraModel(TR::Entity::LARA_BOAT);
+        // TR3 has the animations of the vehicle of the level in one slot (LARA_UPV), the ones of the boat are those of TR2
+        const TR::Model *model = getLaraModel((level->version & TR::VER_TR3) ? TR::Entity::LARA_UPV : TR::Entity::LARA_BOAT);
         if (!model) return;
 
         boat = b;

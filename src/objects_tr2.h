@@ -881,6 +881,11 @@ struct Vehicle : Controller {
 #define BOAT_SLOW_SPEED     (BOAT_MAX_SPEED / 3)
 #define BOAT_FAST_SPEED     (BOAT_MAX_SPEED + 50)
 #define BOAT_MAX_BACK       (-20)
+#define RUBBER_MAX_SPEED    110     // the boat of TR3
+#define RUBBER_SLOW_SPEED   36
+#define RUBBER_FAST_SPEED   185
+#define RUBBER_REVERSE      (-2)
+#define RUBBER_JOINT_PROP   2
 #define BOAT_ACCEL          5
 #define BOAT_BRAKE          5
 #define BOAT_REVERSE        (-5)
@@ -921,9 +926,34 @@ struct SpeedBoat : Vehicle {
     enum { FLAG_DESTROYED = 1 };
 
     int   turnSpeed, leftFall, rightFall, water, tilt, extraRot;
+    int   propRot;
+
+    // the rubber boat of TR3 goes faster than the speedboat of TR2
+    int   maxSpeed, slowSpeed, fastSpeed;
 
     SpeedBoat(IGame *game, int entity) : Vehicle(game, entity),
-        turnSpeed(0), leftFall(0), rightFall(0), water(0), tilt(0), extraRot(0) {}
+        turnSpeed(0), leftFall(0), rightFall(0), water(0), tilt(0), extraRot(0), propRot(0),
+        maxSpeed(BOAT_MAX_SPEED), slowSpeed(BOAT_SLOW_SPEED), fastSpeed(BOAT_FAST_SPEED) {
+        if (isRubber()) {
+            maxSpeed  = RUBBER_MAX_SPEED;
+            slowSpeed = RUBBER_SLOW_SPEED;
+            fastSpeed = RUBBER_FAST_SPEED;
+        }
+    }
+
+    bool isRubber() const {
+        return (level->version & TR::VER_TR3) != 0;
+    }
+
+    // the propeller of the boat of TR3 is a mesh of its own, it turns all the time the boat is in use
+    void updatePropeller() {
+        if (!isRubber() || !getModel() || getModel()->mCount <= RUBBER_JOINT_PROP)
+            return;
+        if (!animation.overrides)
+            animation.initOverrides();
+        animation.overrides[RUBBER_JOINT_PROP] = animation.getJointRot(RUBBER_JOINT_PROP) * quat(vec3(0.0f, 0.0f, 1.0f), propRot * (PI / 32768.0f));
+        animation.overrideMask |= (1 << RUBBER_JOINT_PROP);
+    }
 
     int getWaterHeight(int16 &room, const vec3 &p) {
         int16 r = room;
@@ -986,6 +1016,7 @@ struct SpeedBoat : Vehicle {
 
         x += (speed * tsin(rotY)) >> 14;
         z += (speed * tcos(rotY)) >> 14;
+        propRot = (propRot + (speed < 0 ? 6006 : 546 * speed + 364)) & 0xFFFF;
 
         int slip = (tsin(rotZ) * 30) >> 14;
         if (!slip && rotZ)
@@ -1038,11 +1069,17 @@ struct SpeedBoat : Vehicle {
             int dx = x - old.x, dz = z - old.z;
             int newSpeed = (dx * tsin(rotY) + dz * tcos(rotY)) >> 14;
 
-            if (driver && speed > BOAT_MAX_SPEED + BOAT_ACCEL && newSpeed < speed - 10)
-                driver->hit(float((speed - newSpeed) / 2));
+            if (driver && speed > maxSpeed + BOAT_ACCEL && newSpeed < speed - 10) {
+                if (isRubber()) {
+                    driver->hit(float(speed));
+                    newSpeed >>= 1;
+                    speed    >>= 1;
+                } else
+                    driver->hit(float((speed - newSpeed) / 2));
+            }
 
             if (slip) {
-                if (speed <= BOAT_MAX_SPEED + 10)
+                if (speed <= maxSpeed + 10)
                     speed = newSpeed;
             } else {
                 if ((speed > 0 && newSpeed < speed) || (speed < 0 && newSpeed > speed))
@@ -1121,12 +1158,12 @@ struct SpeedBoat : Vehicle {
             if (speed > 0)
                 speed -= BOAT_BRAKE;
             else if (speed > BOAT_MAX_BACK)
-                speed += BOAT_REVERSE;
+                speed += isRubber() ? RUBBER_REVERSE : BOAT_REVERSE;
         } else if (input & Character::FORTH) {
-            int maxSpeed = (input & Character::ACTION) ? BOAT_FAST_SPEED : ((input & Character::WALK) ? BOAT_SLOW_SPEED : BOAT_MAX_SPEED);
-            if (speed < maxSpeed)
-                speed += BOAT_ACCEL / 2 + BOAT_ACCEL * speed / (2 * maxSpeed);
-            else if (speed > maxSpeed + BOAT_SLOWDOWN)
+            int limit = (input & Character::ACTION) ? fastSpeed : ((input & Character::WALK) ? slowSpeed : maxSpeed);
+            if (speed < limit)
+                speed += BOAT_ACCEL / 2 + BOAT_ACCEL * speed / (2 * limit);
+            else if (speed > limit + BOAT_SLOWDOWN)
                 speed -= BOAT_SLOWDOWN;
         } else if (speed >= 0 && speed < BOAT_MIN_SPEED && (left || right)) {
             speed = BOAT_MIN_SPEED;
@@ -1209,7 +1246,7 @@ struct SpeedBoat : Vehicle {
     // and at the bow, each step (30 times a second) and the harder the faster it goes, the waves spread from there
     // (a V behind it) and the surface shows them in its reflection, its refraction and its caustics
     void doRipples() {
-        float k = min(1.0f, abs(speed) / float(BOAT_MAX_SPEED));
+        float k = min(1.0f, abs(speed) / float(maxSpeed));
         if (k < 0.1f)
             return;
 
@@ -1360,6 +1397,7 @@ struct SpeedBoat : Vehicle {
         }
 
         updateSteps();
+        updatePropeller();
         updateLights();
     }
 };
