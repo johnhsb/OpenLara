@@ -1605,7 +1605,8 @@ struct Carcass : Controller {
 };
 
 // TR3 Crash Site Raptor Emitter (RAPTOR_EMITTER / RESPAWN_RAPTOR, InitialiseRaptorEmitter / RaptorEmitterControl):
-// Respawns up to 3 dead/inactive raptors (marked with AI_MODIFY) at this emitter every 255 ticks while timer > 0 and Lara > 4096 away.
+// Sends out the 3 raptors kept for it (marked with AI_MODIFY) again and again, one every 255 ticks while Lara is more than
+// 4096 away. The timer of its trigger is the number of raptors to send, it doesn't run with the time.
 struct RaptorEmitter : Controller {
     int   raptorIdx[3];
     int   raptorCount;
@@ -1618,7 +1619,7 @@ struct RaptorEmitter : Controller {
     }
 
     virtual void update() {
-        if (!isActive() || timer <= 0.0f)
+        if (flags.active != TR::ACTIVE || timer <= 0.0f)
             return;
 
         if (!scanned) {
@@ -1645,11 +1646,11 @@ struct RaptorEmitter : Controller {
         if (raptorCount == 0)
             return;
 
-        // Find a dead or inactive raptor slot to respawn
+        // Find a raptor that wasn't sent yet or lies dead
         int slot = -1;
         for (int i = 0; i < raptorCount; i++) {
             Character *c = (Character*)level->entities[raptorIdx[i]].controller;
-            if (c && (c->health <= 0.0f || !c->isActive())) {
+            if (c && (c->flags.active != TR::ACTIVE || (c->health <= 0.0f && c->flags.state != TR::Entity::asActive))) {
                 slot = raptorIdx[i];
                 break;
             }
@@ -1671,16 +1672,16 @@ struct RaptorEmitter : Controller {
         }
 
         cooldown = 255.0f / 30.0f;
-        timer   -= 1.0f;
+        timer    = max(0.0f, timer - 1.0f);
 
         Character *r = (Character*)level->entities[slot].controller;
         r->pos       = pos;
         r->angle     = angle;
         r->roomIndex = getRoomIndex();
         r->health    = 90.0f;
-        r->flags.invisible = false;
-        r->flags.state     = TR::Entity::asActive;
+        r->flags.active = TR::ACTIVE;
         r->animation.setAnim(0);
+        r->deactivate(true);
         r->activate();
     }
 };
