@@ -124,6 +124,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - **Sky**: Clouds and sun for TR2 outdoor levels, toggleable in options
 - **Dynamic Lighting**: Fire, explosions, lava emitters, torches, and flares illuminate surrounding and neighboring rooms
 - **HD Lara Face**: `texture/LARA_HEAD.png` (and optional `LARA_HEAD_ANGRY.png`) replaces Lara's normal and angry facial textures
+- **Animated textures (TR2)**: The water and the other animated textures run at the speed of the original, 6 frames a second as in TR1 (it was 3)
 - Crossfaded animated textures, cutout edge refinement, and speedboat wake/foam in the water simulation
 - **Molten Lava Pits**: Water sectors above lava floors are excluded from the water shader (*Temple of Xian*, etc.). On High water quality (OpenGL/WebGL), a procedural lava shader renders flowing magma, floating crust plates, and bursting bubbles (original crust geometry renders otherwise). Lava emitter blobs trail from yellow to dark red with occasional sparks and subtle flickering orange light. Submerging the camera in lava applies a dark red tint instead of underwater cyan fog and air bubbles. The 6 sectors missing lava floor data in *Emperor's Tomb* room 91 are patched automatically
 - **Shader Flames**: Burning Lara and flame traps render procedural noise flames on High water quality (OpenGL/WebGL) with rising embers and smoke (falling back to original sprites otherwise)
