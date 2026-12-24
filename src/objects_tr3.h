@@ -1772,6 +1772,7 @@ struct BigGun : Controller {
 #define KAYAK_MAX_VEL       0x380000
 #define KAYAK_FRICTION      0x8000
 #define KAYAK_ROT_FRICTION  0x50000
+#define KAYAK_WAKE_HEIGHT   20.0f   // over the water
 
 struct Kayak : Vehicle {
 
@@ -1985,7 +1986,8 @@ struct Kayak : Vehicle {
             if (damage > 160 && driver)
                 driver->hit(float((damage - 160) << 3), this);
             game->waterDrop(vec3(float(x), float(waterY), float(z)), 192.0f, 0.5f);
-            game->addEntity(TR::Entity::WATER_SPLASH, r, vec3(float(x), float(waterY), float(z)));
+            if (game->getWaterFX())
+                game->getWaterFX()->addKayakSplash(vec3(float(x), float(waterY), float(z)), float(damage));
             game->playSound(TR::SND_WATER_SPLASH, pos, Sound::PAN);
         }
 
@@ -1995,6 +1997,16 @@ struct Kayak : Vehicle {
         rippleTick++;
         if (trueWater && (rippleTick & 7) == 0 && (speed != 0 || curVelX != 0 || curVelZ != 0))
             game->waterDrop(vec3(float(x), float(waterY), float(z)), 96.0f, 0.2f);
+
+        WaterFX *waterFX = game->getWaterFX();
+        if (waterFX) {
+            vec3 p = vec3(float(x), float(y), float(z));
+            waterFX->addKayakWake(p, float(rotY) * (PI / 32768.0f), float(waterY) - KAYAK_WAKE_HEIGHT, speed >= 0, speed != 0 || curVelX != 0 || curVelZ != 0, trueWater, rippleTick);
+            if (!trueWater && fallSpeed < 20) // over the rapids, they are no water room
+                waterFX->addKayakMist(p, quat(vec3(0.0f, 1.0f, 0.0f), float(rotY) * (PI / 32768.0f)) *
+                                    quat(vec3(1.0f, 0.0f, 0.0f), float(rotX) * (PI / 32768.0f)) *
+                                    quat(vec3(0.0f, 0.0f, 1.0f), float(rotZ) * (PI / 32768.0f)), rippleTick);
+        }
     }
 
     void syncAnim(int index, int frame) {

@@ -1608,8 +1608,9 @@ struct MeshBuilder {
 
         // the frames of the animated textures (waterfalls, lava) shift a few times a second, the next one over this
         // one more and more till it shifts, so they flow instead of stepping (not the additive ones, as they would add
-        // up both)
-            if (animTexNext && animTexFrac > 0.0f && transparent != 2) {
+        // up both). TR3 goes without it at the low water quality, its frames shift fast enough and much of the screen may be rapids
+            bool blend = !((level->version & TR::VER_TR3) && Core::settings.detail.water == Core::Settings::LOW);
+            if (blend && animTexNext && animTexFrac > 0.0f && transparent != 2) {
                 vec4 m = Core::active.material;
                 int32 state = Core::renderState;
                 Core::setBlendMode(bmPremult);
@@ -1794,6 +1795,26 @@ struct MeshBuilder {
         sprite.r = sprite.b = size;
 
         addSprite(dynIndices, dynVertices, dynICount, dynVCount, 0, center.x, center.y, center.z, false, false, sprite, color, color);
+    }
+
+    void addDynSpriteQuad(int spriteIndex, const short3 *v, const Color32 *c) { // the sprite over a quad in the world, both sides: v - from its upper left corner clockwise
+        dynCheck(2 * 6);
+
+        const TR::TextureInfo &sprite = level->spriteTextures[spriteIndex];
+
+        addQuad(dynIndices, dynICount, dynVCount, 0, NULL, NULL, true, false);
+
+        Vertex *quad = &dynVertices[dynVCount];
+        for (int i = 0; i < 4; i++) {
+            bool right = i == 1 || i == 2, bottom = i >= 2;
+            quad[i].coord    = short4(v[i].x, v[i].y, v[i].z, 0);
+            quad[i].texCoord = short4(sprite.texCoordAtlas[right].x, sprite.texCoordAtlas[bottom].y, 0, 0);
+            quad[i].normal   = short4(0, 0, 0, 0);
+            quad[i].color    = ubyte4(255, 255, 255, 255);
+            quad[i].light    = ubyte4(c[i].r, c[i].g, c[i].b, c[i].a);
+        }
+
+        dynVCount += 4;
     }
 
     void addDynQuadFX(const short3 *v, const Color32 *c) { // a quad in the world of the flat color (a drop of the rain), both sides

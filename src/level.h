@@ -78,6 +78,7 @@ struct Level : IGame {
     AmbientCache *ambientCache;
     WaterCache   *waterCache;
     Weather      weather;      // the rain and the snow of the TR3 levels
+    WaterFX      waterFX;      // the mist of the waterfalls and the kayak of TR3
     Array<vec4>  lavaSurfaces; // the middle of each sector of the surface over a pit of lava, w - the room under it
 
     Sound::Sample *sndTrack, *sndWater;
@@ -622,6 +623,10 @@ struct Level : IGame {
     virtual void waterDrop(const vec3 &pos, float radius, float strength) {
         if (waterCache)
             waterCache->addDrop(pos, radius, strength);
+    }
+
+    virtual WaterFX* getWaterFX() {
+        return &waterFX;
     }
 
     virtual void setShader(Core::Pass pass, Shader::Type type, bool underwater = false, bool alphaTest = false) {
@@ -1333,6 +1338,7 @@ struct Level : IGame {
 
         initLava();
         weather.init(&level);
+        waterFX.init(&level);
 
         if (!(lastTitle = level.isTitle())) {
             ASSERT(players[0] != NULL);
@@ -3638,6 +3644,8 @@ struct Level : IGame {
                 float timeStep = ANIM_TEX_TIMESTEP;
                 if (level.version & TR::VER_TR1)
                     timeStep *= 0.5f;
+                if (level.version & TR::VER_TR3)
+                    timeStep *= 0.25f; // 12 times a second (every 5 of the 60 ticks of AnimateTextures)
 
                 if (animTexTimer > timeStep) {
                     level.shiftAnimTex();
@@ -3649,6 +3657,8 @@ struct Level : IGame {
                 updateEffect();
                 updateBodies();
 
+                waterFX.update();
+
                 Controller *c = Controller::first;
                 while (c) {
                     Controller *next = c->next;
@@ -3656,6 +3666,7 @@ struct Level : IGame {
                     c = next;
                 }
 
+                updateWaterfallSound();
                 updateWeather();
             } else {
                 if (camera->spectator) {
@@ -3815,6 +3826,14 @@ struct Level : IGame {
         setupBinding();
     }
 
+    // one sound of the waterfalls (the nearest), as in the original where a looped sound plays once at its loudest
+    void updateWaterfallSound() {
+        if (waterFX.sndDist >= 0.0f && playSound(SND_TR3_WATERFALL, waterFX.sndPos, Sound::PAN))
+            waterFX.sndPlaying = true;
+        else
+            waterFX.stopSound();
+    }
+
     // the weather falls around a block over Lara, around the camera where it's fixed
     void updateWeather() {
         if (!player || !camera) {
@@ -3843,6 +3862,22 @@ struct Level : IGame {
                 setupDynSprites(atlasSprites);
 
             mesh->dynEnd();
+        }
+
+        if (transp == 2 && !submergedOnly && Core::pass == Core::passCompose && !Core::isReflection) {
+            PROFILE_MARKER("WATER_FX");
+            if (waterFX.hasWake()) {
+                setupDynSprites(Core::whiteTex);
+                mesh->dynBegin();
+                waterFX.renderWake(mesh, Core::viewPos.xyz());
+                mesh->dynEnd();
+            }
+            if (waterFX.hasSprites()) {
+                setupDynSprites(atlasSprites);
+                mesh->dynBegin();
+                waterFX.renderSprites(mesh, Core::viewPos.xyz());
+                mesh->dynEnd();
+            }
         }
 
     // the rain and the snow, the textures of their own (the small white spot of the atlas bleeds in its mipmaps)

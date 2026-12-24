@@ -5,6 +5,7 @@
 #include "controller.h"
 #include "character.h"
 #include "sprite.h"
+#include "water_fx.h"
 
 #define TRAP_TOUCH_RADIUS       100.0f // Lara's collision radius
 
@@ -1761,6 +1762,15 @@ struct Waterfall : Controller {
     virtual void update() {
         if (getRoom().alternateRoom != -1 && level->state.flags.flipped) // room is flipped
             return;
+
+        if (level->version & TR::VER_TR3) { // mist and the sound of it, there's no sprite of a splash in the levels
+            WaterFX *fx = game->getWaterFX();
+            vec3 d = game->getLara(pos)->pos - pos;
+            if (!isActive())
+                return;
+            if (fx && max(fabsf(d.x), max(fabsf(d.y), fabsf(d.z))) < WATER_FX_RANGE)
+                fx->addFall(pos, vec3(sinf(angle.y), 0.0f, cosf(angle.y)), d.length(), entity);
+        }
 
         vec3 delta = (game->getLara(pos)->pos - pos) * (1.0f / 1024.0f);
         if (delta.length2() > 100.0f)

@@ -55,6 +55,8 @@ struct RoomDesc {
     RoomDesc(int32 index, const vec4 &portal) : index(index), portal(portal) {}
 };
 
+struct WaterFX;
+
 struct IGame {
     virtual ~IGame() {}
     virtual void         loadLevel(TR::LevelID id) {}
@@ -74,6 +76,7 @@ struct IGame {
     virtual void         flipMap(bool water = true) {}
     virtual void setWaterParams(float height) {}
     virtual void waterDrop(const vec3 &pos, float radius, float strength) {}
+    virtual WaterFX*     getWaterFX()   { return NULL; }
     virtual void setShader(Core::Pass pass, Shader::Type type, bool underwater = false, bool alphaTest = false) {}
     virtual void setRoomParams(int roomIndex, Shader::Type type, float diffuse, float ambient, float specular, float alpha, bool alphaTest = false) {}
     virtual void setupBinding() {}
