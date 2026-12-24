@@ -169,7 +169,9 @@ struct Camera : ICamera {
                 else
                     pos.y = center.y;
 
-                if (owner->stand != Character::STAND_UNDERWATER)
+                // on the monkey bars the point over her is in the ceiling, which drew the camera up close behind her:
+                // the original looks at the point itself
+                if (owner->stand != Character::STAND_UNDERWATER && !(mode == MODE_FOLLOW && owner->isUnderCeiling()))
                     pos.y -= 256;
             }
         } else {

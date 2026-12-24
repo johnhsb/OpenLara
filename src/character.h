@@ -290,6 +290,9 @@ struct Character : Controller {
         stand = STAND_AIR;
     }
 
+    // hangs by the hands right under a ceiling (the monkey bars of TR3)
+    virtual bool isUnderCeiling() const { return false; }
+
     vec3 getViewPoint() { // TOOD: remove this
         return getJoint(jointChest).pos;
     }

@@ -978,6 +978,8 @@ struct Lara : Character {
         return isMonkeyState() || (state == STATE_MONKEY_HANG && onMonkey && (level->version & TR::VER_TR3));
     }
 
+    virtual bool isUnderCeiling() const { return inMonkey(); }
+
     // distance from Lara's feet to her hands in the monkey hang pose (from level frame data)
     float getMonkeyHangOffset() {
         if (animation.anims && animation.model && int(animation.model->animation) + ANIM_MONKEY_HANG_TR3 < level->animsCount) {
@@ -6949,6 +6951,12 @@ struct Lara : Character {
                 break;
             case STATE_MONKEY_HANG :
                 camera->setAngle(onMonkey ? 0 : -60, 0);
+                break;
+            case STATE_MONKEY_LEFT     :
+            case STATE_MONKEY_RIGHT    :
+            case STATE_HANG_TURN_LEFT  :
+            case STATE_HANG_TURN_RIGHT :
+                camera->setAngle(isMonkeyState() ? 10 : 0, 0); // from a little below (as in the original)
                 break;
             case STATE_PUSH_BLOCK :
             case STATE_PULL_BLOCK :
