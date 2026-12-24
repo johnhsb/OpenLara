@@ -5537,6 +5537,10 @@ struct Lara : Character {
             }
         }
 
+    // swimming on the surface she got under it (a current took her down), she dives (LaraSurfaceCollision of the original)
+        if (state != STATE_STOP && getRoom().flags.water && waterDepth > 0.0f && pos.y - waterLevel >= 100.0f)
+            return goUnderwater();
+
         if (state == STATE_SURF_TREAD) {
             if (animation.isFrameActive(0))
                 game->waterDrop(getJoint(jointHead).pos, 96.0f, 0.03f);
