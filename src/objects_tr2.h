@@ -902,7 +902,7 @@ struct SpeedBoat : Vehicle {
     int getWaterHeight(int16 &room, const vec3 &p) {
         int16 r = room;
         TR::Room::Sector *sector = level->getWaterLevelSector(r, p);
-        return sector ? sector->ceiling * 256 : BOAT_NO_HEIGHT;
+        return sector ? int(level->getWaterSurface(sector, p)) : BOAT_NO_HEIGHT;
     }
 
     // the water (or floor) height under a point of the hull

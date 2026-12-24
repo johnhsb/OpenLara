@@ -7117,14 +7117,20 @@ namespace TR {
         float getCeiling(const Room::Sector *sector, const vec3 &pos) {
             int x = int(pos.x);
             int z = int(pos.z);
-            int dx = x & 1023;
-            int dz = z & 1023;
 
             ASSERT(sector);
             while (sector->roomAbove != NO_ROOM && !isSolidCeilingTriangle(sector, x, z)) {
                 Room &room = rooms[sector->roomAbove];
                 sector = room.getSector((x - room.info.x) / 1024, (z - room.info.z) / 1024);
             }
+
+            return getSectorCeiling(sector, pos);
+        }
+
+        // the ceiling of the sector itself, not of the rooms over it
+        float getSectorCeiling(const Room::Sector *sector, const vec3 &pos) {
+            int dx = int(pos.x) & 1023;
+            int dz = int(pos.z) & 1023;
 
             int ceiling = sector->ceiling * 256;
 
@@ -7227,6 +7233,13 @@ namespace TR {
             return NULL;
         }
 
+        // the surface in a sector of getWaterLevelSector. Under a rock over the water of TR3 the ceiling of the sector is split,
+        // the half open to the air is at the surface and the height of the sector is not: Lara came up 256 under the
+        // surface there and swam on as if on it (GetMinimumCeiling of the original, TR1 and TR2 take the height of the sector)
+        float getWaterSurface(const Room::Sector *sector, const vec3 &pos) {
+            return (version & VER_TR3) ? getSectorCeiling(sector, pos) : sector->ceiling * 256.0f;
+        }
+
         void getWaterInfo(int16 roomIndex, const vec3 &pos, float &level, float &depth) {
             depth = 0.0f;
             level = 0.0f;
@@ -7235,7 +7248,7 @@ namespace TR {
             if (!sector)
                 return;
 
-            level = sector->ceiling * 256.0f;
+            level = getWaterSurface(sector, pos);
 
             if (pos.y < level)
                 depth = pos.y - level;

@@ -3262,7 +3262,7 @@ struct Level : IGame {
                 TR::Room::Sector *sector = level.getWaterLevelSector(roomIndex, boat->pos);
                 if (!sector)
                     continue;
-                surface = float(sector->ceiling * 256);
+                surface = level.getWaterSurface(sector, boat->pos);
             }
 
             Basis &joint = boat->getJoint(0);
