@@ -966,7 +966,11 @@ namespace GAPI {
                     }
                 }
             #else
-                if ((fmt == FMT_RG_FLOAT && !Core::support.colorFloat) || (fmt == FMT_RG_HALF && !Core::support.colorHalf)) {
+                bool unsized = false;
+                #ifdef _GAPI_GLES
+                    unsized = !Core::support.texRG; // GLES 2 has no sized formats
+                #endif
+                if ((fmt == FMT_RG_FLOAT && (unsized || !Core::support.colorFloat)) || (fmt == FMT_RG_HALF && (unsized || !Core::support.colorHalf))) {
                     desc.ifmt = GL_RGBA;
                     #ifdef _GAPI_GLES
                         if (fmt == FMT_RG_HALF) {
@@ -1237,9 +1241,13 @@ namespace GAPI {
 
     bool extSupport(const char *str) {
         #if !defined(_GAPI_GLES2) && !_OS_MAC
+        // libGLESv2 has glGetStringi in a context of GLES 2 too, but there's no GL_NUM_EXTENSIONS, the count stays 0
+        GLint count = 0;
         if (glGetStringi != NULL) {
-            GLint count = 0;
-            glGetIntegerv(GL_NUM_EXTENSIONS, &count); 
+            glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+            glGetError();
+        }
+        if (count > 0) {
             for (int i = 0; i < count; i++) {
                 const char *ext = (const char*)glGetStringi(GL_EXTENSIONS, i);
                 if (strstr(ext, str) != NULL) {
@@ -1399,6 +1407,10 @@ namespace GAPI {
             support.discardFrame = false;
         #endif
         #ifdef _GAPI_GLES
+            if (!GLES3) { // the sized formats of these and glInvalidateFramebuffer are of GLES 3
+                support.texRG = false;
+                support.discardFrame = false;
+            }
             support.derivatives = GLES3 || _GL_OES_standard_derivatives; 
             support.tex3D       = GLES3;
         #else
