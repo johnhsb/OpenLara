@@ -782,6 +782,12 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 ### 12.9 코드 구조 및 알려진 차이
 
 * **헤더 분리**: 게임별 적·오브젝트를 `src/enemy_tr1.h`, `src/enemy_tr2.h`, `src/enemy_tr3.h` 및 `src/objects_tr1.h`, `src/objects_tr2.h`, `src/objects_tr3.h`로 분리하고 공용 코드는 `src/enemy.h`, `src/objects.h`에 유지합니다.
+* **알려진 TR3 차이**: 어설트 코스와 랩 최고 기록을 파일에 저장하지 않음. 보트에서 라라가 기울이는 동작, 추진기의 띠 모양 물살, 벽 화염 분사기의 점화 불꽃이 없음. 소피아의 방패는 연기와 고리로 그림. 남극 보트와 쿼드 바이크는 탄 상태로 저장되지 않음. 도끼 부족(`TribesmanAxe`)과 악어는 아직 원작보다 규칙이 단순함. Coastal Village와 Temple Ruins의 전체 정지 트리거는 아무 일도 하지 않음.
+* **TR3의 반복 효과음**: 모드 3인 소리는 `Sound::stop(id, &pos)`를 부를 때까지 계속 나므로, 소리를 낸 쪽이 끝날 때 꺼야 함(화염방사병, 청소 로봇, 지진).
+* **틱**: `think()` 뒤의 코드는 초당 30번 도므로 틱으로 세고 `Core::deltaTime`을 곱하지 않음(푸나의 번개가 초당 60프레임에서 두 배 오래 걸렸음).
+* **TR3 생물 기반 (`src/creature_tr3.h`)**: `CreatureTR3`는 원작 단위(한 바퀴 65536, 제곱 거리)로 초당 30번 판단함. 살아 있을 때 `control()`, 죽었을 때 `die()`·`dying()`, 상대 선택 `chooseFoe()`, `goal`/`required` 상태, 비트로 관리하는 AI 표식, 애니메이션 위에 더하는 `Joint` 회전. `src/humans_tr3.h`, `src/bosses_tr3.h`, `src/mutants_tr3.h`, `src/gym_tr3.h`에서 사용. 함정은 `src/traps_tr3.h`의 `TrapTR3::tick()`, 탈것은 `src/rides_tr3.h`.
+* **설정값으로 쓰는 트리거 시간**: `Controller::setTriggerTime()`이 천장 가시·추·불 뿜는 석상의 트리거 시간을 받음. `flags.unused`는 3비트뿐이므로 숫자 자체가 필요한 함정은 직접 보관하고 저장함(`FireHead::time`).
+* **박스**: `Character::box`와 `zone`은 0으로 시작함(박스 밖에 놓인 생물에서 초기화되지 않았음). `Level::getRandomBox()`는 박스가 없는 구역이면 `NO_BOX`를 돌려줌(이전에는 0으로 나눔).
 * **알려진 소소한 TR2 원작 차이** (본편 진행에 영향 없음):
   * 저택 어설트 코스의 기록 시계가 없습니다.
   * 맞은 방향에 따른 움찔 동작은 TR1에만 있습니다.

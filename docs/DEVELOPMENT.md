@@ -781,6 +781,12 @@ See also Section 8.9 (Lighting & Shading Pipeline) and Section 8.10 (Performance
 ### 12.9 Code Architecture & Known Differences
 
 * **Modular Headers**: Game-specific enemy and object classes are separated into `src/enemy_tr1.h`, `src/enemy_tr2.h`, `src/enemy_tr3.h` and `src/objects_tr1.h`, `src/objects_tr2.h`, `src/objects_tr3.h`, keeping shared base logic in `src/enemy.h` and `src/objects.h`.
+* **Known TR3 Differences**: the best assault and lap times aren't kept in a file; Lara's lean on the boat, the ribbon wake of the propeller and the pilot flame of the wall jets are missing; Sophia's shield is drawn with puffs and rings; the boat of Antarctica and the quad bike aren't saved while she rides them; the axe warriors (`TribesmanAxe`) and the crocodiles still have simpler rules than the original; the kill-all triggers of Coastal Village and Temple Ruins do nothing.
+* **Looped samples of TR3**: a sound of mode 3 plays on until `Sound::stop(id, &pos)`, whoever plays one stops it once it is done (the flamethrower, the cleaning robot, the earthquake).
+* **Ticks**: code behind `think()` runs 30 times a second, so it counts ticks and never multiplies by `Core::deltaTime` (the lightning of Puna took twice as long at 60 frames a second).
+* **TR3 creature framework (`src/creature_tr3.h`)**: `CreatureTR3` thinks 30 times a second in the units of the original (65536 in a circle, squared distances): `control()` alive, `die()` and `dying()` dead, `chooseFoe()`, `goal`/`required` states, AI markers as bits, `Joint` turns on top of the animation. Used by `src/humans_tr3.h`, `src/bosses_tr3.h`, `src/mutants_tr3.h` and `src/gym_tr3.h`; `src/traps_tr3.h` has `TrapTR3::tick()` and `src/rides_tr3.h` the vehicles.
+* **Trigger time as a setting**: `Controller::setTriggerTime()` takes the time of the triggers of the ceiling spikes, pendulums and fire heads. `flags.unused` has 3 bits only, so a trap that needs the number itself keeps and saves its own (`FireHead::time`).
+* **Boxes**: `Character::box` and `zone` start as 0 (they were left unset for a creature placed out of the boxes), and `Level::getRandomBox()` returns `NO_BOX` for a zone without any, which divided by zero.
 * **Known Minor TR2 Differences** (no impact on main progression):
   * No Assault Course timer clock in Lara's Home.
   * Directional hit-flinch animations remain TR1-only.
