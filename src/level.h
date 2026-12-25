@@ -533,6 +533,8 @@ struct Level : IGame {
 
     virtual uint16 getRandomBox(uint16 zone, uint16 *zones) { 
         ZoneCache::Item *item = zoneCache->getBoxes(zone, zones);
+        if (!item->count) // a creature placed out of the boxes
+            return TR::NO_BOX;
         return item->boxes[rand() % item->count];
     }
     

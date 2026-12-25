@@ -849,6 +849,8 @@ struct Enemy : Character {
     }
 
     bool checkBox(int box) {
+        if (box == TR::NO_BOX)
+            return false;
         if (zone != getZones()[box])
             return false;
 
