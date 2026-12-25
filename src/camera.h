@@ -59,6 +59,7 @@ struct Camera : ICamera {
     int         speed;
     bool        smooth;
     bool        abyss;      // Lara falls into the abyss below the floor of the level, the camera stays where it is
+    bool        holdEye;    // it stays where it is and looks at Lara (hit by a train)
     bool        holdCutscene; // the cinematic stays on its last frame till the level ends
     bool        lookFromHead; // looking about with no room behind her (a wall, a low ceiling, a crawlspace), the view is from her eyes
     bool        eyeAtHead;    // the view of this frame is from her eyes, lookEye holds where the look camera is
@@ -88,6 +89,7 @@ struct Camera : ICamera {
         lookAngle = vec3(0.0f);
         lookFromHead = false;
         eyeAtHead    = false;
+        holdEye      = false;
 
         changeView(false);
         if (level->isCutsceneLevel()) {
@@ -439,11 +441,17 @@ struct Camera : ICamera {
         liftOverSwamp(eye);
     }
 
+    void holdView(const TR::Location &from) {
+        eye     = from;
+        mode    = MODE_FOLLOW;
+        holdEye = true;
+    }
+
     // Lara falling into a room with nothing to see (the empty rooms under the Floating Islands)
     // (it stays there while she lies dead on its invisible floor)
     // Lara has fallen below the floor of the level (its abyss), the camera stays where it is
     bool fallsIntoAbyss() {
-        abyss = mode == MODE_FOLLOW && level->isAbyss(int(owner->pos.y));
+        abyss = mode == MODE_FOLLOW && (holdEye || level->isAbyss(int(owner->pos.y)));
         return abyss;
     }
 

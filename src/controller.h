@@ -1631,6 +1631,11 @@ struct Controller {
         game->getMesh()->addDynSprite(level->spriteSequences[-(getEntity().modelIndex + 1)].sStart + frame, short3(int16(p.x), int16(p.y), int16(p.z)), false, false, color, color);
     }
 
+    // the time of its trigger is a setting of the trap (TR3)
+    virtual void setTriggerTime(int time) {
+        flags.unused = time;
+    }
+
     // it has fire, smoke or sparks of its own drawn along with its model (render() with the shader of the sprites)
     virtual bool hasPuffs() const { return false; }
 

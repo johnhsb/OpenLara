@@ -172,6 +172,7 @@ static void laraStartGive(const char *arg) {
 #define SND_TR3_ELECTRIC_LOOP       127
 #define SND_TR3_ELECTRIC_CRACKLES   128
 
+#define LARA_EXTRA_TRAIN    11
 #define LARA_EXTRA_RAPIDS   12      // the rapids of Madubu Gorge drown her (an animation of the vehicle one)
 #define LARA_RAPIDS_SINK    128.0f  // how deep she is in them, 384 in the original: the opaque surface would hide all of her here
 #define LARA_EXTRA_END_HOUSE 10     // she goes to the shower when the last fight in her house is over
@@ -2967,6 +2968,10 @@ struct Lara : Character {
                 animation.setAnim(level->models[TR::MODEL_LARA_SPEC].animation);
                 break;
             }
+            case TR::HIT_TRAIN : // on the front of a train
+                angle = vec3(0.0f, enemy->angle.y, 0.0f);
+                extraStart(LARA_EXTRA_TRAIN);
+                break;
             case TR::HIT_SHARK : // in the jaws of the shark, as it shakes her
             case TR::HIT_YETI  :   // in the hands of the yeti, as it beats her
             case TR::HIT_GUARD : { // on the spear of a Xian spearman
@@ -3686,9 +3691,9 @@ struct Lara : Character {
                             flags.unused = 0;
                         }
                         if (!isAnti && (e.type == TR::Entity::TRAP_SPIKES_CEILING || e.type == TR::Entity::TRAP_SPIKES_VERT ||
-                                        e.type == TR::Entity::TRAP_SWING_BOX || e.type == TR::Entity::TRAP_SWING_BAG ||
+                                        e.type == TR::Entity::TRAP_SWING_THING ||
                                         e.type == TR::Entity::DRAGON_STATUE)) {
-                            flags.unused = int(info.trigInfo.timer);
+                            controller->setTriggerTime(int(info.trigInfo.timer));
                             controller->timer = 0.0f;
                         } else {
                             controller->timer = timer;
@@ -4566,7 +4571,7 @@ struct Lara : Character {
             return false;
 
         const TR::Animation &breath = level->anims[model->animation];
-        bool exists = false;
+        bool exists = breath.state == extra; // the one of the trains is alone
         for (int i = 0; i < breath.scCount; i++)
             if (level->states[breath.scOffset + i].state == extra)
                 exists = true;
@@ -4637,6 +4642,13 @@ struct Lara : Character {
         }
 
         velocity = vec3(0.0f);
+        if (animation.state == LARA_EXTRA_TRAIN && (level->version & TR::VER_TR3)) { // thrown along the track
+            vec3 p = pos + getDir() * (animation.getSpeed() * 30.0f * Core::deltaTime);
+            TR::Level::FloorInfo info;
+            getFloorInfo(getRoomIndex(), p, info);
+            if (fabsf(info.floor - p.y) < 512.0f && info.ceiling < p.y - 256.0f)
+                pos = vec3(p.x, info.floor, p.z);
+        }
         updateRoom();
     }
 

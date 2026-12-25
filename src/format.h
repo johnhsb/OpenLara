@@ -1443,6 +1443,9 @@ namespace TR {
             TR2_PISTON     ,
             TR2_CURTAIN    ,
             TR2_SET_CHANGE ,
+        // TR3
+            TR3_TUBE_TRAIN = 58,
+            TR3_RUMBLE     ,
         };
 
         static Type remap(int version, int fx) {
@@ -1559,6 +1562,7 @@ namespace TR {
         HIT_EXPLOSION,
         HIT_RAPIDS,
         HIT_ELECTRIC,
+        HIT_TRAIN,
     };
 
     struct Action {

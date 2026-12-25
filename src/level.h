@@ -9,6 +9,7 @@
 #include "camera.h"
 #include "lara.h"
 #include "rides_tr3.h"
+#include "traps_tr3.h"
 #include "objects.h"
 #include "inventory.h"
 #include "savegame.h"
@@ -972,6 +973,13 @@ struct Level : IGame {
             case TR::Effect::BOILER_FX :
                 playSound(SND_TR2_BOILER);
                 break;
+        // TR3
+            case TR::Effect::TR3_TUBE_TRAIN : // a train goes by
+                shakeCamera(0.35f);
+                break;
+            case TR::Effect::TR3_RUMBLE :
+                playSound(SND_TR3_RUMBLE);
+                break;
             default :
                 if (isTR1Effect(effect, TR::Effect::UNK1)) // a block rising
                     playSound(SND_TR1_RAISING_BLOCK);
@@ -1688,7 +1696,8 @@ struct Level : IGame {
             case TR::Entity::ENEMY_PIRANHAS        :
             case TR::Entity::ENEMY_FISH            : return new PiranhaShoal(this, index);
             case TR::Entity::BOAT                  : return new Boat(this, index);
-            case TR::Entity::EARTHQUAKE            : return new Earthquake(this, index);
+            case TR::Entity::EARTHQUAKE            : if (level.version & TR::VER_TR3) return new EarthquakeTR3(this, index);
+                                                     return new Earthquake(this, index);
             case TR::Entity::MUTANT_EGG_SMALL      :
             case TR::Entity::MUTANT_EGG_BIG        : return new MutantEgg(this, index);
 
@@ -1749,11 +1758,13 @@ struct Level : IGame {
             case TR::Entity::ENEMY_SOPHIA           : return new Sophia(this, index);
             case TR::Entity::ENEMY_WILLARD_SPIDER   : return new Willard(this, index);
             case TR::Entity::ENEMY_ANTARC_DOG       : return new DogTR3(this, index);
+            case TR::Entity::ENEMY_CRAWLER_MUTANT_1 : return new GasMutant(this, index);
             case TR::Entity::ENEMY_CRAWLER_MUTANT_2 : return new CrawlerMutant(this, index);
             case TR::Entity::ENEMY_BRUTE_MUTANT     : return new BruteMutant(this, index);
             case TR::Entity::ENEMY_TINNOS_WASP      : return new TinnosWasp(this, index);
             case TR::Entity::ENEMY_TINNOS_MONSTER   : return new TinnosMonster(this, index);
             case TR::Entity::RESPAWN_TINNOS_WASP    : return new WaspNest(this, index);
+            case TR::Entity::CLEANER_ROBOT          : return new CleanerRobot(this, index);
             case TR::Entity::ELECTRIC_SWITCH        : return new FuseBox(this, index);
             case TR::Entity::RESPAWN_RAPTOR         : return new RaptorEmitter(this, index);
             case TR::Entity::ENEMY_BAT_SWARM        : return new BatSwarm(this, index);
@@ -1825,8 +1836,13 @@ struct Level : IGame {
             case TR::Entity::GONG                   : return new Gong(this, index);
             case TR::Entity::GONG_STICK             : return new GongBonger(this, index);
             case TR::Entity::TRAP_BLADE_STATUE      : return new TrapBladeStatue(this, index);
+            case TR::Entity::TRAP_SWING_THING       : return new PendulumTR3(this, index);
+            case TR::Entity::SUBWAY_TRAIN           : return new SubwayTrain(this, index);
+            case TR::Entity::DRAGON_STATUE          : return new FireHead(this, index);
+            case TR::Entity::TINNOS_LIGHT_SHAFT     : return new LightShaft(this, index);
+            case TR::Entity::TRAP_SWING_BOX         : if (level.version & TR::VER_TR3) return new PendulumTR3(this, index);
+            // fall through
             case TR::Entity::TRAP_SWING_BAG         :
-            case TR::Entity::TRAP_SWING_BOX         :
             case TR::Entity::HOOK                   : return new TrapPendulum(this, index);
             case TR::Entity::SOUND_ALARM            : return new SoundAlarm(this, index);
             case TR::Entity::PROPELLER_PLANE        :

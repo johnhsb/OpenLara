@@ -1238,9 +1238,8 @@ struct FireEmitter : Controller {
 // - PARTICLE_SMOKE_1: white smoke plume
 // - PARTICLE_SMOKE_2: dark smoke plume (chimneys, engines, wreckage)
 // - PARTICLE_SMOKE_3: rising steam cloud
-// - PARTICLE_SMOKE_4: periodic high-pressure steam jet (shoots along -getDir())
+// - PARTICLE_SMOKE_4: a green haze of gas hanging over the floor (ControlGhostGasEmitter)
 #define SMOKE_EMITTER_PUFFS 20
-#define SMOKE_EMITTER_CYCLE 120
 
 struct SmokeEmitter : Controller {
 
@@ -1250,19 +1249,18 @@ struct SmokeEmitter : Controller {
         int   life, lifeMax;
     } puffs[SMOKE_EMITTER_PUFFS];
 
-    vec3  dir;
-    bool  jet;
+    bool  steam;
+    bool  gas;
     bool  dark;
-    int   cycle;
     int   frame;
     float tick;
 
-    SmokeEmitter(IGame *game, int entity) : Controller(game, entity), cycle(SMOKE_EMITTER_CYCLE), frame(rand() & 31), tick(0.0f) {
+    SmokeEmitter(IGame *game, int entity) : Controller(game, entity), frame(rand() & 31), tick(0.0f) {
         memset(puffs, 0, sizeof(puffs));
         TR::Entity::Type t = getEntity().type;
-        jet  = (t == TR::Entity::PARTICLE_SMOKE_4);
-        dark = (t == TR::Entity::PARTICLE_SMOKE_2);
-        dir  = -getDir();
+        steam = (t == TR::Entity::PARTICLE_SMOKE_3);
+        gas   = (t == TR::Entity::PARTICLE_SMOKE_4);
+        dark  = (t == TR::Entity::PARTICLE_SMOKE_2);
     }
 
     void spawnPuff() {
@@ -1270,19 +1268,21 @@ struct SmokeEmitter : Controller {
             Puff &p = puffs[i];
             if (p.life > 0)
                 continue;
-            if (jet) {
-                vec3 side(-dir.z, 0.0f, dir.x);
-                p.pos       = pos + dir * 128.0f + vec3((randf() - 0.5f) * 32.0f, (randf() - 0.5f) * 32.0f, (randf() - 0.5f) * 32.0f);
-                p.vel       = dir * (64.0f + randf() * 32.0f) + side * ((randf() - 0.5f) * 16.0f) + vec3(0.0f, -4.0f - randf() * 6.0f, 0.0f);
-                p.sizeStart = 48.0f + randf() * 24.0f;
-                p.sizeEnd   = 192.0f + randf() * 64.0f;
-                p.life      = p.lifeMax = 24 + (rand() & 11);
+            if (gas) {
+                p.pos       = pos + vec3((randf() - 0.5f) * 512.0f, -264.0f - randf() * 16.0f, (randf() - 0.5f) * 1024.0f);
+                p.vel       = vec3((randf() - 0.5f) * 8.0f, -0.05f, (randf() - 0.5f) * 8.0f);
+                p.sizeStart = p.sizeEnd = 200.0f + randf() * 64.0f;
+                p.life      = p.lifeMax = 64 + (rand() & 7);
             } else {
                 p.pos       = pos + vec3((randf() - 0.5f) * 96.0f, -32.0f, (randf() - 0.5f) * 96.0f);
                 p.vel       = vec3((randf() - 0.5f) * 10.0f, -(14.0f + randf() * 14.0f), (randf() - 0.5f) * 10.0f);
                 p.sizeStart = 64.0f + randf() * 32.0f;
                 p.sizeEnd   = 240.0f + randf() * 96.0f;
                 p.life      = p.lifeMax = 40 + (rand() & 15);
+                if (steam) {
+                    p.vel.y *= 0.5f;
+                    p.life   = p.lifeMax = 72 + (rand() & 15);
+                }
             }
             p.prev = p.pos;
             return;
@@ -1299,12 +1299,7 @@ struct SmokeEmitter : Controller {
         while (tick >= 1.0f) {
             tick -= 1.0f;
             frame++;
-            if (jet) {
-                if (--cycle <= 0)
-                    cycle = SMOKE_EMITTER_CYCLE;
-                if (cycle > (SMOKE_EMITTER_CYCLE - 50) && (frame & 1))
-                    spawnPuff();
-            } else if (!(frame & 3))
+            if (!(frame & (steam ? 7 : 3)))
                 spawnPuff();
 
             for (int i = 0; i < SMOKE_EMITTER_PUFFS; i++) {
@@ -1315,7 +1310,8 @@ struct SmokeEmitter : Controller {
                 p.prev   = p.pos;
                 p.vel.x *= 0.96f;
                 p.vel.z *= 0.96f;
-                p.vel.y  = p.vel.y * 0.98f - 0.4f;
+                if (!gas)
+                    p.vel.y = p.vel.y * 0.98f - (steam ? 0.2f : 0.4f);
                 p.pos   += p.vel;
             }
         }
@@ -1327,6 +1323,10 @@ struct SmokeEmitter : Controller {
 
         const TR::SpriteSequence &seq = level->spriteSequences[-(getEntity().modelIndex + 1)];
         vec3 baseColor = dark ? vec3(76.0f, 76.0f, 84.0f) : vec3(156.0f, 164.0f, 176.0f);
+        if (steam)
+            baseColor *= 0.75f;
+        if (gas)
+            baseColor = vec3(58.0f, 156.0f, 8.0f);
 
         for (int i = 0; i < SMOKE_EMITTER_PUFFS; i++) {
             Puff &p = puffs[i];
@@ -1518,29 +1518,22 @@ struct AnimatingObject : Controller {
 // TR3 TrapSkeleton (OID 94): in Coastal Village a one-shot springing spiked skeleton/log ambush trap
 // (a[0] st=0 -> a[1] st=1 swings out -> a[2] st=0 rests); in Antarctica a looping triggered mechanical trap
 // (a[0] st=0 -> a[1] st=1 -> a[2] st=1 loops until deactivated). Deals damage on contact while in state 1.
-#define TRAP_SKELETON_DAMAGE    150.0f
-#define TRAP_SKELETON_COOLDOWN  0.5f
+#define TRAP_SKELETON_DAMAGE    400.0f  // a tick
 
 struct TrapSkeleton : Controller {
-    float hitCooldown;
-
-    TrapSkeleton(IGame *game, int entity) : Controller(game, entity), hitCooldown(0.0f) {}
+    TrapSkeleton(IGame *game, int entity) : Controller(game, entity) {}
 
     virtual void update() {
-        if (hitCooldown > 0.0f)
-            hitCooldown = max(0.0f, hitCooldown - Core::deltaTime);
-
         animation.setState(isActive() ? 1 : 0);
-        updateAnimation(true);
 
-        if (state == 1 && hitCooldown <= 0.0f) {
+        if (state == 1) {
             Character *lara = (Character*)game->getLara(pos);
             if (lara && lara->health > 0.0f && touchLara(this, lara)) {
-                lara->hit(TRAP_SKELETON_DAMAGE, this);
+                lara->hit(TRAP_SKELETON_DAMAGE * 30.0f * Core::deltaTime, this);
                 game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), lara->pos - vec3(0.0f, 384.0f, 0.0f));
-                hitCooldown = TRAP_SKELETON_COOLDOWN;
             }
         }
+        updateAnimation(true);
     }
 };
 
@@ -2477,10 +2470,11 @@ struct ElectricFence : Controller {
 // (tomb3 LaserControl / S_DrawLaser).
 struct SecurityLaser : Controller {
     int  beamCount;
-    bool initialized;
     EffectLight light;
 
-    SecurityLaser(IGame *game, int entity) : Controller(game, entity), beamCount(1), initialized(false) {}
+    SecurityLaser(IGame *game, int entity) : Controller(game, entity), beamCount(1) {
+        blockBoxes(false);
+    }
 
     virtual ~SecurityLaser() {
         light.off(level, entity);
@@ -2494,6 +2488,22 @@ struct SecurityLaser : Controller {
                 c->activate();
             } else if (t == TR::Entity::LIGHT_1 && c->flags.active == TR::ACTIVE)
                 c->flags.unused = 1; // the alarm lamps
+        }
+    }
+
+    // the creatures keep out of the boxes it shines through (LaserSplitterToggle)
+    void blockBoxes(bool block) {
+        vec3  step = -getBeamOffset().normal() * 1024.0f;
+        vec3  p    = pos;
+        int16 room = getRoomIndex();
+        for (int i = 0; i < 32; i++, p += step) {
+            TR::Room::Sector *s = level->getSector(room, p);
+            if (!s || s->boxIndex == TR::NO_BOX || !level->boxes[s->boxIndex].overlap.blockable)
+                break;
+            TR::Box &box = level->boxes[s->boxIndex];
+            if (!i && bool(box.overlap.block) == block)
+                break;
+            box.overlap.block = block;
         }
     }
 
@@ -2520,16 +2530,16 @@ struct SecurityLaser : Controller {
     }
 
     virtual void update() {
+        blockBoxes(flags.active == TR::ACTIVE);
         if (flags.active != TR::ACTIVE) {
             light.off(level, entity);
             return;
         }
-        if (!initialized) {
-            initialized = true;
-            int cnt = int(timer) & 7;
-            beamCount = (cnt > 0) ? cnt : 1;
-            timer = 0.0f; // prevent auto-deactivation
+        if (timer > 0.0f) { // the time of its trigger is the number of the beams
+            flags.unused = int(timer) & 7;
+            timer = 0.0f;
         }
+        beamCount = max(1, int(flags.unused));
 
         Character *lara = (Character*)game->getLara(pos);
         if (!lara || lara->health <= 0.0f)
@@ -2661,9 +2671,7 @@ struct LaserSweeper : Controller {
 
         Character *lara = (Character*)game->getLara(pos);
         if (lara && lara->health > 0.0f) {
-            Box box = getBoundingBox();
-            box.expand(vec3(64.0f));
-            if (box.intersect(lara->getBoundingBox())) {
+            if (touchLara(this, lara, false)) {
                 lara->hit(25.0f * dt, this);
                 for (int i = 0; i < 3; i++)
                     game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), vec3(lara->pos.x, pos.y - 32.0f - randf() * 255.0f, lara->pos.z));
@@ -2683,7 +2691,7 @@ struct SwingingHook : Controller {
         updateLights();
 
         Character *lara = (Character*)game->getLara(pos);
-        if (lara && lara->health > 0.0f && getBoundingBox().intersect(lara->getBoundingBox())) {
+        if (lara && lara->health > 0.0f && touchLara(this, lara)) {
             lara->hit(50.0f * Core::deltaTime * 30.0f, this);
             game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), lara->pos - vec3(0.0f, 512.0f, 0.0f));
         }
@@ -2695,6 +2703,8 @@ struct SwingingHook : Controller {
 #define SND_TR3_UW_FAN_ON    227
 #define SND_TR3_UW_FAN_STOP  228
 #define SND_TR3_SMALL_FAN_ON 229
+
+#define FAN_TR3_BLADES 6
 
 struct TR3Fan : Controller {
     bool wasSpinning;
@@ -2722,7 +2732,7 @@ struct TR3Fan : Controller {
 
         Character *lara = (Character*)game->getLara(pos);
         bool hitLara = false;
-        if (lara && lara->health > 0.0f && getBoundingBox().intersect(lara->getBoundingBox())) {
+        if (lara && lara->health > 0.0f && (touchLara(this, lara) & FAN_TR3_BLADES)) {
             hitLara = true;
             if (level->id == TR::LVL_TR3_ROOFS)
                 lara->hit(1001.0f, this, TR::HIT_BLADE);

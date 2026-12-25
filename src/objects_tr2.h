@@ -1415,6 +1415,7 @@ struct SpeedBoat : Vehicle {
 #define SND_TR2_STAGE_BACKDROP  330
 #define SND_TR2_STONE_DOOR_SLIDE 331
 #define SND_TR2_BOILER          338
+#define SND_TR3_RUMBLE          149
 
 // the mines in the Venice canal: a boat coming over one blows up with Lara on it, then all of them go off
 struct TrapMine : Controller {
