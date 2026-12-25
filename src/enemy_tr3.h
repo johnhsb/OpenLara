@@ -3180,5 +3180,6 @@ struct Puna : Enemy {
 // ============================================================================
 
 #include "humans_tr3.h"
+#include "bosses_tr3.h"
 
 #endif

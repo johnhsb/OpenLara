@@ -1744,6 +1744,9 @@ struct Level : IGame {
             case TR::Entity::ENEMY_LIZARD_MAN       : return new LizardMan(this, index);
             case TR::Entity::ENEMY_PUNA             : return new Puna(this, index);
             case TR::Entity::ENEMY_RAPTOR_HUNG      : return new Carcass(this, index);
+            case TR::Entity::ENEMY_SOPHIA           : return new Sophia(this, index);
+            case TR::Entity::ENEMY_WILLARD_SPIDER   : return new Willard(this, index);
+            case TR::Entity::ELECTRIC_SWITCH        : return new FuseBox(this, index);
             case TR::Entity::RESPAWN_RAPTOR         : return new RaptorEmitter(this, index);
             case TR::Entity::ENEMY_BAT_SWARM        : return new BatSwarm(this, index);
             case TR::Entity::ENEMY_DAM_GUARD        : return new DamGuard(this, index);

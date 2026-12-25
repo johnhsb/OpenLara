@@ -2401,7 +2401,7 @@ struct BreakableWindow : Controller {
 };
 
 // the nearest object on the way from -> to that stops a shot: an unbroken window, for the shots of Lara a bell, the
-// raptor carcass of TR3 still hanging or a wall of TR3 for the rockets, too
+// raptor carcass of TR3 still hanging, its fuse box or a wall of TR3 for the rockets, too
 inline Controller* getShotHit(TR::Level *level, const vec3 &from, const vec3 &to, vec3 &point, bool byLara) {
     Controller *object = NULL;
     float nearT = 1.0f;
@@ -2414,7 +2414,7 @@ inline Controller* getShotHit(TR::Level *level, const vec3 &from, const vec3 &to
         if (e.type == TR::Entity::WINDOW_1) {
             if (((BreakableWindow*)e.controller)->isSmashed())
                 continue;
-        } else if (e.type == TR::Entity::ENEMY_RAPTOR_HUNG) {
+        } else if (e.type == TR::Entity::ENEMY_RAPTOR_HUNG || e.type == TR::Entity::ELECTRIC_SWITCH) {
             if (!byLara || ((Controller*)e.controller)->flags.active == TR::ACTIVE)
                 continue;
         } else if (e.type == TR::Entity::WINDOW_2) {
@@ -2968,7 +2968,7 @@ struct Projectile : Controller {
                 const TR::Entity &e = level->entities[i];
                 Controller *object = (Controller*)e.controller;
                 bool window = e.type == TR::Entity::WINDOW_1 || e.type == TR::Entity::WINDOW_2;
-                if (!object || !(window || e.type == TR::Entity::ENEMY_RAPTOR_HUNG) || !object->getBoundingBox().intersect(Sphere(p, radius)))
+                if (!object || !(window || e.type == TR::Entity::ENEMY_RAPTOR_HUNG || e.type == TR::Entity::ELECTRIC_SWITCH) || !object->getBoundingBox().intersect(Sphere(p, radius)))
                     continue;
                 if (!window)
                     object->hit(damage, owner, TR::HIT_EXPLOSION);
@@ -3087,7 +3087,7 @@ struct Projectile : Controller {
             vec3 point;
             Controller *object = getShotHit(level, opos, pos, point, true);
             TR::Entity::Type type = object ? object->getEntity().type : TR::Entity::NONE;
-            if (type == TR::Entity::ENEMY_RAPTOR_HUNG) {
+            if (type == TR::Entity::ENEMY_RAPTOR_HUNG || type == TR::Entity::ELECTRIC_SWITCH) {
                 if (isGrenade() || isRocket())
                     explode(point);
                 else {

@@ -1780,7 +1780,7 @@ struct Lara : Character {
             if (bell)
                 ((Bell*)object)->ring();
 
-            if (object && object->getEntity().type == TR::Entity::ENEMY_RAPTOR_HUNG) {
+            if (object && (object->getEntity().type == TR::Entity::ENEMY_RAPTOR_HUNG || object->getEntity().type == TR::Entity::ELECTRIC_SWITCH)) {
                 object->hit(wpnGetDamage(), this);
                 hits++;
             } else if (object && !bell && object->getEntity().type != TR::Entity::WINDOW_2) { // the bullets ricochet off that one
@@ -4343,6 +4343,18 @@ struct Lara : Character {
         angle.y  = a;
         gong->strike();
         game->addEntity(TR::Entity::GONG_STICK, getRoomIndex(), pos, angle.y);
+    }
+
+    // a ring of Sophia throws her back
+    virtual void knockBack(const vec3 &center) {
+        if (health <= 0.0f || extraAnim || inKayak())
+            return;
+        float a  = atan2f(pos.x - center.x, pos.z - center.z);
+        angle    = vec3(0.0f, fabsf(clampAngle(angle.y - a)) < PIH ? a : a + PI, 0.0f);
+        velocity = vec3(sinf(a) * 75.0f, -50.0f, cosf(a) * 75.0f);
+        angleExt = a;
+        stand    = STAND_AIR;
+        animation.setAnim(ANIM_FALL_FORTH);
     }
 
     // a sphere of doom throws her out of it as from a fall start (as in the original)
