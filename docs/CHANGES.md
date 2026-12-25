@@ -80,7 +80,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 ### Collision & Movement
 - Pushback into walls, steps, or low ceilings is rejected (`canPushTo`); static meshes with zero-size collision boxes are passable
 - Lara cannot walk through enemies; dead T-Rex blocks movement; enemies behind closed doors cannot push or hit Lara (`walledFrom`)
-- Shimmying stops where the ledge slopes more than `1` click per block along the wall (the original stops where the hands are `60` apart in height), and a blocked shimmy keeps her where she hangs: on slopes of `3` and more the shimmy went on while she rose up (or sank down) along the slope
+- Shimmying stops where the ledge slopes more than `1` click per block along the wall (the original stops where the hands are `60` apart in height), and a blocked shimmy keeps her where she hangs: on slopes of `3` and more the shimmy went on while she rose up (or sank down) along the slope. A slope of `1` lets her pass whichever way she faces (a rounding error could stop her facing three of the four ways)
 - Objects and enemies do not push Lara while hanging, shimmying, climbing ladders, or pulling up (fixing closed doors underneath ledges pushing Lara off in *Emperor's Tomb*)
 - Swimming sideways out of a water room into a dry room (over the edge of a waterfall) makes Lara fall forward at her swimming speed instead of swimming on in the air (`LaraControl`)
 - Ladder climbs stop under closed trapdoors (the climb ceiling includes object ceilings such as `TrapDoorCeiling`), and shimmying sideways on a ladder next to a solid wall sector no longer reads the wall's tilted no-height ceiling as a gap, which made Lara let go with her feet
