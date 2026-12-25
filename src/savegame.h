@@ -73,6 +73,9 @@ struct SaveEntity {
                 uint16 value;
             } spec;
         } enemy;
+        struct { // the mine cart and the propeller of TR3 with Lara on
+            int32  value[10];
+        } ride;
         struct { // an enemy with more to keep, the head is the one of an enemy
             float  health;
             uint16 targetBox;

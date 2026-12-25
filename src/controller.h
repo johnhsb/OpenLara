@@ -285,6 +285,7 @@ struct Controller {
         info.lava         = false;
         info.climb        = 0;
         info.monkey       = false;
+        info.mine         = 0;
         info.trigger      = TR::Level::Trigger::ACTIVATE;
         info.trigCmdCount = 0;
 
@@ -313,6 +314,7 @@ struct Controller {
                 tmpInfo.ceiling      = float(256 * sAbove->ceiling);
                 tmpInfo.roomNext     = TR::NO_ROOM;
                 tmpInfo.monkey       = false;
+                tmpInfo.mine         = 0;
                 tmpInfo.trigCmdCount = 0;
                 parseFloorData(tmpInfo, sAbove->floorIndex, dx, dz);
                 info.ceiling = tmpInfo.ceiling;
@@ -602,8 +604,8 @@ struct Controller {
                 case TR::FloorData::MONKEY :
                     info.monkey = true;
                     break;
-                case TR::FloorData::MINECART_LEFT  : 
-                case TR::FloorData::MINECART_RIGHT : break;
+                case TR::FloorData::MINECART_LEFT  : info.mine |= 1; break;
+                case TR::FloorData::MINECART_RIGHT : info.mine |= 2; break;
 
                 default : LOG("unknown func: %d\n", cmd.func);
             }

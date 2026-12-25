@@ -547,6 +547,7 @@ struct Lara : Character {
     Quadbike          *quad;
     BigGun            *bigGun;
     Kayak             *kayak;
+    Ride              *ride;        // the mine cart or the propeller of TR3
     int                kayakSaved;  // the kayak of the save being read, its entity + 1
     const TR::Model   *animModel; // Lara's own animation model (LARA, not LARA_SKIN on TR3/TR4)
     float             skidooGunTime;
@@ -779,6 +780,7 @@ struct Lara : Character {
         quad         = NULL;
         bigGun       = NULL;
         kayak        = NULL;
+        ride         = NULL;
         kayakSaved   = 0;
         skidooGunTime = 0.0f;
         itemHolster  = TR::Entity::NONE;
@@ -1061,11 +1063,11 @@ struct Lara : Character {
     }
 
     virtual bool inVehicle() const {
-        return boat || skidoo || quad || bigGun || kayak;
+        return boat || skidoo || quad || bigGun || kayak || ride;
     }
 
     virtual bool inKayak() const {
-        return kayak != NULL;
+        return kayak || ride;
     }
 
     virtual float getPoison() const {
@@ -1077,7 +1079,7 @@ struct Lara : Character {
             return false;
 
         Character::getSaveData(data);
-        if (boat || skidoo || quad || bigGun || kayak || extraAnim) { // the vehicle rides and the special animations aren't saved
+        if (boat || skidoo || quad || bigGun || kayak || ride || extraAnim) { // the vehicle rides and the special animations aren't saved
             data.animIndex = ANIM_STAND;
             data.animFrame = 0;
         }
@@ -1106,13 +1108,15 @@ struct Lara : Character {
             data.extra.lara.velZ = motion.z;
             data.extra.lara.spec.kayak = kayak->entity + 1;
         }
+        if (ride)
+            data.extra.lara.spec.kayak = ride->entity + 1;
         return true;
     }
 
     virtual void setSaveData(const SaveEntity &data) {
         // restore Lara's own model before Character::setSaveData applies data.animIndex,
         // otherwise a saved Model-0 anim index would index past the vehicle/extra model's anims
-        bool restoreModel = extraAnim || boat || skidoo || quad || bigGun || kayak;
+        bool restoreModel = extraAnim || boat || skidoo || quad || bigGun || kayak || ride;
         if (extraAnim) {
             extraAnim = false;
             detonator = NULL;
@@ -1137,6 +1141,10 @@ struct Lara : Character {
         if (kayak) {
             kayak->dismount();
             kayak = NULL;
+        }
+        if (ride) {
+            ride->dismount();
+            ride = NULL;
         }
         if (restoreModel)
             animation.setModel(animModel);
@@ -1310,7 +1318,7 @@ struct Lara : Character {
 
         // off a vehicle she rides (the fly cheat on the boat): it lets her go and she takes back her own model,
         // the model of the ride has none of her animations
-        bool ownModel = extraAnim || boat || skidoo || quad || bigGun || kayak;
+        bool ownModel = extraAnim || boat || skidoo || quad || bigGun || kayak || ride;
         if (boat)
             boat->dismount();
         if (skidoo)
@@ -1321,6 +1329,8 @@ struct Lara : Character {
             bigGun->dismount();
         if (kayak)
             kayak->dismount();
+        if (ride)
+            ride->dismount();
 
         keyHole = NULL;
         keyItem = NULL;
@@ -1330,6 +1340,7 @@ struct Lara : Character {
         quad    = NULL;
         bigGun  = NULL;
         kayak   = NULL;
+        ride    = NULL;
         detonator = NULL;
         airlock   = NULL;
         extraAnim = false;
@@ -2897,7 +2908,7 @@ struct Lara : Character {
         animation.overrideMask = 0;
         int oldState = state;
 
-        if (!boat && !skidoo && !quad && !bigGun && !kayak)
+        if (!boat && !skidoo && !quad && !bigGun && !kayak && !ride)
         switch (hitType) {
             case TR::HIT_FALL : {
                 animation.setState(STATE_DEATH);
@@ -3377,7 +3388,7 @@ struct Lara : Character {
 
 
     bool checkInteraction(Controller *controller, const TR::Limits::Limit *limit, bool action, bool align = true) {
-        if (boat || skidoo || quad || bigGun || kayak)
+        if (boat || skidoo || quad || bigGun || kayak || ride)
             return false;
         // TR3: ducked or on all fours she picks up too (with the same box)
         bool ducked = limit == &TR::Limits::PICKUP && (state == STATE_DUCK || state == STATE_ALL4S);
@@ -4359,7 +4370,7 @@ struct Lara : Character {
 
     // a sphere of doom throws her out of it as from a fall start (as in the original)
     virtual void blastAway(const vec3 &center, float radius) {
-        if (health <= 0.0f || extraAnim || boat || skidoo || quad || bigGun || kayak)
+        if (health <= 0.0f || extraAnim || boat || skidoo || quad || bigGun || kayak || ride)
             return;
         float a = atan2f(pos.x - center.x, pos.z - center.z);
         angle   = vec3(0.0f, fabsf(clampAngle(angle.y - a)) < PIH ? a : a + PI, 0.0f);
@@ -5396,7 +5407,20 @@ struct Lara : Character {
     void restoreKayak() {
         int index = kayakSaved - 1;
         kayakSaved = 0;
-        if (index < 0 || index >= level->entitiesBaseCount || level->entities[index].type != TR::Entity::VEHICLE_KAYAK)
+        if (index < 0 || index >= level->entitiesBaseCount)
+            return;
+        TR::Entity::Type type = level->entities[index].type;
+        if (type == TR::Entity::VEHICLE_MINECART || type == TR::Entity::HYDRO_PROPELLER) {
+            Ride *r = (Ride*)level->entities[index].controller;
+            if (r && r->hasSave) {
+                velocity = vec3(0.0f);
+                mountRide(r, 0);
+                if (ride)
+                    ride->restore(ride->saved);
+            }
+            return;
+        }
+        if (type != TR::Entity::VEHICLE_KAYAK)
             return;
         vec3 motion = velocity;
         velocity = vec3(0.0f);
@@ -5559,6 +5583,72 @@ struct Lara : Character {
 
         if (camera->mode == ICamera::MODE_FOLLOW)
             camera->setAngle(-30, 0);
+    }
+
+// TR3 mine cart and propeller
+    void mountRide(Ride *r, int anim) {
+        const TR::Model *model = getLaraModel(TR::Entity::LARA_UPV);
+        if (!model) return;
+        ride = r;
+        ride->mount(this);
+        animation.setModel(model);
+        animation.setAnim(anim);
+        pos             = r->pos;
+        angle           = vec3(0.0f, r->angle.y, 0.0f);
+        roomIndex       = r->getRoomIndex();
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
+        ride->begin(this);
+    }
+
+    // she goes on by herself with an animation of her own
+    void leaveRide(const vec3 &p, float angleY, int anim, Stand newStand) {
+        if (!ride) return;
+        roomIndex = ride->getRoomIndex();
+        ride->dismount();
+        ride = NULL;
+        animation.setModel(animModel);
+        animation.setAnim(anim);
+        pos      = p;
+        angle    = vec3(0.0f, angleY, 0.0f);
+        velocity = vec3(0.0f);
+        speed    = 0.0f;
+        stand    = newStand;
+        updateRoom();
+    }
+
+    void updateRide() {
+        lastInput = input;
+        input = getInput();
+        if (!ride) return;
+
+        Ride *r = ride;
+        r->stepTime += Core::deltaTime;
+        for (int i = 0; i < 4 && r->stepTime >= 1.0f / 30.0f - EPS; i++) {
+            r->stepTime = max(0.0f, r->stepTime - 1.0f / 30.0f);
+            r->keepLast();
+            r->trackFrame(animation.index, animation.frameIndex);
+            r->tick(this);
+            if (!ride) return;
+        }
+
+        updateAnimation(true);
+        if (!ride) return;
+        r->syncAnim(animation.index, animation.frameIndex);
+        r->place();
+
+        pos       = r->pos;
+        angle     = r->angle;
+        roomIndex = r->getRoomIndex();
+
+        checkTrigger(this, false);
+        updateLights();
+        if (ride)
+            r->follow(this);
     }
 
     Zipline* getZipline() {
@@ -7528,6 +7618,8 @@ struct Lara : Character {
                 updateBigGun();
             else if (kayak)
                 updateKayak();
+            else if (ride)
+                updateRide();
             else if (extraAnim)
                 updateExtra();
             else
@@ -7891,7 +7983,7 @@ struct Lara : Character {
         collisionOffset = vec3(0.0f);
 
         bool hitWall = checkCollisions();
-        if (boat || skidoo || quad || bigGun || kayak)
+        if (boat || skidoo || quad || bigGun || kayak || ride)
             return;
 
         if (hitWall || (velocity + flowVelocity + collisionOffset).length2() >= 1.0f) { // TODO: stop & smash anim
@@ -8046,6 +8138,14 @@ struct Lara : Character {
                 int side = ((input & ACTION) && emptyHands()) ? ky->canMount(this) : 0;
                 if (side) {
                     mountKayak(ky, side);
+                    return false;
+                }
+            }
+
+            if ((e.type == TR::Entity::VEHICLE_MINECART || e.type == TR::Entity::HYDRO_PROPELLER) && !inVehicle()) {
+                int anim = ((input & ACTION) && emptyHands() && health > 0.0f) ? ((Ride*)controller)->getOn(this) : -1;
+                if (anim >= 0) {
+                    mountRide((Ride*)controller, anim);
                     return false;
                 }
             }
@@ -8452,9 +8552,9 @@ struct Lara : Character {
             visibleMask &= ~JOINT_MASK_HEAD;
 
         // the right hand with the paddle is a part of the model of the ride, her legs are in the hull
-        const TR::Model *paddle = (kayak && kayak->paddle) ? getLaraModel(TR::Entity::LARA_UPV) : NULL;
+        const TR::Model *paddle = ((kayak && kayak->paddle) || (ride && ride->hand)) ? getLaraModel(TR::Entity::LARA_UPV) : NULL;
         if (paddle)
-            visibleMask &= ~(JOINT_MASK_LOWER | JOINT_MASK_ARM_R3);
+            visibleMask &= ~((kayak ? JOINT_MASK_LOWER : 0) | JOINT_MASK_ARM_R3);
 
         bool rendered = flags.rendered;
         flags.rendered = false;

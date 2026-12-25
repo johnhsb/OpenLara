@@ -3198,6 +3198,7 @@ namespace TR {
             int lava;
             int climb;
             int monkey;
+            int mine;           // where the rails of the mine carts of TR3 turn: 1 - left, 2 - right, 3 - they stop
             int trigCmdCount;
             Trigger::Type trigger;
             FloorData::TriggerInfo trigInfo;

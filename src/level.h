@@ -8,6 +8,7 @@
 #include "enemy.h"
 #include "camera.h"
 #include "lara.h"
+#include "rides_tr3.h"
 #include "objects.h"
 #include "inventory.h"
 #include "savegame.h"
@@ -1808,6 +1809,8 @@ struct Level : IGame {
             case TR::Entity::VEHICLE_SNOWMOBILE_BLACK : return new Snowmobile(this, index);
             case TR::Entity::VEHICLE_QUADBIKE       : return new Quadbike(this, index);
             case TR::Entity::VEHICLE_KAYAK          : return new Kayak(this, index);
+            case TR::Entity::VEHICLE_MINECART      : return new MineCart(this, index);
+            case TR::Entity::HYDRO_PROPELLER       : return new Propeller(this, index);
             case TR::Entity::BIG_GUN                : return new BigGun(this, index);
             case TR::Entity::GONDOLA                : return new Gondola(this, index);
             case TR::Entity::TRAP_MINE              : return new TrapMine(this, index);
@@ -5233,7 +5236,7 @@ struct Level : IGame {
             else
                 pos = vec2(UI::width - 32 - size.x, 32);
 
-            if (!player->dozy && (player->stand == Lara::STAND_ONWATER || player->stand == Character::STAND_UNDERWATER || (player->stand == Character::STAND_WADE && player->oxygen < LARA_MAX_OXYGEN && player->inSwamp()))) {
+            if (!player->dozy && (player->stand == Lara::STAND_ONWATER || player->stand == Character::STAND_UNDERWATER || (player->ride && player->ride->getEntity().type == TR::Entity::HYDRO_PROPELLER) || (player->stand == Character::STAND_WADE && player->oxygen < LARA_MAX_OXYGEN && player->inSwamp()))) {
                 UI::renderBar(CTEX_OXYGEN, pos, size, oxygen);
                 pos.y += 16.0f;
             }

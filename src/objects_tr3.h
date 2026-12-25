@@ -2171,6 +2171,119 @@ struct Kayak : Vehicle {
     }
 };
 
+// The mine cart and the propeller of TR3 (rides_tr3.h): Lara runs them, their steps are the ones of the original, 30 a
+// second, and they are drawn on the way between two of them
+struct Lara;
+
+struct Ride : Vehicle {
+    int   animIndex, animFrame, animPrev;   // of the driver since the last step
+    bool  hand;                             // she has the hand of her model of the ride (with a tool in it)
+    Pos   last;                             // where it was and how it was turned a step before
+    int   lastX, lastY, lastZ;
+    int32 saved[10];
+    bool  hasSave;
+
+    Ride(IGame *game, int entity) : Vehicle(game, entity), animIndex(-1), animFrame(-1), animPrev(-1), hand(false), hasSave(false) {
+        settle();
+    }
+
+    virtual float getSink() const { return 0.0f; } // it is drawn that much under its place
+
+    void settle() {
+        resetPos();
+        y -= int(getSink());
+        keepLast();
+    }
+
+    void keepLast() {
+        last.x = x;
+        last.y = y;
+        last.z = z;
+        lastX  = rotX;
+        lastY  = rotY;
+        lastZ  = rotZ;
+    }
+
+    virtual void setSaveData(const SaveEntity &data) {
+        Controller::setSaveData(data);
+        driver  = NULL;
+        control = false;
+        hand    = false;
+        settle();
+        animation.setAnim(0);
+        hasSave = data.extraSize == sizeof(data.extra.ride);
+        if (hasSave)
+            memcpy(saved, data.extra.ride.value, sizeof(saved));
+    }
+
+    virtual bool getSaveData(SaveEntity &data) {
+        Controller::getSaveData(data);
+        if (driver) {
+            memset(&data.extra.ride, 0, sizeof(data.extra.ride));
+            keep(data.extra.ride.value);
+            data.extraSize = sizeof(data.extra.ride);
+        }
+        return true;
+    }
+
+    virtual void keep(int32 *value) const {}
+    virtual void restore(const int32 *value) {}
+
+    virtual int  getOn(Lara *lara) = 0; // the animation Lara gets on with, or -1
+    virtual void begin(Lara *lara) {}
+    virtual void tick(Lara *lara) = 0;
+    virtual void follow(Lara *lara) {}  // every frame, once she is moved along
+
+    void mount(Character *lara) {
+        driver    = lara;
+        animIndex = -1;
+        settle();
+        activate();
+    }
+
+    virtual void dismount() {
+        driver = NULL;
+        hand   = false;
+        speed  = 0;
+        deactivate();
+    }
+
+    void trackFrame(int index, int frame) {
+        animPrev  = (index != animIndex || frame < animFrame) ? -1 : animFrame;
+        animIndex = index;
+        animFrame = frame;
+    }
+
+    bool passed(int frame) const {
+        return animPrev < frame && animFrame >= frame;
+    }
+
+    void place() {
+        float t = clamp(stepTime * 30.0f, 0.0f, 1.0f);
+        pos   = vec3(float(last.x), float(last.y), float(last.z)).lerp(vec3(float(x), float(y), float(z)), t);
+        pos.y += getSink();
+        angle = vec3(lastX + int16(rotX - lastX) * t, lastY + int16(rotY - lastY) * t, lastZ + int16(rotZ - lastZ) * t) * (PI / 32768.0f);
+    }
+
+    void moveRoom() {
+        int16 room = getRoomIndex();
+        level->getSector(room, vec3(float(x), float(y), float(z)));
+        roomIndex = room;
+    }
+
+    void syncAnim(int index, int frame) {
+        if (getModel() && index >= 0)
+            animation.setAnim(index, -frame);
+    }
+
+    virtual void update() {
+        if (!driver)
+            deactivate();
+        else
+            updateLights();
+    }
+};
+
 // TR3 KILL_ALL_TRIGGERS (KillAllCurrentItems): in Madubu Gorge it lies behind a stretch of the river with no way back, the
 // creatures, the flames, the falls and the traps set off there are gone for good, so they don't go on out of sight.
 // The other levels with one keep theirs
