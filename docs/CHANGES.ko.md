@@ -165,7 +165,7 @@
 ## 5. 플랫폼과 빌드
 
 - **Windows**: Visual Studio 64비트 MSVC 빌드 스크립트, 로컬 인증서 서명, `OpenLara.log` 로그 파일과 PDB 기반 크래시 콜스택 + `OpenLara.dmp` 미니덤프
-- **Linux / WSL**: X11·Wayland 데스크톱에서 `1280×720` 창으로 여는 SDL2 GLES 3 빌드(`-f`는 전체 화면, KMS/DRM은 항상 전체 화면) 및 GLES 3 미지원 GPU(라즈베리파이 3 VideoCore IV KMS/DRM 등)를 위한 **창·컨텍스트 GLES 2 자동 폴백**, WSL GPU(`d3d12`) 렌더링 및 수면 품질 안전 상한, 파일명 대소문자 무시 데이터 탐색, 오디오 장치가 없을 때 안전한 재생 폐기, 의존성 확인·설치 스크립트(`install-deps.sh`, 런타임 GBM·DRM·Mesa DRI 및 `/dev/dri` 접근 점검 포함), Ubuntu 22.04 CI 기반 x64·ARM64 glibc 2.34+ 지원
+- **Linux / WSL**: X11·Wayland 데스크톱에서 `1280×720` 창으로 여는 SDL2 GLES 3 빌드(`-f`는 전체 화면, KMS/DRM은 항상 전체 화면) 및 GLES 3 미지원 GPU(라즈베리파이 3 VideoCore IV KMS/DRM 등)를 위한 **창·컨텍스트 GLES 2 자동 폴백**(GPU의 확장 기능 사용), WSL GPU(`d3d12`) 렌더링 및 수면 품질 안전 상한, 파일명 대소문자 무시 데이터 탐색, 오디오 장치가 없을 때 안전한 재생 폐기, 의존성 확인·설치 스크립트(`install-deps.sh`, 런타임 GBM·DRM·Mesa DRI 및 `/dev/dri` 접근 점검 포함), Ubuntu 22.04 CI 기반 x64·ARM64 glibc 2.34+ 지원
 - **macOS**: Xcode 빌드 수정(`MACOSX_DEPLOYMENT_TARGET=12.0`), Universal(arm64 + x86_64) 빌드 스크립트, 명령줄 레벨·시작 위치 지정, 기능 키(F1~F12)와 숫자 키패드 입력 지원
 - **웹**: Emscripten 7.0.1 WebGL2 PC판 데이터 빌드, GitHub Pages 배포. 페이지에서 **Open Game Folder**로 게임 폴더를 열면 브라우저 IndexedDB에 보관해 서버 없이 실행하며, 로컬 서빙용 `serve.py`와 PC판 타이틀 그림 지원
 - 설정에서 읽은 품질 값을 현재 하드웨어가 지원하는 범위로 자동 제한
