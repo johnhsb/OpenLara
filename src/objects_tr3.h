@@ -2119,10 +2119,11 @@ struct Kayak : Vehicle {
             waterY = trueWater ? height - 5 : height;
 
         int damage = oldFall - fallSpeed;
-        if (damage > 128 && fallSpeed == 0 && trueWater) {
+        if (damage > 128 && fallSpeed == 0 && height != KAYAK_NO_HEIGHT) { // onto the rapids too, they are a floor
             if (damage > 160 && driver)
                 driver->hit(float((damage - 160) << 3), this);
-            game->waterDrop(vec3(float(x), float(waterY), float(z)), 192.0f, 0.5f);
+            if (trueWater)
+                game->waterDrop(vec3(float(x), float(waterY), float(z)), 192.0f, 0.5f);
             if (game->getWaterFX())
                 game->getWaterFX()->addKayakSplash(vec3(float(x), float(waterY), float(z)), float(damage));
             game->playSound(TR::SND_WATER_SPLASH, pos, Sound::PAN);
