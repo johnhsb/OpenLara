@@ -698,6 +698,7 @@ struct MeshRange {
     E( WATER_COMPOSE  ) \
     E( WATER_LAVA     ) \
     E( WATER_FLAME    ) \
+    E( WATER_MIST     ) \
     /* filter types */ \
     E( FILTER_UPSCALE          ) \
     E( FILTER_DOWNSAMPLE       ) \

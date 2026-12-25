@@ -16,6 +16,7 @@
 #include "network.h"
 #include "extension.h"
 #include "weather.h"
+#include "rapids_mist.h"
 
 #ifdef _WIN32
     #include <direct.h> // _mkdir
@@ -81,6 +82,7 @@ struct Level : IGame {
     WaterCache   *waterCache;
     Weather      weather;      // the rain and the snow of the TR3 levels
     WaterFX      waterFX;      // the mist of the waterfalls and the kayak of TR3
+    RapidsMist   rapidsMist;   // the white water and the mist of the rapids of TR3
     Array<vec4>  lavaSurfaces; // the middle of each sector of the surface over a pit of lava, w - the room under it
 
     Sound::Sample *sndTrack, *sndWater;
@@ -598,6 +600,7 @@ struct Level : IGame {
         mesh->flipMap();
         level.flipMap();
         initLava();
+        rapidsMist.init(level, mesh->animTexNext);
         updateBlocks(true);
         bodiesFall = true;
     }
@@ -1357,6 +1360,7 @@ struct Level : IGame {
         initShadow();
 
         initLava();
+        rapidsMist.init(level, mesh->animTexNext);
         weather.init(&level);
         waterFX.init(&level);
 
@@ -4246,7 +4250,12 @@ struct Level : IGame {
         levelFogParams = FOG_NONE;
         underwaterFogParams = FOG_NONE;
 
+        // the falls that renderRapidsMist draws in their place
+        if (Core::pass == Core::passCompose && hasRapidsMist() && !camera->isUnderwater())
+            mesh->hiddenTextures = rapidsMist.additive.items;
+
         renderRooms(roomsList, roomsCount, 2);
+        mesh->hiddenTextures = NULL;
         renderEntities(2);
 
         if (Core::pass == Core::passCompose && Core::lavaShader())
@@ -4384,6 +4393,35 @@ struct Level : IGame {
         }
     }
 
+    bool hasRapidsMist() const {
+        return rapidsMist.faces.length && !Core::isReflection && Core::lavaShader();
+    }
+
+    void renderRapidsMist() {
+        if (!hasRapidsMist())
+            return;
+        PROFILE_MARKER("RAPIDS_MIST");
+
+        Core::Pass pass = Core::pass;
+        setShader(Core::passWater, Shader::WATER_MIST);
+        Core::noiseTex->bind(sDiffuse);
+        Core::setFog(levelFogParams);
+        Core::setBlendMode(bmPremult);
+        Core::setDepthWrite(false);
+        Core::setCullMode(cmNone);
+
+        vec3 viewPos = Core::viewPos.xyz();
+        vec4 posScale[2] = { vec4(floorf(viewPos.x), floorf(viewPos.y), floorf(viewPos.z), 0.0f), vec4(1.0f) };
+        Core::active.shader->setParam(uPosScale, posScale[0], 2);
+        rapidsMist.render(mesh, level, camera->frustum, viewPos, posScale[0].xyz(), Core::params.x);
+
+        Core::setCullMode(cmFront);
+        Core::setDepthWrite(true);
+        Core::setBlendMode(bmNone);
+        Core::pass = pass;
+        setupBinding();
+    }
+
     virtual void renderView(int roomIndex, bool water, bool showUI, int roomsCount = 0, RoomDesc *roomsList = NULL) {
         PROFILE_MARKER("VIEW");
 
@@ -4497,6 +4535,9 @@ struct Level : IGame {
             Core::pass = pass;
             setupBinding();
         }
+
+        if (Core::pass == Core::passCompose && !camera->isUnderwater())
+            renderRapidsMist();
 
         if (Core::pass != Core::passShadow && !camera->isUnderwater())
             renderAdditive(roomsList, roomsCount);

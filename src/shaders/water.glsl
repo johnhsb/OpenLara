@@ -5,6 +5,16 @@ R"====(
 #define UNDERWATER_COLOR	vec3(0.6, 0.9, 0.9)
 
 varying vec3 vCoord;
+
+#ifdef WATER_MIST
+	varying vec4 vMist;		// layer: xy - flow, z - height; puff: xy - place in it, z - seed; w - 1 for a puff, 0.5 for the spray of a crest, -1 for the water
+	varying vec4 vEdges;		// of the face of water: 0 - goes on, 1/3 - a crest, 1 - a shore
+	varying vec4 vCorners;
+	varying vec3 vPlace;		// xy - place in the face, z - 1 for a triangle
+	varying vec3 vMistPos;		// the water: xy - place in sectors, of a fall along and down it; z - 1 for a fall
+	varying vec2 vKind;			// x - 1 for clear water, 0 for muddy; y - 1 for a see-through fall
+	varying vec4 vMistLight;	// xyz - color of the room, w - opacity
+#endif
 varying vec2 vTexCoord;
 varying vec4 vProjCoord;
 varying vec3 vViewVec;
@@ -38,6 +48,12 @@ vec3 calcNormal(vec2 tc, float base) {
 
 #ifdef VERTEX
 	attribute vec4 aCoord;
+	#ifdef WATER_MIST
+		attribute vec4 aNormal;
+		attribute vec4 aTexCoord;
+		attribute vec4 aLight;
+		attribute vec4 aColor;
+	#endif
 
 	void main() {
 		vec3 coord = aCoord.xyz * (1.0 / 32767.0);
@@ -57,6 +73,22 @@ vec3 calcNormal(vec2 tc, float base) {
 			vTexCoord   = coord.xy;
 			vProjCoord  = uViewProj * vec4(vCoord, 1.0);
 			gl_Position = vProjCoord;
+		#elif defined(WATER_MIST)
+			vCoord      = aCoord.xyz + uPosScale[0].xyz;
+			vMist       = vec4(aTexCoord.xyz, aNormal.w);
+			vMistLight  = vec4(min(aLight.xyz * 2.0, 1.0), aLight.w);
+			vProjCoord  = uViewProj * vec4(vCoord, 1.0);
+			gl_Position = vProjCoord;
+			if (aNormal.w < -0.5)
+				vMistLight.xyz = min(aLight.xyz * 2.0, 1.25);
+			vEdges      = aColor;
+			vec4 bits   = floor(aCoord.w / vec4(1.0, 4.0, 16.0, 64.0) + 0.001);
+			vCorners    = (bits - floor(bits / 4.0 + 0.001) * 4.0) / 3.0;
+			float kind  = floor(aCoord.w / 256.0 + 0.001);
+			vPlace      = vec3(aTexCoord.zw, mod(kind, 2.0));
+			vKind       = vec2(aNormal.y, step(1.5, kind));
+			vMistPos    = vec3(aNormal.z > 0.5 ? vec2(aNormal.x * 65534.0, vCoord.y) : vCoord.xz, 0.0) * (1.0 / 1024.0);
+			vMistPos.z  = aNormal.z;
 		#elif defined(WATER_MASK) || defined(WATER_COMPOSE) || defined(WATER_LAVA)
 
 			float height = 0.0;
@@ -442,6 +474,163 @@ vec3 calcNormal(vec2 tc, float base) {
 	}
 #endif
 
+#ifdef WATER_MIST
+	uniform vec4 uFogParams;
+
+	float mistNoise(vec2 p) { // of the noise texture (32 x 32, repeated)
+		vec2 i = floor(p);
+		vec2 f = fract(p);
+		f = f * f * (3.0 - 2.0 * f);
+		return texture2D(sDiffuse, (i + f + 0.5) * (1.0 / 32.0)).x;
+	}
+
+	float mistFbm(vec2 p) {
+		return mistNoise(p) * 0.55 + mistNoise(p * 2.03 + vec2(17.1, 9.7)) * 0.3 + mistNoise(p * 4.1 + vec2(5.3, 23.9)) * 0.15;
+	}
+
+	vec3 applyRapidsFog(vec3 color) {
+		float fog = max(0.0, length(vViewVec * uFogParams.w) - FOG_START_DIST * uFogParams.w);
+		return mix(uFogParams.xyz, color, clamp(exp(-fog * fog), 0.0, 1.0));
+	}
+
+	float rapidsStreaks(vec2 p, vec2 d) { // the noise smeared along the flow
+		return mistNoise(p - d * 0.9) * 0.15 + mistNoise(p - d * 0.45) * 0.22 + mistNoise(p) * 0.26 + mistNoise(p + d * 0.45) * 0.22 + mistNoise(p + d * 0.9) * 0.15;
+	}
+
+	float rapidsThreads(vec2 p, vec2 d) {
+		return mistNoise(p - d * 1.1) * 0.3 + mistNoise(p) * 0.4 + mistNoise(p + d * 1.1) * 0.3;
+	}
+
+	// height of the waves, 0..1; flow - sectors a second, k - the two phases, w - weight of the second one
+	float rapidsWaves(vec2 p, vec2 flow, vec2 dir, vec2 k, float w, float detail) {
+		vec2 a = p - flow * (k.x - 0.5);
+		vec2 b = p - flow * (k.y - 0.5) + 3.7;
+		float n = mix(rapidsStreaks(a * 2.3, dir), rapidsStreaks(b * 2.3, dir), w);
+		float f = mix(rapidsThreads(a * 7.1, dir), rapidsThreads(b * 7.1, dir), w);
+		float g = mix(rapidsThreads(a * 17.0, dir), rapidsThreads(b * 17.0, dir), w);
+		float h = (n - 0.5) * 3.6 + ((f - 0.5) * 1.9 + (g - 0.5) * 0.85) * detail;
+		return 0.5 + 0.5 * h / sqrt(1.0 + h * h); // never flat, a clamp would leave smooth patches
+	}
+
+	// distance to the shore and to the crest of a fall, in parts of the face
+	vec2 rapidsEdges() {
+		vec2 uv = vPlace.xy;
+		vec4 e  = vec4(uv.y, 1.0 - uv.x, 1.0 - uv.y, uv.x);
+		vec4 c  = vec4(length(uv), length(uv - vec2(1.0, 0.0)), length(uv - 1.0), length(uv - vec2(0.0, 1.0)));
+		if (vPlace.z > 0.5) {
+			e.zw = vec2(uv.x - uv.y, 1.0);
+			c.w  = 1.0;
+		}
+		vec4 es = step(0.8, vEdges);
+		vec4 cs = step(0.8, vCorners);
+		vec4 s  = min(mix(vec4(1.0), e, es), mix(vec4(1.0), c, cs));
+		vec4 f  = min(mix(vec4(1.0), e, step(0.2, vEdges) - es), mix(vec4(1.0), c, step(0.2, vCorners) - cs));
+		return vec2(min(min(s.x, s.y), min(s.z, s.w)), min(min(f.x, f.y), min(f.z, f.w)));
+	}
+
+	// a fall, long threads that run down at 6-8 sectors a second, as what has fallen 4-6 sectors by the gravity of the game
+	vec4 fallWater(float dist) {
+		vec2  p = vMistPos.xy;
+		float t = uParam.x;
+		float detail = 1.0 - smoothstep(9000.0, 26000.0, dist) * 0.7;
+		p.x += (mistNoise(vec2(p.x * 1.3, p.y * 0.4 - t * 2.0)) - 0.5) * 0.22;
+
+		float h = (mistNoise(vec2(p.x * 1.7,        p.y * 0.20 - t * 1.2)) - 0.5) * 0.8
+		        + (mistNoise(vec2(p.x * 5.1 + 3.1,  p.y * 0.32 - t * 2.1)) - 0.5) * 1.3
+		        + ((mistNoise(vec2(p.x * 11.0 + 9.7, p.y * 0.55 - t * 3.9)) - 0.5) * 1.3
+		        +  (mistNoise(vec2(p.x * 23.0 + 5.3, p.y * 1.00 - t * 7.6)) - 0.5) * 0.9) * detail;
+		h *= 1.5;
+		h  = 0.5 + 0.5 * h / sqrt(1.0 + h * h);
+
+		vec2  edge  = rapidsEdges();
+		float crest = 1.0 - smoothstep(0.0, 0.5, edge.y - (h - 0.5) * 0.25);
+		float foam  = smoothstep(0.05, 0.85, h + crest * 0.35 + (1.0 - edge.x) * 0.1);
+		float shore = smoothstep(0.0, 0.3, edge.x * (0.5 + h));
+
+		vec3 deep  = mix(vec3(0.42, 0.385, 0.345), vec3(0.50, 0.61, 0.65), vKind.x);
+		vec3 white = mix(vec3(0.94, 0.905, 0.87), vec3(0.90, 0.95, 0.97), vKind.x);
+		return vec4(mix(deep, white, foam) * (0.78 + 0.32 * h), mix(max(shore, 0.8), (0.35 + 0.6 * foam) * shore, vKind.y));
+	}
+
+	// the white water of the rapids, one surface without the tiles of the texture
+	vec4 rapidsWater(float dist) {
+		vec2  p    = vMistPos.xy;
+		vec2  dir  = vMist.xy * (1.0 / 0.6); // shorter where the flows meet, a full one would turn into a whirl there
+		vec2  flow = dir * 1.2;
+		vec2  k    = fract(vec2(uParam.x * 1.6 + mistNoise(p * 0.7) * 0.3) + vec2(0.0, 0.5));
+		float w    = abs(k.x * 2.0 - 1.0);
+		float detail = 1.0 - smoothstep(4000.0, 14000.0, dist);
+
+		float h  = rapidsWaves(p, flow, dir, k, w, detail);
+		float hx = rapidsWaves(p + vec2(0.03, 0.0), flow, dir, k, w, detail);
+		float hz = rapidsWaves(p + vec2(0.0, 0.03), flow, dir, k, w, detail);
+		vec3  n  = normalize(vec3((h - hx) * 3.2, -1.0, (h - hz) * 3.2)); // y goes down
+		vec3  v  = vViewVec / dist;
+
+		vec2  edge  = rapidsEdges();
+		float shore = 1.0 - edge.x;
+		float crest = 1.0 - smoothstep(0.0, 0.55, edge.y - (h - 0.5) * 0.25);
+		float foam  = smoothstep(0.38, 0.80, h + shore * shore * 0.4 + crest * 0.45 + (mistNoise(p * 0.9 + 7.3) - 0.5) * 0.35);
+		float light = 0.35 + 0.85 * max(0.0, dot(n, normalize(vec3(0.55, -0.7, 0.45))));
+		float fres  = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 3.0);
+
+		vec3 deep  = mix(vec3(0.165, 0.140, 0.120), vec3(0.43, 0.38, 0.325), h); // muddy
+		deep = mix(deep, mix(vec3(0.17, 0.29, 0.32), vec3(0.42, 0.56, 0.59), h), vKind.x);
+		vec3 white = mix(vec3(0.94, 0.905, 0.87), vec3(0.90, 0.95, 0.97), vKind.x);
+		vec3 color = mix(deep + fres * 0.2, white * (0.75 + 0.35 * h), foam) * light;
+		vec3 r     = normalize(normalize(vec3(0.55, -0.7, 0.45)) + v);
+		color += pow(max(0.0, dot(n, r)), 48.0) * 0.45 * (1.0 - foam * 0.6);
+		return vec4(color, smoothstep(0.02, 0.42, edge.x * (0.45 + 1.1 * h))); // the foam of the bank is in the texture under it
+	}
+
+	// the mist over the rapids, premultiplied: a layer of it or a puff of the spray
+	vec4 mist() {
+		float t    = uParam.x;
+		float dist = length(vViewVec);
+		float a, luma;
+		vec3  tint = vec3(0.9, 0.96, 1.0);
+
+		vec3 room = mix(vMistLight.xyz, vec3(dot(vMistLight.xyz, vec3(0.333))), 0.35);
+
+		if (vMist.w < -0.5) {
+			vec4 w     = vMistPos.z > 0.5 ? fallWater(dist) : rapidsWater(dist);
+			vec3 water = applyRapidsFog(w.xyz * mix(room, vec3(dot(room, vec3(0.333))), 0.3));
+			return vec4(water, 1.0) * (vMistLight.w * w.w);
+		}
+
+		if (vMist.w > 0.25 && vMist.w < 0.75) {
+			vec2  p = vec2(vCoord.x + vCoord.z, vCoord.y * 0.7) * (1.0 / 1024.0);
+			float n = mistFbm(p * 5.0 - vec2(0.0, t * 5.0));
+			float y = clamp(1.0 - abs(vMist.y + (n - 0.5) * 0.9), 0.0, 1.0);
+			a    = smoothstep(0.0, 0.7, y) * smoothstep(0.05, 0.45, n) * (1.0 - smoothstep(0.6, 1.0, abs(vMist.y))) * (1.0 - smoothstep(0.6, 1.0, abs(vMist.x))) * 0.85;
+			luma = 0.62 + 0.55 * n;
+			tint = mix(vec3(0.95, 0.925, 0.9), vec3(0.90, 0.95, 0.97), vKind.x); // as the foam
+		} else if (vMist.w > 0.5) {
+			vec2  uv = vMist.xy;
+			float n  = mistFbm(uv * 1.7 + vec2(vMist.z * 32.0, t * 0.35 + vMist.z * 71.0));
+			a    = (1.0 - smoothstep(0.1, 0.95, length(uv + (n - 0.5) * 0.7))) * smoothstep(0.2, 0.75, n);
+			a   *= smoothstep(-1.0, -0.2, uv.y); // the water would cut the bottom of it
+			luma = 0.72 + 0.35 * n + 0.1 * uv.y;
+		} else {
+			float h = vMist.z;
+			vec2  p = vCoord.xz * (1.0 / 1024.0);
+			vec2  q = p * 1.7 + (vec2(mistNoise(p * 1.1 + vec2(t * 0.25, 0.0)), mistNoise(p * 1.1 + vec2(4.7, t * 0.21))) - 0.5) * 1.4 + h * 0.35;
+		// the flow turns from place to place, the noise can't go along with it for long: two of them take turns
+			vec2  k = fract(vec2(t * 0.5) + vec2(0.0, 0.5));
+			vec2  f = vMist.xy * (3.4 + 1.7 * h);
+			float n = mix(mistFbm(q - f * k.x), mistFbm(q + 11.3 - f * k.y), abs(k.x * 2.0 - 1.0));
+			a    = smoothstep(0.28 + 0.22 * h, 0.62 + 0.18 * h, n) * (0.45 - 0.22 * h);
+			a   *= smoothstep(0.03, 0.22, abs(vViewVec.y) / dist); // a layer is a line from its side
+			luma = 0.6 + 0.25 * h + 0.45 * n;
+		}
+		a *= vMistLight.w * smoothstep(500.0, 2200.0, dist); // not in the eyes
+
+		vec3 color = applyRapidsFog(tint * luma * (0.04 + 0.96 * room));
+
+		return vec4(color * a, a);
+	}
+#endif
+
 #ifdef WATER_FLAME
 	// a flame of fire (added to the colour of the scene): tongues of fire rise through a noise and sway at the top, a
 	// hot white yellow core, orange, red at the edges and the tips; uPosScale[1].z - a seed of its own
@@ -513,6 +702,10 @@ vec3 calcNormal(vec2 tc, float base) {
 
 		#ifdef WATER_LAVA
 			return lava();
+		#endif
+
+		#ifdef WATER_MIST
+			return mist();
 		#endif
 
 		#ifdef WATER_FLAME

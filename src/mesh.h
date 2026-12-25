@@ -102,6 +102,7 @@ struct MeshBuilder {
     TR::Level *level;
 
     uint16    *animTexNext; // the next frame of an animated texture, 0xFFFF for the others
+    const uint8 *hiddenTextures; // the additive animated faces with them aren't drawn (NULL - all are)
     float     animTexFrac;  // how far the animated textures are to their next frame, 0..1
 
 // level
@@ -194,7 +195,7 @@ struct MeshBuilder {
         BLEND_ADD   = 4,
     };
 
-    MeshBuilder(TR::Level *level, Texture *atlas) : atlas(atlas), level(level), animTexNext(NULL), animTexFrac(0.0f), hasMidasHand(false) {
+    MeshBuilder(TR::Level *level, Texture *atlas) : atlas(atlas), level(level), animTexNext(NULL), hiddenTextures(NULL), animTexFrac(0.0f), hasMidasHand(false) {
         for (int i = 0; i < level->entitiesBaseCount; i++) {
             if (level->entities[i].type == TR::Entity::MIDAS_HAND) {
                 hasMidasHand = true;
@@ -1604,6 +1605,12 @@ struct MeshBuilder {
 
         Dynamic &dyn = rooms[roomIndex].dynamic[transparent];
         if (dyn.count) {
+        // the relief of the surfaces would make a stone with cracks of the rapids and the falls of TR3, the bumps of the
+        // normal map stand out at the edges of the faces too
+            vec4 material = Core::active.material;
+            if ((level->version & TR::VER_TR3) && material.z > 0.0f)
+                Core::setMaterial(material.x, material.y, 0.0f, material.w);
+
             renderDynamic(roomIndex, dyn, false);
 
         // the frames of the animated textures (waterfalls, lava) shift a few times a second, the next one over this
@@ -1620,6 +1627,8 @@ struct MeshBuilder {
                 Core::setMaterial(m.x, m.y, m.z, m.w);
                 Core::renderState = state;
             }
+
+            Core::setMaterial(material.x, material.y, material.z, material.w);
         }
     }
 
@@ -1634,6 +1643,8 @@ struct MeshBuilder {
             for (int i = 0; i < dyn.count; i++) {
                 TR::Face        &f = d.faces[dyn.faces[i]];
                 int texture = f.flags.texture;
+                if (transparent == 2 && hiddenTextures && hiddenTextures[texture] && !level->rooms[roomIndex].flags.water)
+                    continue;
                 if (next) {
                     texture = animTexNext[texture];
                     if (texture == 0xFFFF) continue;
