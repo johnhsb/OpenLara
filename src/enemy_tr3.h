@@ -590,9 +590,7 @@ struct Cobra : Enemy {
                 break;
 
             case STATE_BITE :
-                if (!flags.unused && clear &&
-                    ((touching() & COBRA_TOUCH) ||
-                     (animation.frameIndex >= 14 && animation.frameIndex <= 22 && dist < attackRange && ahead))) {
+                if (!flags.unused && clear && (touching() & COBRA_TOUCH)) {
                     bite(COBRA_HEAD_JOINT, vec3(0.0f), COBRA_DAMAGE);
                     target->addPoison(COBRA_POISON);
                     flags.unused = 1;
@@ -2954,13 +2952,18 @@ struct LizardMan : Enemy {
 
 // TR3 Temple of Puna Boss (TRIBEBOSS / ENEMY_PUNA, InitialiseTribeBoss / TribeBossControl):
 // 200 HP seated boss in a rotating throne. Protected by an energy shield while idle (state 0);
-// drops shield to fire lethal blue lightning beams (state 1, up to 4 times) or summon a LizardMan with green lightning (state 2).
+// drops shield to fire lethal blue lightning beams (state 1, 4 times) or summon a LizardMan with green lightning (state 2).
 // On death (anim 3, frame 120), explodes and drops the Ora Dagger artifact via dropCarried().
 #define PUNA_HP                 200
 #define PUNA_RADIUS             102
 #define PUNA_WAKE_DIST          2048.0f
-#define PUNA_TURN_SPEED         (3.0f * DEG2RAD * 30.0f)
-#define PUNA_BEAM_DAMAGE        180.0f
+#define PUNA_TURN               (3.0f * DEG2RAD)            // a tick
+#define PUNA_AIM                (0.7f * DEG2RAD)
+#define PUNA_BEAM_COUNT         64                          // the beam goes once it is charged so far
+#define PUNA_BEAM_END           96                          // of the one that summons
+#define PUNA_SUMMON_COUNT       90
+#define PUNA_BEAM_RANGE         20480.0f
+#define PUNA_BEAM_PARTS         32                          // it leaves room for three ticks of them
 
 struct Puna : Enemy {
 
@@ -2978,18 +2981,20 @@ struct Puna : Enemy {
     bool  attackFlag;
     bool  shieldOn;
     bool  exploded;
-    bool  beamFired;
+    bool  summoned;
     int   attackHeadCount;
     int   summonSide;      // 1 or 2
     int   lizmanIdx;
-    float attackCount;
+    int   attackCount;
     float deathShake;
     vec3  beamTarget;
+    Puffs puffs;
 
     Puna(IGame *game, int entity) : Enemy(game, entity, PUNA_HP, PUNA_RADIUS, 50.0f, 1.0f),
-        attackFlag(false), shieldOn(true), exploded(false), beamFired(false),
-        attackHeadCount(0), summonSide(0), lizmanIdx(-1), attackCount(0.0f), deathShake(0.0f), beamTarget(0.0f) {
+        attackFlag(false), shieldOn(true), exploded(false), summoned(false),
+        attackHeadCount(0), summonSide(0), lizmanIdx(-1), attackCount(0), deathShake(0.0f), beamTarget(0.0f) {
         ai = AI_FIXED;
+        puffs.init(level);
         int myRoom = getRoomIndex();
         for (int i = 0; i < level->entitiesBaseCount; i++) {
             const TR::Entity &e = level->entities[i];
@@ -3036,6 +3041,54 @@ struct Puna : Enemy {
         game->addEntity(TR::Entity::SMOKE, getRoomIndex(), summonCoords[side]);
     }
 
+    // the lightning out of the mask of Puna goes on through its target to the wall behind it, it is the death of Lara in
+    // its way (TriggerElectricBeam)
+    void beam(bool deadly) {
+        vec3 from = getJoint(8) * vec3(8.0f, 32.0f, 400.0f);
+        vec3 dir  = (beamTarget - from).normal();
+
+        TR::Location a, b;
+        a.room = getRoomIndex();
+        a.box  = b.box = TR::NO_BOX;
+        a.pos  = from;
+        level->getSector(a.room, a.pos);
+        b.room = a.room;
+        b.pos  = from + dir * PUNA_BEAM_RANGE;
+        trace(a, b);
+        float length = (b.pos - from).length();
+
+        vec3 color = deadly ? vec3(64.0f, 160.0f, 255.0f) : vec3(64.0f, 255.0f, 128.0f);
+        vec3 side  = vec3(dir.z, 0.0f, -dir.x);
+        vec3 jag(0.0f);
+        for (int i = 0; i < PUNA_BEAM_PARTS; i++) { // a jagged line, another one each tick
+            float k = (i + 0.5f) / PUNA_BEAM_PARTS;
+            if (!(i & 3))
+                jag = side * ((randf() - 0.5f) * 192.0f) + vec3(0.0f, (randf() - 0.5f) * 192.0f, 0.0f);
+            puffs.add(from + dir * (length * k) + jag * min(1.0f, k * 4.0f), vec3(0.0f), color * 1.5f, color, 96.0f, 48.0f, 3);
+        }
+        for (int i = 0; i < 4; i++)
+            puffs.add(b.pos - dir * 32.0f, vec3(randf() - 0.5f, randf() - 0.7f, randf() - 0.5f) * 64.0f, color * 1.5f, color, 48.0f, 16.0f, 8, 3.0f);
+
+        float t;
+        Character *lara = (Character*)game->getLara(pos);
+        if (deadly && lara->health > 0.0f && lara->getBoundingBox().intersect(from, dir, t) && t < length)
+            lara->hit(1001.0f, this, TR::HIT_ELECTRIC);
+    }
+
+    virtual void update() {
+        Enemy::update();
+        puffs.update();
+    }
+
+    virtual bool hasPuffs() const { return puffs.count > 0; }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (type == Shader::SPRITE)
+            puffs.render(level, mesh);
+        else
+            Enemy::render(frustum, mesh, type, caustics);
+    }
+
     virtual int getStateDeath() {
         if (state == STATE_DEATH)
             return state;
@@ -3060,8 +3113,8 @@ struct Puna : Enemy {
 
         switch (state) {
             case STATE_IDLE :
-                attackCount = 0.0f;
-                beamFired   = false;
+                attackCount = 0;
+                summoned    = false;
                 shieldOn    = true;
                 if (!attackFlag || !alive)
                     break;
@@ -3069,15 +3122,14 @@ struct Puna : Enemy {
                 if (lizActive) {
                     // Turn toward front (-90 deg) and wait behind shield while LizardMan fights
                     float diff = clampAngle(-PI * 0.5f - angle.y);
-                    angle.y += diff * clamp(Core::deltaTime * 4.0f, 0.0f, 1.0f);
+                    angle.y += diff / 8.0f;
                     break;
                 }
 
                 if (attackHeadCount < 4) {
-                    float w = PUNA_TURN_SPEED * Core::deltaTime;
-                    angle.y += clamp(targetAngle, -w, w);
-                    if (fabsf(targetAngle) < 6.0f * DEG2RAD) {
-                        beamTarget = target->pos - vec3(0.0f, 384.0f, 0.0f);
+                    angle.y += clamp(targetAngle, -PUNA_TURN, PUNA_TURN);
+                    if (fabsf(targetAngle) < PUNA_AIM) {
+                        beamTarget = target->getJoint(0).pos;
                         shieldOn   = false;
                         attackHeadCount++;
                         return STATE_BEAM;
@@ -3095,8 +3147,8 @@ struct Puna : Enemy {
                     }
                     int idx = summonSide - 1;
                     float diff = clampAngle(summonYaw[idx] - angle.y);
-                    if (fabsf(diff) > 3.0f * DEG2RAD) {
-                        angle.y += diff * clamp(Core::deltaTime * 2.5f, 0.0f, 1.0f);
+                    if (fabsf(diff) > 1.0f * DEG2RAD) {
+                        angle.y += diff / 16.0f;
                     } else {
                         angle.y         = summonYaw[idx];
                         beamTarget      = summonCoords[idx];
@@ -3107,37 +3159,26 @@ struct Puna : Enemy {
                 }
                 break;
 
-            case STATE_BEAM :
-                shieldOn    = false;
-                attackCount += 90.0f * Core::deltaTime;
-                if (!beamFired && attackCount >= 48.0f) {
-                    beamFired = true;
-                    vec3 origin = (getModel() && getModel()->mCount > 8) ? (getJoint(8) * vec3(8.0f, 32.0f, 400.0f)) : (pos - vec3(0.0f, 512.0f, 0.0f));
-                    game->playSound(TR::SND_EXPLOSION, origin, Sound::PAN);
-                    game->addEntity(TR::Entity::RICOCHET, getRoomIndex(), beamTarget);
-                    // Blue lightning burst along the beam path
-                    for (int s = 1; s <= 4; s++) {
-                        vec3 pt = origin.lerp(beamTarget, float(s) * 0.25f);
-                        game->addEntity(TR::Entity::SPARKLES, getRoomIndex(), pt);
-                    }
-                    if (alive && (target->pos - vec3(0.0f, 384.0f, 0.0f) - beamTarget).length() < 512.0f && !walledFrom(target)) {
-                        target->hit(PUNA_BEAM_DAMAGE, this);
-                    }
+            case STATE_BEAM : // its animation ends it
+                shieldOn     = false;
+                attackCount += 3;
+                if (attackCount > PUNA_BEAM_COUNT) {
+                    if (attackCount <= PUNA_BEAM_COUNT + 3)
+                        game->playSound(TR::SND_EXPLOSION, pos, Sound::PAN);
+                    beam(true);
                 }
-                if (attackCount >= 96.0f)
-                    return STATE_IDLE;
                 break;
 
             case STATE_SUMMON :
-                shieldOn    = false;
-                attackCount += (attackCount < 64.0f ? 60.0f : 90.0f) * Core::deltaTime;
-                if (!beamFired && attackCount >= 64.0f) {
-                    beamFired = true;
+                shieldOn     = false;
+                attackCount += attackCount < PUNA_BEAM_COUNT ? 2 : 3;
+                if (attackCount >= PUNA_BEAM_COUNT && attackCount <= PUNA_BEAM_END)
+                    beam(false);
+                if (!summoned && attackCount > PUNA_SUMMON_COUNT) {
+                    summoned = true;
                     summonLizardMan();
                     summonSide = 0;
                 }
-                if (attackCount >= 110.0f)
-                    return STATE_IDLE;
                 break;
         }
         return state;
@@ -3157,7 +3198,7 @@ struct Puna : Enemy {
                 return;
             }
             if (!exploded) {
-                deathShake = min(11.0f * DEG2RAD, deathShake + 15.0f * DEG2RAD * Core::deltaTime);
+                deathShake = min(5.6f * DEG2RAD, deathShake + 2.6f * DEG2RAD * Core::deltaTime);
                 angle.z    = (randf() * 2.0f - 1.0f) * deathShake;
             }
             return;

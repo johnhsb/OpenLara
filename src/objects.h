@@ -880,12 +880,16 @@ struct TrapBoulder : Controller {
         flags.unused = false;
     }
 
-    // the second TR2 ball and the rolling drums settle where they stop, the first ball just stays
+    // the second TR2 ball and the rolling drums settle where they stop, the first ball just stays. In TR3 only the drums do
     bool settles() {
+        if (level->version & TR::VER_TR3)
+            return getEntity().type == TR::Entity::ROLLING_DRUMS;
         return getEntity().type != TR::Entity::TRAP_BOULDER;
     }
 
     int soundRoll() {
+        if (level->version & TR::VER_TR3)
+            return SND_TR2_ROLLING_BALL; // the same number for all of them
         switch (getEntity().type) {
             case TR::Entity::TRAP_BOULDERS : return SND_TR2_ROLLING_BALL_2_ROLL;
             case TR::Entity::ROLLING_DRUMS : return SND_TR2_ROLLING_DRUMS_ROLL;
@@ -894,6 +898,8 @@ struct TrapBoulder : Controller {
     }
 
     int soundStop() {
+        if (level->version & TR::VER_TR3)
+            return -1;
         switch (getEntity().type) {
             case TR::Entity::TRAP_BOULDERS : return SND_TR2_ROLLING_BALL_2_STOP;
             case TR::Entity::ROLLING_DRUMS : return SND_TR2_ROLLING_DRUMS_STOP;
@@ -922,6 +928,26 @@ struct TrapBoulder : Controller {
             return true;
 
         return fabsf(up.ceiling - info.floor) < h;
+    }
+
+    // the sizes of the TR3 balls (RollingBallControl)
+    bool testStopTR3() {
+        float dist = 1024.0f, height = 1024.0f;
+        if (getEntity().type == TR::Entity::TRAP_BOULDER) {
+            dist   = 320.0f;
+            height = 832.0f;
+        } else if (getEntity().type == TR::Entity::TRAP_BOULDER_GIANT) {
+            dist   = 1088.0f;
+            height = 2112.0f;
+        }
+        vec3 v = pos + getDir() * dist;
+        TR::Level::FloorInfo info;
+        getFloorInfo(getRoomIndex(), v, info);
+        if (info.floor < pos.y)
+            return true;
+        v.y -= height;
+        getFloorInfo(getRoomIndex(), v, info);
+        return info.ceiling > v.y;
     }
 
     // a ball that has stopped drops straight down when its floor goes away under it (an addition of TRX, #4808, the
@@ -972,7 +998,7 @@ struct TrapBoulder : Controller {
             return;
         }
 
-        bool tr2 = (level->version & TR::VER_TR2) != 0;
+        bool tr2 = (level->version & (TR::VER_TR2 | TR::VER_TR3)) != 0;
 
         if (flags.unused) {
             if (fallStopped())
@@ -1024,10 +1050,15 @@ struct TrapBoulder : Controller {
             pos.y      = p.y;
             if (tr2)
                 game->playSound(soundRoll(), pos, Sound::PAN | Sound::UNIQUE);
+            if (level->version & TR::VER_TR3) { // the ground trembles under it
+                float dist = (game->getLara(pos)->pos - pos).length();
+                if (dist < 10240.0f)
+                    game->shakeCamera((1.0f - dist / 10240.0f) * 40.0f / 150.0f * randf());
+            }
         }
 
         if (tr2) {
-            if (testStopTR2()) {
+            if ((level->version & TR::VER_TR3) ? testStopTR3() : testStopTR2()) {
                 flags.unused = true;
                 pos.x    = old.x;
                 pos.z    = old.z;
@@ -1677,7 +1708,7 @@ struct TrapCeiling : Controller {
 
             Controller *lara = game->getLara(pos);
             if (touchLara(this, lara))
-                lara->hit(1000);
+                lara->hit((level->version & TR::VER_TR3) ? 300.0f * 30.0f * Core::deltaTime : 1000.0f);
         }
     }
 };

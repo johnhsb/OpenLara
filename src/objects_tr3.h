@@ -2278,13 +2278,13 @@ struct Ride : Vehicle {
 };
 
 // TR3 KILL_ALL_TRIGGERS (KillAllCurrentItems): in Madubu Gorge it lies behind a stretch of the river with no way back, the
-// creatures, the flames, the falls and the traps set off there are gone for good, so they don't go on out of sight.
-// The other levels with one keep theirs
+// creatures, the flames, the falls and the traps set off there are gone for good, so they don't go on out of sight. The one
+// at the door of Puna ends the earthquake too. Coastal Village and Temple Ruins keep theirs
 struct KillAllTriggers : Controller {
     KillAllTriggers(IGame *game, int entity) : Controller(game, entity) {}
 
     virtual void update() {
-        if (level->id == TR::LVL_TR3_RAPIDS) {
+        if (level->id == TR::LVL_TR3_RAPIDS || level->id == TR::LVL_TR3_TRIBOSS) {
             for (int i = 0; i < level->entitiesBaseCount; i++) {
                 const TR::Entity &e = level->entities[i];
                 Controller *c = (Controller*)e.controller;
@@ -2294,6 +2294,7 @@ struct KillAllTriggers : Controller {
                     c->flags.invisible = true;
                     c->deactivate(true);
                 } else if (e.type == TR::Entity::WATERFALL || e.type == TR::Entity::TRAP_WALL_KNIFE_BLADE || e.type == TR::Entity::TRAP_DART_EMITTER ||
+                           e.type == TR::Entity::EARTHQUAKE || e.type == TR::Entity::TRAP_SPINDLE || e.type == TR::Entity::TRAP_SPIKES_CEILING ||
                            (e.type >= TR::Entity::PARTICLE_FIRE_1 && e.type <= TR::Entity::PARTICLE_FIRE_4))
                     c->flags.active = 0; // they go out by themselves
             }
