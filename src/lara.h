@@ -3777,14 +3777,17 @@ struct Lara : Character {
                     return animation.setAnim(ANIM_HANG, -15);
             }
 
-        // TR2+ climbable wall can be grabbed at any height, hands catch the nearest grid line above
-            if (velocity.y >= 0.0f && getClimbStatus()) {
+        // TR2+ climbable wall can be grabbed at any height, but only falling: the hands catch the grid line they pass in the
+        // next frame (1/30 s) of the original (Lara_TestEdgeCatch), not the one above them
+        // (a line right under the top of the jump goes by between two frames there, whatever the frame rate is here)
+            float line = floorf((hands + velocity.y) / 256.0f) * 256.0f;
+            if (velocity.y > GRAVITY + 1.0f && hands < line && getClimbStatus()) {
                 vec3  opos   = pos;
                 float oangle = angle.y;
                 int   height = int(bounds.max.y - bounds.min.y);
 
                 alignToWall(-LARA_RADIUS);
-                pos.y = float((int(hands) & ~255) + LARA_HANG_OFFSET);
+                pos.y = line + LARA_HANG_OFFSET;
 
                 if (testLadderHang(-LARA_HANG_OFFSET, height)) {
                     stand    = STAND_HANG;
