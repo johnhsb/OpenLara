@@ -3168,7 +3168,7 @@ struct Level : IGame {
         } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER && entity.type != TR::Entity::PARTICLE_FIRE_2) {
             isModel = entity.modelIndex > 0;
             if (isModel) {
-                if (!mesh->models[controller->getModel()->index].geometry[mesh->transparent].count) return;
+                if (!controller->hasGeometry(mesh)) return;
             } else {
                 if (level.spriteSequences[-(entity.modelIndex + 1)].transp != mesh->transparent) return;
             }

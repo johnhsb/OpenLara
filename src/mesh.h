@@ -1745,6 +1745,11 @@ struct MeshBuilder {
         mesh->render(range);
     }
 
+    // the model has faces to draw in the current pass
+    bool hasGeometry(int modelIndex) const {
+        return models[modelIndex].geometry[transparent].count > 0;
+    }
+
     void renderModel(int modelIndex, bool underwater = false) {
         ASSERT((Core::pass != Core::passCompose && Core::pass != Core::passShadow && Core::pass != Core::passAmbient) || 
                level->models[modelIndex].mCount == Core::active.basisCount);

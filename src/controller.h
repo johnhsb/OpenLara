@@ -1579,6 +1579,19 @@ struct Controller {
         game->getMesh()->addDynSprite(level->spriteSequences[-(getEntity().modelIndex + 1)].sStart + frame, short3(int16(p.x), int16(p.y), int16(p.z)), false, false, color, color);
     }
 
+    // it has something to draw in the current pass (opaque, transparent, additive): a part of its model or of one put
+    // over it (the weapon Lara holds may have transparent faces, her body has none)
+    virtual bool hasGeometry(MeshBuilder *mesh) {
+        if (mesh->hasGeometry(getModel()->index))
+            return true;
+        if (layers) {
+            for (int i = 0; i < MAX_LAYERS; i++)
+                if (layers[i].mask && mesh->hasGeometry(layers[i].model))
+                    return true;
+        }
+        return false;
+    }
+
     virtual bool canFrustumCull() const {
         return true;
     }
