@@ -1659,6 +1659,7 @@ struct Level : IGame {
             case TR::Entity::FLAME                 : return new Flame(this, index);
             case TR::Entity::TRAP_FLAME_EMITTER    : return new TrapFlameEmitter(this, index);
             case TR::Entity::PARTICLE_FIRE_1       :
+                if (Punk::isTorch(&level, level.entities[index])) return new DummyController(this, index); // fall through
             case TR::Entity::PARTICLE_FIRE_3       : return new FireEmitter(this, index);
             case TR::Entity::PARTICLE_FIRE_2       : return new TorchFlame(this, index);
             case TR::Entity::PARTICLE_FIRE_4       : return new SideFlame(this, index);
@@ -1749,7 +1750,12 @@ struct Level : IGame {
             case TR::Entity::ENEMY_MILITARY_1       : return new MilitaryBaton(this, index);
             case TR::Entity::ENEMY_MILITARY_2       : return new MilitaryGun(this, index);
             case TR::Entity::ENEMY_MILITARY_3       :
+            case TR::Entity::ENEMY_RX_TECH_GUY_2    :
             case TR::Entity::ENEMY_LONDON_MERCENARY : return new SwatGun(this, index);
+            case TR::Entity::ENEMY_RX_TECH_GUY_1    : return new OilWorker(this, index);
+            case TR::Entity::ENEMY_RX_TECH_FLAME_GUY : return new Flamethrower(this, index);
+            case TR::Entity::ENEMY_LONDON_GUARD     : return new LondonGuard(this, index);
+            case TR::Entity::ENEMY_PUNK             : return new Punk(this, index);
             case TR::Entity::PRISONER               : return new Prisoner(this, index);
             case TR::Entity::GUN_TURRET             : return new GunTurret(this, index);
             case TR::Entity::ELECTRIC_FILER         : return new ElectricFence(this, index);
