@@ -54,6 +54,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - PC music pack (`music/TrackNN.ogg`) playback and ambient sounds (birds, water drops, clock chimes, doorbells, alarms)
 - TR2 anti-triggers, `HEAVY` triggers, and `COMBAT` triggers (only when weapons are drawn)
 - Keys inserted into keyholes automatically align to the keyhole plate based on their mesh geometry (TR2). TR3 leaves no key in the hole, as in the original
+- The keys of TR2 sit in the middle of their holes again, also in older saved games; since 2026-12-15 they were drawn up to 111 units off
 
 ---
 
