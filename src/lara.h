@@ -8561,13 +8561,36 @@ struct Lara : Character {
         return mask;
     }
 
+    // the right hand with the paddle is a part of the model of the ride, her legs are in the hull
+    const TR::Model* getRideHand() {
+        return ((kayak && kayak->paddle) || (ride && ride->hand)) ? getLaraModel(TR::Entity::LARA_UPV) : NULL;
+    }
+
+    // TR3: back-mounted two-handed weapon is stored in slot JOINT_HEAD (14) of the weapon model, -1 for none
+    int getBackModel() {
+        if (!(level->version & TR::VER_TR3))
+            return -1;
+        TR::Entity::Type back = getItemBack();
+        int index = back != TR::Entity::NONE ? level->extra.weapons[back] : -1;
+        if (index < 0 || level->models[index].mCount <= JOINT_HEAD || !level->meshOffsets[level->models[index].mStart + JOINT_HEAD])
+            return -1;
+        return index;
+    }
+
+    virtual bool hasGeometry(MeshBuilder *mesh) {
+        if (Character::hasGeometry(mesh))
+            return true;
+        const TR::Model *hand = getRideHand();
+        int back = getBackModel();
+        return (hand && mesh->hasGeometry(hand->index)) || (back > -1 && mesh->hasGeometry(back));
+    }
+
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
         uint32 visMask = visibleMask;
         if (Core::pass != Core::passShadow && (camera->firstPerson || camera->eyeAtHead) && camera->viewIndex == -1 && game->getCamera() == camera) // hide head in first person view // TODO: fix for firstPerson with viewIndex always == -1
             visibleMask &= ~JOINT_MASK_HEAD;
 
-        // the right hand with the paddle is a part of the model of the ride, her legs are in the hull
-        const TR::Model *paddle = ((kayak && kayak->paddle) || (ride && ride->hand)) ? getLaraModel(TR::Entity::LARA_UPV) : NULL;
+        const TR::Model *paddle = getRideHand();
         if (paddle)
             visibleMask &= ~((kayak ? JOINT_MASK_LOWER : 0) | JOINT_MASK_ARM_R3);
 
@@ -8593,12 +8616,9 @@ struct Lara : Character {
             mesh->renderModel(level->extra.laraJoints, caustics); 
         }
 
-        // TR3: back-mounted two-handed weapon is stored in slot JOINT_HEAD (14) of the weapon model
-        if ((level->version & TR::VER_TR3) && (visibleMask & JOINT_MASK_CHEST)) {
-            TR::Entity::Type back = getItemBack();
-            int backModel = back != TR::Entity::NONE ? level->extra.weapons[back] : -1;
-            if (backModel > -1 && level->models[backModel].mCount > JOINT_HEAD &&
-                level->meshOffsets[level->models[backModel].mStart + JOINT_HEAD] != 0) {
+        if (visibleMask & JOINT_MASK_CHEST) {
+            int backModel = getBackModel();
+            if (backModel > -1) {
                 Basis backJoints[JOINT_MAX];
                 memset(backJoints, 0, sizeof(backJoints));
                 backJoints[JOINT_HEAD].rot = joints[JOINT_CHEST].rot;
