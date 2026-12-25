@@ -1691,7 +1691,8 @@ struct Level : IGame {
             case TR::Entity::MUTANT_EGG_SMALL      :
             case TR::Entity::MUTANT_EGG_BIG        : return new MutantEgg(this, index);
 
-            case TR::Entity::ENEMY_DOG              : return new Dog(this, index);
+            case TR::Entity::ENEMY_DOG              : if (level.version & TR::VER_TR3) return new DogTR3(this, index);
+                                                      return new Dog(this, index);
             case TR::Entity::ENEMY_TIGER            : return new Tiger(this, index);
             case TR::Entity::ENEMY_SPIDER           : return new Spider(this, index);
             case TR::Entity::ENEMY_CROW             :
@@ -1746,6 +1747,12 @@ struct Level : IGame {
             case TR::Entity::ENEMY_RAPTOR_HUNG      : return new Carcass(this, index);
             case TR::Entity::ENEMY_SOPHIA           : return new Sophia(this, index);
             case TR::Entity::ENEMY_WILLARD_SPIDER   : return new Willard(this, index);
+            case TR::Entity::ENEMY_ANTARC_DOG       : return new DogTR3(this, index);
+            case TR::Entity::ENEMY_CRAWLER_MUTANT_2 : return new CrawlerMutant(this, index);
+            case TR::Entity::ENEMY_BRUTE_MUTANT     : return new BruteMutant(this, index);
+            case TR::Entity::ENEMY_TINNOS_WASP      : return new TinnosWasp(this, index);
+            case TR::Entity::ENEMY_TINNOS_MONSTER   : return new TinnosMonster(this, index);
+            case TR::Entity::RESPAWN_TINNOS_WASP    : return new WaspNest(this, index);
             case TR::Entity::ELECTRIC_SWITCH        : return new FuseBox(this, index);
             case TR::Entity::RESPAWN_RAPTOR         : return new RaptorEmitter(this, index);
             case TR::Entity::ENEMY_BAT_SWARM        : return new BatSwarm(this, index);

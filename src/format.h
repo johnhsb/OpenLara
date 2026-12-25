@@ -2484,7 +2484,9 @@ namespace TR {
                    type == ENEMY_DAM_GUARD || type == ENEMY_MILITARY_1 || type == ENEMY_MILITARY_2 || type == ENEMY_MILITARY_3 ||
                    type == PRISONER || type == GUN_TURRET || type == ENEMY_LONDON_MERCENARY ||
                    type == ENEMY_RX_TECH_GUY_1 || type == ENEMY_RX_TECH_GUY_2 || type == ENEMY_RX_TECH_FLAME_GUY ||
-                   type == ENEMY_PUNK || type == ENEMY_LONDON_GUARD || type == ENEMY_SOPHIA || type == ENEMY_WILLARD_SPIDER; // TR3, as they get their controllers
+                   type == ENEMY_PUNK || type == ENEMY_LONDON_GUARD || type == ENEMY_SOPHIA || type == ENEMY_WILLARD_SPIDER ||
+                   type == ENEMY_ANTARC_DOG || type == ENEMY_CRAWLER_MUTANT_2 || type == ENEMY_BRUTE_MUTANT ||
+                   type == ENEMY_TINNOS_WASP || type == ENEMY_TINNOS_MONSTER; // TR3, as they get their controllers
         }
 
         bool isBigEnemy() const {
