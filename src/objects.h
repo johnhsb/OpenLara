@@ -247,7 +247,7 @@ struct KeyItemInv : Controller {
         matrix.offset() = vec4(o, 1.0f);
 
         joints[0]   = Basis(matrix);
-        jointsFrame = Core::stats.frame;
+        jointsFrame = int(Core::stats.frameIndex); // as updateJoints() tests it, else it poses the key again
     }
 
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
