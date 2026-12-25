@@ -3331,6 +3331,9 @@ struct Level : IGame {
             return;
         }
 
+        if (mesh->transparent == 2 && Core::pass == Core::passCompose && controller->hasPuffs())
+            controller->render(camera->frustum, mesh, Shader::SPRITE, room.flags.water);
+
         if (entity.type == TR::Entity::ENEMY_PIRANHAS) { // drawn by itself, blended
             if (mesh->transparent != 1)
                 return;

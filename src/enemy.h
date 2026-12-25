@@ -162,6 +162,10 @@ struct Enemy : Character {
         return getWadeFloor(vec3(float(x), pos.y, float(z)), info) && checkSector(wadeRoom, x, z);
     }
 
+    // it goes on over the corner of two sectors, too, their boxes don't overlap there (as in the original, that tests
+    // the sector alone)
+    virtual bool crossesCorners() { return false; }
+
     bool checkSector(int room, int x, int z) {
         TR::Box &a = level->boxes[box];
 
@@ -171,6 +175,12 @@ struct Enemy : Character {
         getFloorInfo(room, vec3(float(x), pos.y, float(z)), info);
         if (info.boxIndex == TR::NO_BOX)
             return false;
+
+        if (crossesCorners()) {
+            TR::Box &b = level->boxes[info.boxIndex];
+            int d = a.floor - b.floor;
+            return getZones()[info.boxIndex] == zone && !b.overlap.block && d <= stepHeight && d >= dropHeight;
+        }
 
         bool big = getEntity().isBigEnemy();
         TR::Overlap *o = &level->overlaps[a.overlap.index];

@@ -1629,6 +1629,9 @@ struct Controller {
         game->getMesh()->addDynSprite(level->spriteSequences[-(getEntity().modelIndex + 1)].sStart + frame, short3(int16(p.x), int16(p.y), int16(p.z)), false, false, color, color);
     }
 
+    // it has fire, smoke or sparks of its own drawn along with its model (render() with the shader of the sprites)
+    virtual bool hasPuffs() const { return false; }
+
     virtual bool canFrustumCull() const {
         return true;
     }

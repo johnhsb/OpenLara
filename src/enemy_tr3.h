@@ -4,6 +4,7 @@
 // Tomb Raider III enemies
 
 #include "enemy.h"
+#include "creature_tr3.h"
 
 // TR3 monkeys of India: they sit about, eat and scratch, and leave Lara alone till she hurts one. That one comes at
 // her from then on with a low or a high bite or a jump, it climbs up to a block and drops from one.
