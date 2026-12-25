@@ -17,7 +17,11 @@ varying vec3 vCoord;
 #endif
 varying vec2 vTexCoord;
 varying vec4 vProjCoord;
-varying vec3 vViewVec;
+#ifdef WATER_MIST
+	#define vViewVec (uViewPos.xyz - vCoord)	// GLES 2 may have 8 varyings only
+#else
+	varying vec3 vViewVec;
+#endif
 varying vec3 vLightVec;
 
 #ifdef WATER_CAUSTICS
@@ -128,7 +132,9 @@ vec3 calcNormal(vec2 tc, float base) {
 				gl_Position = cp;
 			#endif
 		#endif
-		vViewVec  = uViewPos.xyz - vCoord.xyz;
+		#ifndef WATER_MIST
+			vViewVec  = uViewPos.xyz - vCoord.xyz;
+		#endif
 		vLightVec = uLightPos[0].xyz - vCoord.xyz;
 
 		#ifdef WATER_COMPOSE
