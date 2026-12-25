@@ -3182,5 +3182,6 @@ struct Puna : Enemy {
 #include "humans_tr3.h"
 #include "bosses_tr3.h"
 #include "mutants_tr3.h"
+#include "gym_tr3.h"
 
 #endif

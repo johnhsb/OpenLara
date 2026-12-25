@@ -1814,7 +1814,7 @@ struct Lara : Character {
                     hits++;
                     TR::Entity::Type type = arm->target->getEntity().type;
                     target->hit(wpnGetDamage(), this);
-                    if (type != TR::Entity::SCION_TARGET)
+                    if (type != TR::Entity::SCION_TARGET && type != TR::Entity::ASSAULT_TARGET)
                         game->addEntity(TR::Entity::BLOOD, room, hit);
                 }
             } else {

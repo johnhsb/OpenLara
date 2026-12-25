@@ -103,6 +103,7 @@ struct Level : IGame {
 
     TR::Effect::Type effect;
     float      effectTimer;
+    GymTR3     gym;         // Lara's home of TR3
     vec3       effectPos;   // where the looped sound of an effect (TR2 flood, chandelier) plays, its sample known by it
     int        effectIdx;
     float      cutsceneWaitTimer;
@@ -925,6 +926,11 @@ struct Level : IGame {
     }
 
     virtual void setEffect(Controller *controller, TR::Effect::Type effect) {
+        if (level.id == TR::LVL_TR3_HOUSE && GymTR3::hasEffect(effect)) {
+            gym.setEffect(this, player, effect);
+            return;
+        }
+
         if (isTimedEffect(effect) && this->effect == effect)
             return; // still going (the trigger is stood on)
 
@@ -1742,6 +1748,8 @@ struct Level : IGame {
             case TR::Entity::ENEMY_MONK_1           :
             case TR::Entity::ENEMY_MONK_2           : return new Monk(this, index);
             case TR::Entity::ENEMY_WINSTON          : return new Winston(this, index);
+            case TR::Entity::ENEMY_WINSTON_CAMO     : return new WinstonCamo(this, index);
+            case TR::Entity::ASSAULT_TARGET         : return new TargetTR3(this, index);
             case TR::Entity::ENEMY_MONKEY           : return new Monkey(this, index);
             case TR::Entity::ENEMY_COBRA            : return new Cobra(this, index);
             case TR::Entity::ENEMY_SHIVA            : return new Shiva(this, index);
@@ -3698,6 +3706,8 @@ struct Level : IGame {
                     mesh->animTexFrac = clamp(animTexTimer / timeStep, 0.0f, 1.0f);
 
                 updateEffect();
+                if (level.id == TR::LVL_TR3_HOUSE)
+                    gym.update(player->quad != NULL);
                 updateBodies();
 
                 waterFX.update();
@@ -5229,6 +5239,15 @@ struct Level : IGame {
 
         bindAtlas(atlasObjects);
         UI::renderPickups();
+
+        int timerGlyphs = gym.isShown() && !camera->spectator ? level.getModelIndex(TR::Entity::GLYPHS_TIMER) : 0;
+        if (timerGlyphs < 0) {
+            atlasSprites->bind(sDiffuse);
+            mesh->dynBegin();
+            gym.render(mesh, level.spriteSequences[-(timerGlyphs + 1)], UI::width);
+            mesh->dynEnd();
+            mesh->dynBegin();
+        }
 
         atlasGlyphs->bind(sDiffuse);
 
