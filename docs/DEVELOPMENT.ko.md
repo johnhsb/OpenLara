@@ -343,6 +343,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | TR3 *Coastal Village* 가시 구덩이 바퀴를 돌리면 선반이 닫히는 장면이 한 프레임만 보임 | 바퀴가 돌기 시작할 때 라라의 특수 애니메이션 중에 트리거를 발동. 카메라는 트리거를 매 프레임 다시 검사하지 않으면 `FOLLOW`로 돌아가는데, 특수 애니메이션 중에는 검사하지 않음 | 바퀴가 다 돌고 라라가 다시 선 뒤 일반 스위치처럼 발동(원작 `LaraAboveWater`는 특수 애니메이션 중 트리거를 검사하지 않고, `SwitchTrigger`는 스위치가 멈출 때까지 기다림) | `b2cf9dd` |
 | TR2 에어록: 바퀴만 먼저 뒤로 빠지고 바퀴 없는 문짝이 라라가 손을 뗄 때까지 남음 | TR2 에어록과 TR3 바퀴가 한 타입(`WHEEL_KNOB`)이라 TR3 수정이 에어록 문까지 늦춤 | 원작처럼 두 타입으로 분리: `AIRLOCK_SWITCH`(`O_SWITCH_TYPE_AIRLOCK`, 바퀴가 첫 상태를 벗어날 때 발동)와 `WHEEL_SWITCH`(`O_SWITCH_TYPE_WHEEL`, 일반 스위치처럼 발동). 공유 타입이 원작에서 어떤 오브젝트인지 TRX로 확인할 것 | `874dd4e` |
 | 불이 바닥 너머나 라라 머리 위 멀리서 피해를 줌 (TR3 *Coastal Village* 선반 아래 바닥 불) | 라라 몸 상자에 구(또는 솟는 불꽃)를 충돌 검사 | 모든 불이 `Controller::nearPoint`(원작 `Lara_IsNearItem`) 사용: 가로 거리, 그리고 불이 라라 상자 위끝~발밑 100 사이. 피해·점화는 원작 수치로 프레임 단위(TRX `flame.c`, `missile.c`, `ember.c`) | |
+| TR2 열쇠가 구멍 옆으로 어긋나 보임 (*Wreck of the Maria Doria*, 아래로 58, 벽 앞으로 95) | `KeyItemInv::updatePose()`는 관절 계산이 끝났다는 표시로 `Core::stats.frame`을 적는데, `2fe0167`부터 `updateJoints()`는 `Core::stats.frameIndex`를 비교함. 그래서 다시 계산하며 인벤토리 모델의 프레임이 더해짐 | `jointsFrame`에 `stats.frameIndex`를 적음. `joints`를 직접 채우는 코드는 모두 이래야 함. 열쇠 모델이 있는 TR2 구멍 30곳이 모두 어긋났고, 지금은 `initPose()`의 위치와 일치 | `b86d448` |
 
 ### 8.4 AI
 
