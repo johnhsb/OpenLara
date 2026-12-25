@@ -174,7 +174,7 @@ HOME=$S/home GALLIUM_DRIVER=llvmpipe timeout 30 stdbuf -oL $S/t/platform/sdl2/Op
 - 강제 입력은 `Input::state`를 직접 읽는 코드(스위치, 퍼즐 판정)에는 닿지 않습니다. 인벤토리도 조작할 수 없습니다.
 - 프레임률에 따라 달라지는 문제(점프 높이, 잡기)는 30/60/120/144 Hz 네 가지로 모두 확인합니다.
 - Linux 빌드는 OpenGL ES 3(셰이더는 WebGL2와 같은 `#version 300 es`)로 돕니다. WebGL1(`#version 100`)에서 셰이더가 도는지는 `build.sh`에 `-D_GAPI_GLES2`를 주어 따로 빌드해 화면을 찍어 확인합니다(용암 셰이더를 이렇게 확인함).
-- GLES 3이 없는 GPU(라즈베리파이 3 이하의 VideoCore IV, `vc4`)에서는 GLES 2로 돕니다. KMS/DRM의 SDL은 창을 만들 때 요청한 GLES 버전의 EGL 설정을 찾으므로 창 생성부터 실패합니다(`"Can't window GBM/EGL surfaces on window creation."`). 그래서 창 생성과 컨텍스트 생성 둘 다 GLES 2로 다시 시도하고(`2fdbbbd`), 렌더러는 `SDL_GL_CONTEXT_MAJOR_VERSION`을 읽어 3D 텍스처(하늘 구름)를 끕니다. 초기화가 실패하면 SDL 오류를 찍고 종료합니다.
+- GLES 3이 없는 GPU(라즈베리파이 3 이하의 VideoCore IV, `vc4`)에서는 GLES 2로 돕니다. KMS/DRM의 SDL은 창을 만들 때 요청한 GLES 버전의 EGL 설정을 찾으므로 창 생성부터 실패합니다(`"Can't window GBM/EGL surfaces on window creation."`). 그래서 창 생성과 컨텍스트 생성 둘 다 GLES 2로 다시 시도하고(`2fdbbbd`), 렌더러는 `SDL_GL_CONTEXT_MAJOR_VERSION`을 읽어 3D 텍스처(하늘 구름)를 끕니다. `libGLESv2`는 GLES 2 컨텍스트에서도 `glGetStringi`를 내보내지만 `GL_NUM_EXTENSIONS`가 오류라 개수가 0으로 남으므로, 이때 `extSupport`는 `GL_EXTENSIONS` 문자열 하나를 읽습니다(전에는 모든 확장이 없는 것으로 나와 깊이 텍스처·NPOT·미분이 꺼지고 물 품질이 낮음에 묶였음). RG 텍스처와 `glInvalidateFramebuffer`는 GLES 3의 것이라 끄고, 부동소수점 타깃은 크기 없는 `GL_RGBA`를 씁니다. PC에서는 `MESA_GLES_VERSION_OVERRIDE=2.0`으로 시험하고, `MESA_EXTENSION_OVERRIDE`로 부동소수점 텍스처를 빼면 VideoCore IV와 같은 조건입니다(물 품질은 낮음). 초기화가 실패하면 SDL 오류를 찍고 종료합니다.
 
 ### 레벨·세이브 파일을 직접 읽기
 
