@@ -3394,7 +3394,7 @@ struct Level : IGame {
                    !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::BLOOD || entity.type == TR::Entity::FLAME || entity.type == TR::Entity::EXPLOSION))) {
             isModel = entity.modelIndex > 0;
             if (isModel) {
-                if (!mesh->models[controller->getModel()->index].geometry[mesh->transparent].count &&
+                if (!controller->hasGeometry(mesh) &&
                     !(entity.type == TR::Entity::CRYSTAL_PICKUP && mesh->transparent == 2)) return;
             } else {
                 if (level.spriteSequences[-(entity.modelIndex + 1)].transp != mesh->transparent) return;

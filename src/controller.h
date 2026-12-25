@@ -1639,6 +1639,19 @@ struct Controller {
     // it has fire, smoke or sparks of its own drawn along with its model (render() with the shader of the sprites)
     virtual bool hasPuffs() const { return false; }
 
+    // it has something to draw in the current pass (opaque, transparent, additive): a part of its model or of one put
+    // over it (the weapon Lara holds may have transparent faces, her body has none)
+    virtual bool hasGeometry(MeshBuilder *mesh) {
+        if (mesh->hasGeometry(getModel()->index))
+            return true;
+        if (layers) {
+            for (int i = 0; i < MAX_LAYERS; i++)
+                if (layers[i].mask && mesh->hasGeometry(layers[i].model))
+                    return true;
+        }
+        return false;
+    }
+
     virtual bool canFrustumCull() const {
         return true;
     }
