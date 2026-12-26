@@ -1877,6 +1877,16 @@ namespace GAPI {
         glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &c);
         return vec4(float(c.x), float(c.y), float(c.z), float(c.w)) * (1.0f / 255.0f);
     }
+
+#ifdef _GAPI_GLES
+    void copyPixels(int x, int y, int count, vec4 *colors) {
+        ubyte4 c[8];
+        ASSERT(count <= COUNT(c));
+        glReadPixels(x, y, count, 1, GL_RGBA, GL_UNSIGNED_BYTE, c);
+        for (int i = 0; i < count; i++)
+            colors[i] = vec4(float(c[i].x), float(c[i].y), float(c[i].z), float(c[i].w)) * (1.0f / 255.0f);
+    }
+#endif
 }
 
 #endif

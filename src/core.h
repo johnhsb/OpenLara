@@ -1430,6 +1430,13 @@ namespace Core {
         return GAPI::copyPixel(x, y);
     }
 
+#ifdef _GAPI_GLES
+    void copyPixels(int x, int y, int count, vec4 *colors) { // a row of pixels with one GPU sync
+        validateRenderState();
+        GAPI::copyPixels(x, y, count, colors);
+    }
+#endif
+
     void reset() {
         GAPI::resetState();
 

@@ -211,6 +211,13 @@ struct ShaderCache {
     }
 };
 
+// A tile based GPU has to finish the frame before its pixels can be read, so a whole probe with
+// 6 reads in one frame is a visible hitch there: render one face per frame and read the result later
+#if defined(_GAPI_GLES)
+    #define AMBIENT_SLICED
+    #define AMBIENT_READ_DELAY 3 // frames between the last face and the read, less than 6
+#endif
+
 struct AmbientCache {
     IGame     *game;
     TR::Level *level;
@@ -233,6 +240,14 @@ struct AmbientCache {
 
     Texture *textures[6 * 4]; // 64, 16, 4, 1 
 
+#ifdef AMBIENT_SLICED
+    Texture *results[2];    // final colors of the 6 faces in a row, one is rendered while the other waits for the read
+    int     resultIndex;
+    int     face;           // next face of tasks[0]
+    Cube    *readCube;
+    int     readDelay;
+#endif
+
     AmbientCache(IGame *game) : game(game), level(game->getLevel()), tasksCount(0) {
         items   = NULL;
         offsets = new int[level->roomsCount];
@@ -249,9 +264,21 @@ struct AmbientCache {
         for (int j = 0; j < 6; j++)
             for (int i = 0; i < 4; i++)
                 textures[j * 4 + i] = new Texture(64 >> (i << 1), 64 >> (i << 1), 1, FMT_RGBA, OPT_TARGET | OPT_NEAREST);
+    #ifdef AMBIENT_SLICED
+        for (int i = 0; i < 2; i++)
+            results[i] = new Texture(8, 1, 1, FMT_RGBA, OPT_TARGET | OPT_NEAREST);
+        resultIndex = 0;
+        face        = 0;
+        readCube    = NULL;
+        readDelay   = 0;
+    #endif
     }
 
     ~AmbientCache() {
+    #ifdef AMBIENT_SLICED
+        delete results[0];
+        delete results[1];
+    #endif
         delete[] items;
         delete[] offsets;
         for (int i = 0; i < 6 * 4; i++)
@@ -269,22 +296,16 @@ struct AmbientCache {
         task.cube->status = Cube::WAIT;
     }
 
-    void renderAmbient(int room, int sector, vec4 *colors) {
-        PROFILE_MARKER("PASS_AMBIENT");
-                
+    vec3 getProbePos(int room, int sector) {
         TR::Room &r = level->rooms[room];
         TR::Room::Sector &s = r.sectors[sector];
             
-        vec3 pos = vec3(float((sector / r.zSectors) * 1024 + 512 + r.info.x), 
-                        float(max((s.floor - 2) * 256, (s.floor + s.ceiling) * 256 / 2)),
-                        float((sector % r.zSectors) * 1024 + 512 + r.info.z));
+        return vec3(float((sector / r.zSectors) * 1024 + 512 + r.info.x),
+                    float(max((s.floor - 2) * 256, (s.floor + s.ceiling) * 256 / 2)),
+                    float((sector % r.zSectors) * 1024 + 512 + r.info.z));
+    }
 
-        Core::setClearColor(vec4(0, 0, 0, 1));
-
-        // first pass - render environment from position (room geometry & static meshes)
-        game->renderEnvironment(room, pos, textures, 4);
-
-        // second pass - downsample it
+    void beginDownsample() {
         Core::setDepthTest(false);
 
         mat4 mProj, mView;
@@ -293,6 +314,56 @@ struct AmbientCache {
         mProj.scale(vec3(1.0f / 32767.0f));
         Core::setViewProj(mView, mProj);
         game->setShader(Core::passFilter, Shader::FILTER_DOWNSAMPLE);
+    }
+
+#ifdef AMBIENT_SLICED
+    void renderAmbientFace(int room, int sector, int face) {
+        PROFILE_MARKER("PASS_AMBIENT");
+
+        Core::setClearColor(vec4(0, 0, 0, 1));
+
+        game->renderEnvironment(room, getProbePos(room, sector), textures, 4, Core::passAmbient, face);
+
+        beginDownsample();
+
+        for (int i = 1; i < 4; i++) {
+            Core::active.shader->setParam(uParam, vec4(1.0f / ((64 >> (i << 1)) << 2), 0.0f, 0.0f, 0.0f));
+
+            if (i < 3) {
+                Core::setTarget(textures[face * 4 + i], NULL, RT_STORE_COLOR);
+            } else { // the last one goes to its pixel of the row
+                Core::setTarget(results[resultIndex], NULL, (face ? RT_LOAD_COLOR : RT_CLEAR_COLOR) | RT_STORE_COLOR);
+                Core::validateRenderState(); // clear the whole row
+                Core::setViewport(face, 0, 1, 1);
+                Core::setScissor(Core::viewport);
+            }
+            Core::validateRenderState();
+            textures[face * 4 + i - 1]->bind(sDiffuse);
+            game->getMesh()->renderQuad();
+        }
+
+        Core::setDepthTest(true);
+        Core::setClearColor(vec4(0, 0, 0, 0));
+    }
+
+    void readResult() {
+        Core::setTarget(results[resultIndex ^ 1], NULL, RT_LOAD_COLOR);
+        Core::validateRenderState();
+        Core::copyPixels(0, 0, 6, readCube->colors);
+        readCube->status = Cube::READY;
+        readCube = NULL;
+    }
+#else
+    void renderAmbient(int room, int sector, vec4 *colors) {
+        PROFILE_MARKER("PASS_AMBIENT");
+
+        Core::setClearColor(vec4(0, 0, 0, 1));
+
+        // first pass - render environment from position (room geometry & static meshes)
+        game->renderEnvironment(room, getProbePos(room, sector), textures, 4);
+
+        // second pass - downsample it
+        beginDownsample();
 
         for (int i = 1; i < 4; i++) {
             int size = 64 >> (i << 1);
@@ -318,8 +389,14 @@ struct AmbientCache {
         Core::setDepthTest(true);
         Core::setClearColor(vec4(0, 0, 0, 0));
     }
+#endif
 
     void processQueue() {
+    #ifdef AMBIENT_SLICED
+        if (readCube && --readDelay == 0)
+            readResult();
+    #endif
+
         if (!tasksCount)
             return;
 
@@ -327,9 +404,16 @@ struct AmbientCache {
 
         // Time-slice ambient cubemap probes to 1 per frame to avoid multi-readback frame spikes
         Task task = tasks[0];
-        for (int i = 1; i < tasksCount; i++)
-            tasks[i - 1] = tasks[i];
-        tasksCount--;
+    #ifdef AMBIENT_SLICED
+        bool isLast = face == 5;
+    #else
+        bool isLast = true;
+    #endif
+        if (isLast) {
+            for (int i = 1; i < tasksCount; i++)
+                tasks[i - 1] = tasks[i];
+            tasksCount--;
+        }
 
         bool needFlip = task.flip != level->state.flags.flipped;
 
@@ -341,10 +425,23 @@ struct AmbientCache {
             sector -= r.xSectors * r.zSectors;
         }
 
+    #ifdef AMBIENT_SLICED
+        renderAmbientFace(task.room, sector, face);
+        if (needFlip) game->flipMap(false);
+
+        if (isLast) {
+            readCube     = task.cube;
+            readDelay    = AMBIENT_READ_DELAY;
+            resultIndex ^= 1;
+            face         = 0;
+        } else
+            face++;
+    #else
         renderAmbient(task.room, sector, &task.cube->colors[0]);
         if (needFlip) game->flipMap(false);
 
         task.cube->status = Cube::READY;
+    #endif
     }
 
     Cube* getAmbient(int roomIndex, int x, int z) {
