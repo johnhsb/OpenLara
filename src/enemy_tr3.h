@@ -2964,6 +2964,9 @@ struct LizardMan : Enemy {
 #define PUNA_SUMMON_COUNT       90
 #define PUNA_BEAM_RANGE         20480.0f
 #define PUNA_BEAM_PARTS         32                          // it leaves room for three ticks of them
+#define PUNA_SHIELD_RINGS       5
+#define PUNA_SHIELD_PARTS       8                           // points of a ring
+#define PUNA_SHIELD_SPRITE      18                          // of MISC_SPRITES, 8 frames
 
 struct Puna : Enemy {
 
@@ -2990,10 +2993,21 @@ struct Puna : Enemy {
     vec3  beamTarget;
     Puffs puffs;
 
+    // the shield is not to be seen but where it was hit (TribeBossShield): 5 rings of points around the throne, the light
+    // of a hit is on the nearest one and the four next to it
+    struct ShieldPoint {
+        vec3 pos, color, fade; // from the origin of Puna; the light and how much of it goes a tick
+    } shield[PUNA_SHIELD_RINGS][PUNA_SHIELD_PARTS];
+    float shieldTick;
+    int   shieldFrame;
+    bool  shieldLit;
+
     Puna(IGame *game, int entity) : Enemy(game, entity, PUNA_HP, PUNA_RADIUS, 50.0f, 1.0f),
         attackFlag(false), shieldOn(true), exploded(false), summoned(false),
-        attackHeadCount(0), summonSide(0), lizmanIdx(-1), attackCount(0), deathShake(0.0f), beamTarget(0.0f) {
+        attackHeadCount(0), summonSide(0), lizmanIdx(-1), attackCount(0), deathShake(0.0f), beamTarget(0.0f),
+        shieldTick(0.0f), shieldFrame(0), shieldLit(false) {
         ai = AI_FIXED;
+        initShield();
         puffs.init(level);
         int myRoom = getRoomIndex();
         for (int i = 0; i < level->entitiesBaseCount; i++) {
@@ -3006,13 +3020,132 @@ struct Puna : Enemy {
     }
 
     virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
-        if (shieldOn && health > 0.0f) {
-            // Deflected by Puna's energy shield
-            game->addEntity(TR::Entity::RICOCHET, getRoomIndex(), pos - vec3(0.0f, 512.0f, 0.0f));
+        if (deflectsShot(enemy, hitType)) { // not a bullet, they ask before: a grenade, a rocket or a harpoon
+            vec3 dir = enemy ? enemy->pos - pos : getDir();
+            dir.y = 0.0f;
+            onDeflect(pos + vec3(0.0f, -832.0f, 0.0f) + dir.normal() * 400.0f, hitType == TR::HIT_EXPLOSION ? TR::Entity::GRENADE : TR::Entity::HARPOON);
             game->playSound(TR::SND_RICOCHET, pos, Sound::PAN);
             return;
         }
         Enemy::hit(damage, enemy, hitType);
+    }
+
+    virtual bool deflectsShot(Controller *attacker, TR::HitType hitType = TR::HIT_DEFAULT) {
+        return shieldOn && health > 0.0f;
+    }
+
+    void initShield() {
+        static const float radius[PUNA_SHIELD_RINGS] = {   400.0f,   800.0f, 1000.0f, 1000.0f, 950.0f };
+        static const float height[PUNA_SHIELD_RINGS] = { -1536.0f, -1280.0f, -832.0f, -384.0f,   0.0f };
+        for (int i = 0; i < PUNA_SHIELD_RINGS; i++)
+            for (int j = 0; j < PUNA_SHIELD_PARTS; j++) {
+                float a = j * PI2 / PUNA_SHIELD_PARTS;
+                shield[i][j].pos   = vec3(sinf(a) * radius[i], height[i], cosf(a) * radius[i]);
+                shield[i][j].color = shield[i][j].fade = vec3(0.0f);
+            }
+    }
+
+    // the stronger the weapon the brighter, a weak one adds to the light there is (FindClosestShieldPoint)
+    void lightShield(ShieldPoint &p, float light, float step, bool explosion) {
+        p.color = vec3(min(p.color.x + step, light), min(p.color.y + step, light), min(p.color.z + step, light));
+        p.fade  = vec3(float((rand() & 7) + 8), float((rand() & 7) + 8), float((rand() & 7) + 8)) * (explosion ? 0.5f : 1.0f);
+    }
+
+    virtual bool onDeflect(const vec3 &point, TR::Entity::Type weapon) {
+        bool  explosion = weapon == TR::Entity::GRENADE || weapon == TR::Entity::ROCKET;
+        float light;
+        switch (weapon) {
+            case TR::Entity::PISTOLS :
+            case TR::Entity::UZIS    : light = 144.0f; break;
+            case TR::Entity::SHOTGUN :
+            case TR::Entity::MP5     : light = 192.0f; break;
+            default                  : light = explosion ? 224.0f : 200.0f;
+        }
+        float step = light < 200.0f ? light * 0.25f : 255.0f;
+
+        const int ring = 2; // the one in the middle
+        int part = 0;
+        for (int j = 1; j < PUNA_SHIELD_PARTS; j++)
+            if ((pos + shield[ring][j].pos - point).length2() < (pos + shield[ring][part].pos - point).length2())
+                part = j;
+
+        lightShield(shield[ring][part], light, step, explosion);
+        lightShield(shield[ring][(part + 1) % PUNA_SHIELD_PARTS], light * 0.5f, step * 0.5f, explosion);
+        lightShield(shield[ring][(part + PUNA_SHIELD_PARTS - 1) % PUNA_SHIELD_PARTS], light * 0.5f, step * 0.5f, explosion);
+        lightShield(shield[ring - 1][part], light * 0.5f, step * 0.5f, explosion);
+        lightShield(shield[ring + 1][part], light * 0.5f, step * 0.5f, explosion);
+        shieldLit = true;
+
+        for (int i = 0; i < 7; i++) // TriggerElectricSparks
+            puffs.add(point, vec3((randf() - 0.5f) * 32.0f, (randf() - 0.5f) * 16.0f, (randf() - 0.5f) * 32.0f),
+                      vec3(255.0f), vec3(255.0f, float((rand() & 127) + 64), 0.0f), 16.0f, 40.0f, 16, 0.47f, 1.0f / 16.0f);
+        return true;
+    }
+
+    void updateShield() {
+        shieldTick += Core::deltaTime * 30.0f;
+        while (shieldTick >= 1.0f) {
+            shieldTick -= 1.0f;
+            shieldFrame++;
+            shieldLit = false;
+            for (int i = 1; i < PUNA_SHIELD_RINGS - 1; i++)
+                for (int j = 0; j < PUNA_SHIELD_PARTS; j++) {
+                    ShieldPoint &p = shield[i][j];
+                    p.color = vec3(max(0.0f, p.color.x - p.fade.x), max(0.0f, p.color.y - p.fade.y), max(0.0f, p.color.z - p.fade.z));
+                    shieldLit |= p.color.length2() > 0.0f;
+                }
+        }
+    }
+
+    void renderShield(MeshBuilder *mesh) {
+        if (!shieldLit || puffs.seq < 0) return;
+        const TR::SpriteSequence &s = level->spriteSequences[puffs.seq];
+        if (s.sCount < PUNA_SHIELD_SPRITE + 8) return;
+
+        vec3 origin = pos - Core::viewPos.xyz();
+        if (max(fabsf(origin.x), max(fabsf(origin.y), fabsf(origin.z))) > 30000.0f) return;
+
+        for (int i = 0; i < PUNA_SHIELD_RINGS - 1; i++)
+            for (int j = 0; j < PUNA_SHIELD_PARTS; j++) {
+                int k = (j + 1) % PUNA_SHIELD_PARTS;
+                const ShieldPoint *p[4] = { &shield[i][j], &shield[i][k], &shield[i + 1][k], &shield[i + 1][j] };
+                short3  q[4];
+                Color32 c[4];
+                bool    lit = false;
+                for (int n = 0; n < 4; n++) {
+                    vec3 v = origin + p[n]->pos;
+                    q[n] = short3(int16(v.x), int16(v.y), int16(v.z));
+                    c[n] = Color32(uint8(p[n]->color.x * 0.5f), uint8(p[n]->color.y * 0.5f), uint8(p[n]->color.z * 0.5f), 255); // as the puffs
+                    lit |= p[n]->color.length2() > 0.0f;
+                }
+                if (lit)
+                    mesh->addDynSpriteQuad(s.sStart + PUNA_SHIELD_SPRITE + ((i + (shieldFrame >> 1)) & 7), q, c);
+            }
+    }
+
+    // the fight goes on where it was after loading a game, the original saves all of it (bossdata)
+    virtual bool getSaveData(SaveEntity &data) {
+        Enemy::getSaveData(data);
+        data.extraSize = sizeof(data.extra.monkey);
+        data.extra.monkey.held = uint16((attackFlag ? 1 : 0) | (summoned ? 2 : 0) | (summonSide << 2) | (attackHeadCount << 4));
+        data.extra.monkey.ai   = uint16(attackCount);
+        return true;
+    }
+
+    virtual void setSaveData(const SaveEntity &data) {
+        Enemy::setSaveData(data);
+        if (data.extraSize < sizeof(data.extra.monkey)) // a save from before it kept these
+            return;
+        int value       = data.extra.monkey.held;
+        attackFlag      = (value & 1) != 0;
+        summoned        = (value & 2) != 0;
+        summonSide      = (value >> 2) & 3;
+        attackHeadCount = (value >> 4) & 7;
+        attackCount     = data.extra.monkey.ai;
+    }
+
+    static vec3 getSummonPos(int side) { // 1 or 2
+        return vec3(61952.0f, -5376.0f, side == 2 ? 52736.0f : 62976.0f);
     }
 
     LizardMan* getLizardMan() {
@@ -3023,13 +3156,9 @@ struct Puna : Enemy {
         LizardMan *lm = getLizardMan();
         if (!lm)
             return;
-        static const vec3 summonCoords[2] = {
-            vec3(61952.0f, -5376.0f, 62976.0f),
-            vec3(61952.0f, -5376.0f, 52736.0f)
-        };
-        int side = (summonSide == 2) ? 1 : 0;
-        lm->pos             = summonCoords[side];
-        lm->angle           = vec3(0.0f, side == 0 ? -PI : 0.0f, 0.0f);
+        vec3 p = getSummonPos(summonSide);
+        lm->pos             = p;
+        lm->angle           = vec3(0.0f, summonSide == 2 ? 0.0f : -PI, 0.0f);
         lm->roomIndex       = getRoomIndex();
         lm->health          = LIZMAN_HP;
         lm->flags.invisible = false;
@@ -3038,7 +3167,7 @@ struct Puna : Enemy {
         lm->animation.setAnim(0);
         lm->updateZone();
         lm->activate(); // puts it in the list of the active ones, its state must not be set before
-        game->addEntity(TR::Entity::SMOKE, getRoomIndex(), summonCoords[side]);
+        game->addEntity(TR::Entity::SMOKE, getRoomIndex(), p);
     }
 
     // the lightning out of the mask of Puna goes on through its target to the wall behind it, it is the death of Lara in
@@ -3078,14 +3207,16 @@ struct Puna : Enemy {
     virtual void update() {
         Enemy::update();
         puffs.update();
+        updateShield();
     }
 
-    virtual bool hasPuffs() const { return puffs.count > 0; }
+    virtual bool hasPuffs() const { return puffs.count > 0 || shieldLit; }
 
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
-        if (type == Shader::SPRITE)
+        if (type == Shader::SPRITE) {
+            renderShield(mesh);
             puffs.render(level, mesh);
-        else
+        } else
             Enemy::render(frustum, mesh, type, caustics);
     }
 
@@ -3135,14 +3266,10 @@ struct Puna : Enemy {
                         return STATE_BEAM;
                     }
                 } else {
-                    static const vec3 summonCoords[2] = {
-                        vec3(61952.0f, -5376.0f, 62976.0f),
-                        vec3(61952.0f, -5376.0f, 52736.0f)
-                    };
                     static const float summonYaw[2] = { 57344.0f * (PI * 2.0f / 65536.0f), 40960.0f * (PI * 2.0f / 65536.0f) };
                     if (!summonSide) {
-                        float d0 = (target->pos - summonCoords[0]).length2();
-                        float d1 = (target->pos - summonCoords[1]).length2();
+                        float d0 = (target->pos - getSummonPos(1)).length2();
+                        float d1 = (target->pos - getSummonPos(2)).length2();
                         summonSide = (d0 > d1) ? 1 : 2;
                     }
                     int idx = summonSide - 1;
@@ -3151,7 +3278,6 @@ struct Puna : Enemy {
                         angle.y += diff / 16.0f;
                     } else {
                         angle.y         = summonYaw[idx];
-                        beamTarget      = summonCoords[idx];
                         shieldOn        = false;
                         attackHeadCount = 0;
                         return STATE_SUMMON;
@@ -3162,6 +3288,8 @@ struct Puna : Enemy {
             case STATE_BEAM : // its animation ends it
                 shieldOn     = false;
                 attackCount += 3;
+                if (beamTarget.length2() == 0.0f) // the game was loaded
+                    beamTarget = target->getJoint(0).pos;
                 if (attackCount > PUNA_BEAM_COUNT) {
                     if (attackCount <= PUNA_BEAM_COUNT + 3)
                         game->playSound(TR::SND_EXPLOSION, pos, Sound::PAN);
@@ -3171,6 +3299,8 @@ struct Puna : Enemy {
 
             case STATE_SUMMON :
                 shieldOn     = false;
+                if (summonSide)
+                    beamTarget = getSummonPos(summonSide);
                 attackCount += attackCount < PUNA_BEAM_COUNT ? 2 : 3;
                 if (attackCount >= PUNA_BEAM_COUNT && attackCount <= PUNA_BEAM_END)
                     beam(false);

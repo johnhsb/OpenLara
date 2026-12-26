@@ -174,6 +174,9 @@ struct Character : Controller {
     virtual bool hasWeaponDrawn() { return false; }
     virtual bool deflectsShot(Controller *attacker, TR::HitType hitType = TR::HIT_DEFAULT) { return false; }
 
+    // a bullet it has deflected, false for the usual ricochet
+    virtual bool onDeflect(const vec3 &point, TR::Entity::Type weapon) { return false; }
+
     virtual void  updateVelocity()      {}
     virtual void  updatePosition()      {}
     virtual Stand getStand()            { return stand; }

@@ -1802,9 +1802,11 @@ struct Lara : Character {
                 Character *target = (Character*)arm->target;
                 hit -= d * 64.0f;
                 if (target->deflectsShot(this)) {
-                    Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, room, hit);
-                    if (spark && (level->version & TR::VER_TR3))
-                        spark->velocity = -d;
+                    if (!target->onDeflect(hit, wpnCurrent)) {
+                        Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, room, hit);
+                        if (spark && (level->version & TR::VER_TR3))
+                            spark->velocity = -d;
+                    }
                     float dist = (hit - p).length();
                     if (dist < nearDist) {
                         nearPos  = hit;
@@ -1814,7 +1816,7 @@ struct Lara : Character {
                     hits++;
                     TR::Entity::Type type = arm->target->getEntity().type;
                     target->hit(wpnGetDamage(), this);
-                    if (type != TR::Entity::SCION_TARGET && type != TR::Entity::ASSAULT_TARGET)
+                    if (type != TR::Entity::SCION_TARGET && type != TR::Entity::ASSAULT_TARGET && type != TR::Entity::ENEMY_PUNA)
                         game->addEntity(TR::Entity::BLOOD, room, hit);
                 }
             } else {

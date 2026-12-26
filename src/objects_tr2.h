@@ -3137,8 +3137,10 @@ struct Projectile : Controller {
         }
 
         if (target) {
+            bool blood = !target->deflectsShot(owner) && target->getEntity().type != TR::Entity::ENEMY_PUNA; // Puna doesn't bleed
             target->hit(damage, owner);
-            game->addEntity(TR::Entity::BLOOD, getRoomIndex(), pos);
+            if (blood)
+                game->addEntity(TR::Entity::BLOOD, getRoomIndex(), pos);
             game->removeEntity(this);
             return;
         }
