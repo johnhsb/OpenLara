@@ -828,7 +828,7 @@ struct Level : IGame {
         Core::basis.identity();
     }
 
-    virtual void renderEnvironment(int roomIndex, const vec3 &pos, Texture **targets, int stride = 0, Core::Pass pass = Core::passAmbient) {
+    virtual void renderEnvironment(int roomIndex, const vec3 &pos, Texture **targets, int stride = 0, Core::Pass pass = Core::passAmbient, int face = -1) {
         #ifdef FFP
             return;
         #endif
@@ -854,8 +854,9 @@ struct Level : IGame {
         int16 rIndex = roomIndex;
         level.getSector(rIndex, pos); // fix room index for overlapped blocks
 
-    // render level into cube faces or texture images
+    // render level into cube faces or texture images (all of them, or the given one)
         for (int i = 0; i < 6; i++) {
+            if (face != -1 && face != i) continue;
             setupCubeCamera(pos, i);
             Core::pass = pass;
             if (targets[0]->opt & OPT_CUBEMAP) {
