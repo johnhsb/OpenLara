@@ -3202,6 +3202,7 @@ namespace TR {
             int lava;
             int climb;
             int monkey;
+            int hole;           // the open half of a floor split on its diagonal, over a room no creature walks in
             int mine;           // where the rails of the mine carts of TR3 turn: 1 - left, 2 - right, 3 - they stop
             int trigCmdCount;
             Trigger::Type trigger;
@@ -7093,6 +7094,12 @@ namespace TR {
             return room.sectors[sectorIndex = (x * room.zSectors + z)];
         }
         
+        bool isSplitPortal(const Room::Sector *sector) const { // one half of the floor is solid, the other is open to the room below
+            if (!sector || !sector->floorIndex) return false;
+            int func = floors[sector->floorIndex].cmd.func;
+            return func >= FloorData::FLOOR_NW_SE_PORTAL_SE && func <= FloorData::FLOOR_NE_SW_PORTAL_NE;
+        }
+
         bool isSolidFloorTriangle(const Room::Sector *sector, int x, int z) const {
             if (!sector || !sector->floorIndex) return false;
             int func = floors[sector->floorIndex].cmd.func;

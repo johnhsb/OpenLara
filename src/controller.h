@@ -296,6 +296,7 @@ struct Controller {
         while (sBelow->roomBelow != TR::NO_ROOM && !level->isSolidFloorTriangle(sBelow, x, z))
             sBelow = &level->getSector(sBelow->roomBelow, x, z, dx, dz);
         info.floor = float(256 * sBelow->floor);
+        info.hole  = sBelow != &s && sBelow->boxIndex == TR::NO_BOX && level->isSplitPortal(&s);
 
         parseFloorData(info, sBelow->floorIndex, dx, dz);
 
