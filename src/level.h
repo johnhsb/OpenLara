@@ -3716,6 +3716,8 @@ struct Level : IGame {
                 updateBodies();
 
                 waterFX.update();
+                if (waterCache && hasRapidsMist())
+                    rapidsMist.updateDrops(this, camera->eye.pos);
 
                 Controller *c = Controller::first;
                 while (c) {

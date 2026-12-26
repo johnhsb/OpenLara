@@ -616,6 +616,7 @@ vec3 calcNormal(vec2 tc, float base) {
 			float n  = mistFbm(uv * 1.7 + vec2(vMist.z * 32.0, t * 0.35 + vMist.z * 71.0));
 			a    = (1.0 - smoothstep(0.1, 0.95, length(uv + (n - 0.5) * 0.7))) * smoothstep(0.2, 0.75, n);
 			a   *= smoothstep(-1.0, -0.2, uv.y); // the water would cut the bottom of it
+			a   *= 1.0 - smoothstep(0.65, 1.0, max(abs(uv.x), uv.y)); // the noise may move it over the sides of the quad
 			luma = 0.72 + 0.35 * n + 0.1 * uv.y;
 		} else {
 			float h = vMist.z;
