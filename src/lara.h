@@ -6257,7 +6257,7 @@ struct Lara : Character {
             if (h <= -850.0f || h >= -650.0f || info.floor - info.ceiling < LARA_HEIGHT - 256)
                 return false;
         }
-        return !hitStatic(pos, LARA_HEIGHT);
+        return !hitStaticHang();
     }
 
     // TR3: the end of the way back off a crawlspace, she takes the ledge as from the reach (M_CrawlToClimb of TRX)
