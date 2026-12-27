@@ -9,9 +9,12 @@
 // out in the open, in the rooms of the wind flag, and stop at the floor, under a ceiling and in water. The rain of
 // the jungle, Madubu Gorge, Thames Wharf and Lud's Gate, the snow of Antarctica and the Meteorite Cavern.
 // The drops are streaks in the world turned to the camera (thicker near it), the flakes small squares; the original
-// draws them as lines and dots of the screen. They move a tick of the game (1/30 s) at a time, drawn in between.
+// draws them as lines and dots of the screen. They move a tick at a time, drawn in between.
 
-#define WEATHER_TICK        (1.0f / 30.0f)
+// The rain falls twice as fast as in the original: there are a few drops only, drawn in between the ticks, so the eye
+// follows each of them, and at the speed of the original they look like snow
+#define WEATHER_RAIN_TICK   (1.0f / 60.0f)
+#define WEATHER_SNOW_TICK   (1.0f / 30.0f)  // a tick of the game
 #define WEATHER_RAIN_MAX    60      // a drizzle
 #define WEATHER_SNOW_MAX    40      // about as thin as the rain
 #define WEATHER_SPLASH_MAX  128
@@ -223,6 +226,10 @@ struct Weather {
         s.age = 0.0f;
     }
 
+    float getTick() const {
+        return type == RAIN ? WEATHER_RAIN_TICK : WEATHER_SNOW_TICK;
+    }
+
     float getRadius() const {
         return type == RAIN ? WEATHER_RAIN_RADIUS : WEATHER_SNOW_RADIUS;
     }
@@ -387,14 +394,15 @@ struct Weather {
 
         center = base;
 
+        float step = getTick();
         timer += Core::deltaTime;
         int ticks = 0;
-        while (timer >= WEATHER_TICK && ticks < 4) {
-            timer -= WEATHER_TICK;
+        while (timer >= step && ticks < 4) {
+            timer -= step;
             tick(cam);
             ticks++;
         }
-        if (timer >= WEATHER_TICK)
+        if (timer >= step)
             timer = 0.0f;
     }
 
@@ -414,7 +422,8 @@ struct Weather {
         if (!isActive() || type != RAIN)
             return;
 
-        float t = clamp(timer / WEATHER_TICK, 0.0f, 1.0f);
+        float t = clamp(timer / getTick(), 0.0f, 1.0f);
+        float pixel = 1.0f / (Core::mProj.e11 * max(1, int(Core::viewportDef.w))); // half a pixel at the distance of 1, thinner the streak breaks up
 
         {
             for (int i = 0; i < WEATHER_RAIN_MAX; i++) {
@@ -437,7 +446,7 @@ struct Weather {
                 vec3 side = (b - a).cross(mid);
                 float len = side.length();
                 if (len < 1e-3f) continue;
-                side = side * (max(1.5f, dist * 0.0011f) / len);
+                side = side * (max(0.7f, dist * max(0.0006f, pixel)) / len);
 
                 uint8 c0 = uint8(clamp(fade * WEATHER_RAIN_BRIGHT, 0.0f, 255.0f));
                 Color32 top(0, 0, 0, 255); // the tail fades out, the drop at the bottom is a dim grey blue (added to the scene)
@@ -455,7 +464,7 @@ struct Weather {
         if (!isActive())
             return;
 
-        float t = clamp(timer / WEATHER_TICK, 0.0f, 1.0f);
+        float t = clamp(timer / getTick(), 0.0f, 1.0f);
 
         if (type == RAIN) {
             for (int i = 0; i < WEATHER_SPLASH_MAX; i++) {
