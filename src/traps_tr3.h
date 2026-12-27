@@ -408,7 +408,15 @@ struct CleanerRobot : TrapTR3 {
         vec3  p    = from + dirOf(yaw) * 1024.0f;
         int16 room = getRoomIndex();
         TR::Room::Sector *s = level->getSector(room, p);
-        return s && level->getFloor(s, p) == from.y;
+        return s && level->getFloor(s, p) == from.y && !isTaken(p);
+    }
+
+    // between two sectors both of them, from the time it is set off
+    virtual bool isTaking(const vec3 &p) {
+        if (flags.active != TR::ACTIVE)
+            return false;
+        vec3 d = dirOf(fromYaw) * 511.0f;
+        return isSameSector(p, from) || (!(fromYaw & 0x3FFF) && (isSameSector(p, from + d) || isSameSector(p, from - d)));
     }
 
     virtual void tick() {

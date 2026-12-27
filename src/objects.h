@@ -1127,6 +1127,11 @@ struct Block : Controller {
         s.floor += rise ? -4 : 4;
     }
 
+    // moving, the sector it leaves and the one it goes to
+    virtual bool isTaking(const vec3 &p) {
+        return state != STATE_STAND && (isSameSector(p, pos) || isSameSector(p, pos + getDir() * (state == STATE_PUSH ? 1024.0f : -1024.0f)));
+    }
+
     bool doMove(bool push) {
     // check floor height of next floor
         vec3 dir = getDir() * (push ? 1024.0f : -1024.0f);
@@ -1136,6 +1141,9 @@ struct Block : Controller {
         getFloorInfo(getRoomIndex(), p, info);
 
         if ((info.slantX | info.slantZ) || info.floor != pos.y || info.floor - info.ceiling < 1024)
+            return false;
+
+        if (isTaken(p))
             return false;
 
         // check for trapdoor

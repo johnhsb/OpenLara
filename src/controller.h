@@ -705,6 +705,28 @@ struct Controller {
         return !flags.reverse;
     }
 
+    // TR3: a block on the move and the cleaning robot keep out of the sectors of each other (FLOOR_INFO::stopper of the
+    // original), they tell them by where they are, so nothing is to be kept for a saved game
+    virtual bool isTaking(const vec3 &p) {
+        return false;
+    }
+
+    bool isTaken(const vec3 &p) {
+        if (!(level->version & TR::VER_TR3))
+            return false;
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            Controller *c = (Controller*)e.controller;
+            if (c && c != this && (e.isBlock() || e.type == TR::Entity::CLEANER_ROBOT) && fabsf(c->pos.y - p.y) < 512.0f && c->isTaking(p))
+                return true;
+        }
+        return false;
+    }
+
+    static bool isSameSector(const vec3 &a, const vec3 &b) {
+        return (int(a.x) >> 10) == (int(b.x) >> 10) && (int(a.z) >> 10) == (int(b.z) >> 10);
+    }
+
     virtual bool isCollider() {
         const TR::Entity &e = getEntity();
         return e.isEnemy() ||
