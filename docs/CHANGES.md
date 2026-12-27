@@ -67,6 +67,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 ### Jumping & Ledge Grabbing
 - **Jump height**: The original adds one tick (1/30 s) of gravity before moving. Compensated high-frame-rate displacement so jumps follow the exact original trajectory at any refresh rate instead of climbing ~4% higher
 - **Ledge grab**: Grabs only on the tick the hands cross the ledge; removed snapping upward from below the ledge
+- **Head room for a ledge**: A ledge is caught only with free space over her own place too, as in the original; under a grating that goes on over the next sector she took its top there for a ledge and climbed up through it (London in TR3)
 - **Take-off**: Take-off animations maintain height past ledge edges and when started on a downward slope until the jump command executes (preventing the 125+ drop before liftoff in *Bartoli's Hideout*)
 - Jumps hitting a ceiling start falling slowly (`velocity.y = 1`), and airborne room resolution uses mid-body height
 - Hanging and pulling up across stacked rooms, steep ledges, low ceilings, and room-border ledges
