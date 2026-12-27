@@ -2715,7 +2715,8 @@ struct TR3Fan : Controller {
 
     virtual void update() {
         bool isLarge = (getEntity().type == TR::Entity::TR3_FAN);
-        bool active  = (flags.active == TR::ACTIVE) && !flags.invisible;
+    // a one-shot trigger spends it, it slows down for good and is harmless (as in the original, IFL_INVISIBLE is that flag there)
+        bool active  = (flags.active == TR::ACTIVE) && !flags.once;
 
         if (active) {
             animation.setState(0);
