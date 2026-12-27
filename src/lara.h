@@ -123,6 +123,8 @@ static void laraStartGive(const char *arg) {
 #define LARA_MAX_OXYGEN     60.0f
 
 #define LARA_HANG_OFFSET    724
+#define LARA_HEIGHT_JUMP    870.0f  // how tall she counts jumping straight up, LARA_HEIGHT on a jump forward (as in the original)
+#define LARA_HEAD_SPACE     384.0f  // the free space over it she needs to catch a ledge
 #define LARA_HEIGHT         762
 #define LARA_HEIGHT_WATER   400
 #define LARA_HEIGHT_DUCK    400     // ducking and on all fours (TR3)
@@ -4192,6 +4194,15 @@ struct Lara : Character {
                     float h1 = floor - hands;                                                    // > 0 with the hands above the edge
                     float h2 = h1 + (velocity.y < 0.0f ? min(velocity.y, -1.0f) : max(velocity.y, 1.0f)); // a frame (1/30 s) on
                     catchEdge = !((h1 < 0.0f && h2 < 0.0f) || (h1 > 0.0f && h2 > 0.0f));
+
+                // a ceiling over her own place too close to her head (mid_ceiling of the original) keeps her from it: under a
+                // platform that goes on over the next sector she took its top there for a ledge and climbed up through it
+                    if (catchEdge) {
+                        TR::Level::FloorInfo info;
+                        getFloorInfo(getRoomIndex(), opos, info);
+                        if (info.ceiling - (opos.y - (state == STATE_UP_JUMP ? LARA_HEIGHT_JUMP : LARA_HEIGHT)) > -LARA_HEAD_SPACE)
+                            catchEdge = false;
+                    }
 
                 // a solid static mesh in her body where she would hang keeps her from catching it (hit_static of the original)
                     if (catchEdge && hitStatic(vec3(pos.x, floor + LARA_HANG_OFFSET, pos.z), LARA_HEIGHT))
