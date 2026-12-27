@@ -8035,7 +8035,7 @@ struct Lara : Character {
     // a push out of a creature may be long enough to take her past the edge of a sector in one go
     bool canPushTo(const vec3 &offset) {
         float len = offset.length();
-        if (stand != STAND_GROUND || len < EPS)
+        if ((stand != STAND_GROUND && stand != STAND_AIR) || len < EPS)
             return true;
 
         vec3 dir = offset * (1.0f / len);
@@ -8075,6 +8075,7 @@ struct Lara : Character {
             if (!controller || controller->flags.invisible || !controller->isCollider()) continue;
 
             if (e.type == TR::Entity::TRAP_DOOR_1 || e.type == TR::Entity::TRAP_DOOR_2) continue;
+            if (e.type == TR::Entity::TRAP_FLOOR || e.type == TR::Entity::TRAP_BOARDS) continue; // a floor to stand on, it has no sides to push her with (as in the original)
 
             Dragon *dragon = dragonOf(e, controller);
             if (dragon && (!dragon->isDown() && dragon->health <= 0.0f)) continue; // melted away
