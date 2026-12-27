@@ -3906,14 +3906,21 @@ struct Level : IGame {
             waterFX.stopSound();
     }
 
-    // the weather falls around a block over Lara, around the camera where it's fixed
+    // the snow falls around a block over Lara, around the camera where it's fixed, the rain in the view of the camera
     void updateWeather() {
-        if (!player || !camera) {
-            weather.update(vec3(0.0f), vec3(0.0f));
+        if (!player || !camera)
             return;
-        }
         vec3 base = (camera->mode == Camera::MODE_STATIC || camera->mode == Camera::MODE_CUTSCENE) ? camera->eye.pos : player->pos - vec3(0.0f, 512.0f, 0.0f);
-        weather.update(base - vec3(0.0f, 1024.0f, 0.0f), camera->eye.pos);
+
+        Weather::View view;
+        view.eye   = camera->mViewInv.getPos();
+        view.dir   = -camera->mViewInv.dir().xyz();
+        view.tan.y = tanf(camera->fov * 0.5f * DEG2RAD);
+        view.tan.x = view.tan.y * max(1.0f, camera->aspect);
+        view.tan.y = view.tan.x / max(0.1f, camera->aspect);
+        view.all   = players[1] || Core::settings.detail.stereo == Core::Settings::STEREO_VR;
+
+        weather.update(base - vec3(0.0f, 1024.0f, 0.0f), view);
     }
 
     void renderEntitiesTransp(int transp) {

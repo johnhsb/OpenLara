@@ -10,18 +10,22 @@
 // the jungle, Madubu Gorge, Thames Wharf and Lud's Gate, the snow of Antarctica and the Meteorite Cavern.
 // The drops are streaks in the world turned to the camera (thicker near it), the flakes small squares; the original
 // draws them as lines and dots of the screen. They move a tick at a time, drawn in between.
+// The rain falls in the view of the camera and goes along with it (follow): the camera circles Lara as she turns, the
+// drops left where they are would cross the screen aslant, the more the farther they are.
 
 // The rain falls twice as fast as in the original: there are a few drops only, drawn in between the ticks, so the eye
 // follows each of them, and at the speed of the original they look like snow
 #define WEATHER_RAIN_TICK   (1.0f / 60.0f)
 #define WEATHER_SNOW_TICK   (1.0f / 30.0f)  // a tick of the game
-#define WEATHER_RAIN_MAX    60      // a drizzle
+#define WEATHER_RAIN_MAX    60      // a drizzle, that many all around
+#define WEATHER_RAIN_VIEW   30      // of them in the view of a camera looking level
 #define WEATHER_SNOW_MAX    40      // about as thin as the rain
 #define WEATHER_SPLASH_MAX  128
-#define WEATHER_RAIN_SPAWN  5       // new drops a tick at most (16 of 256 in the original, a few are enough to see it rain)
+#define WEATHER_RAIN_SPAWN  4       // new drops a tick at most (16 of 256 in the original, a few are enough to see it rain)
 #define WEATHER_SNOW_SPAWN  2
-#define WEATHER_RAIN_RADIUS 6144.0f // the circle around Lara it rains in, evenly whichever way the camera looks
-#define WEATHER_SNOW_RADIUS 4096.0f // (a view of more of it than of the rest would leave it thin a while as it turns)
+#define WEATHER_RAIN_RADIUS 4096.0f // how far from the camera it rains
+#define WEATHER_RAIN_NEAR   512.0f
+#define WEATHER_SNOW_RADIUS 4096.0f // the circle around Lara it snows in, evenly whichever way the camera looks
 #define WEATHER_RAIN_BRIGHT 50.0f   // of the drops added to the scene, more reads as white lines
 #define WEATHER_HEIGHT      2048.0f // spawn up to that above a block over Lara
 
@@ -48,7 +52,17 @@ struct Weather {
     Splash    splashes[WEATHER_SPLASH_MAX];
     int       nextSplash;
 
+    // the camera the rain goes along with
+    struct View {
+        vec3  eye, dir;     // dir - where it looks, normalized
+        vec2  tan;          // of the half of its field of view, across and up
+        bool  all;          // it rains all around and stays where it is: more than one view (co-op, VR)
+    };
+
     vec3      center;   // of the circle it falls in
+    float     yaw;      // the middle of the view and the half of it, the rain falls in between
+    float     yawRange;
+    bool      hasView;  // center and yaw are those of the last frame
     vec2      wind, windTarget;
     float     timer;    // the part of the tick passed
 
@@ -107,6 +121,9 @@ struct Weather {
         nextSplash = 0;
         wind = windTarget = vec2(0.0f);
         center = vec3(0.0f);
+        yaw = 0.0f;
+        yawRange = PI;
+        hasView = false;
         timer = 0.0f;
     }
 
@@ -239,9 +256,16 @@ struct Weather {
         return sqrtf(SQR(pos.x - center.x) + SQR(pos.z - center.z));
     }
 
-    vec3 getSpawnPos() const { // even in the circle
-        float dist  = getRadius() * sqrtf(randf());
-        float angle = randf() * PI * 2.0f;
+    vec3 getSpawnPos() const { // even in the circle, in the part of it in view for the rain
+        float dist, angle;
+        if (type == RAIN) {
+            float k = SQR(WEATHER_RAIN_NEAR / WEATHER_RAIN_RADIUS);
+            dist  = WEATHER_RAIN_RADIUS * sqrtf(k + (1.0f - k) * randf());
+            angle = yaw + (randf() * 2.0f - 1.0f) * yawRange;
+        } else {
+            dist  = WEATHER_SNOW_RADIUS * sqrtf(randf());
+            angle = randf() * PI * 2.0f;
+        }
         return center + vec3(sinf(angle) * dist, -randf() * WEATHER_HEIGHT, cosf(angle) * dist);
     }
 
@@ -272,6 +296,13 @@ struct Weather {
     }
 
     void tickRain(Particle &p, const vec3 &cam) {
+        int16 room;
+        if (getStatus(p.pos, room) != OUTSIDE) { // the camera took it into a wall or under a roof
+            p.life = 0.0f;
+            return;
+        }
+        p.room = room;
+
         p.prev = p.pos;
         p.pos += getRainStep(p);
 
@@ -282,7 +313,6 @@ struct Weather {
 
         p.life -= 2.0f;
 
-        int16 room;
         Status st = getStatus(p.pos, room);
         bool nearCamera = fabsf(p.pos.x - cam.x) < 6144.0f && fabsf(p.pos.z - cam.z) < 6144.0f;
 
@@ -356,14 +386,14 @@ struct Weather {
         wind.x += clamp(windTarget.x - wind.x, -0.05f, 0.05f);
         wind.y += clamp(windTarget.y - wind.y, -0.05f, 0.05f);
 
-        int maxCount = type == RAIN ? WEATHER_RAIN_MAX : WEATHER_SNOW_MAX;
+        int maxCount = type == RAIN ? getRainCount() : WEATHER_SNOW_MAX;
         int spawnMax = type == RAIN ? WEATHER_RAIN_SPAWN : WEATHER_SNOW_SPAWN;
         int spawned  = 0;
 
-        for (int i = 0; i < maxCount; i++) {
+        for (int i = 0; i < COUNT(particles); i++) {
             Particle &p = particles[i];
             if (p.life <= 0.0f) {
-                if (spawned >= spawnMax)
+                if (i >= maxCount || spawned >= spawnMax)
                     continue;
                 spawned++;
                 spawn(p);
@@ -384,22 +414,64 @@ struct Weather {
             }
     }
 
-// base - where it falls around (a block over Lara, the camera where it's fixed), cam - the camera
-    void update(const vec3 &base, const vec3 &cam) {
+    // as dense in a wide view (looking up or down) as in a level one
+    int getRainCount() const {
+        return min(WEATHER_RAIN_MAX, int(WEATHER_RAIN_VIEW * yawRange / (50.0f * DEG2RAD) + 0.5f));
+    }
+
+    // takes the rain along with the camera, so it falls straight down on the screen. The height is left out, the camera
+    // goes past the drops up and down
+    void follow(const View &view) {
+        float across = sqrtf(SQR(view.dir.x) + SQR(view.dir.z));
+        bool  steep  = across < 0.2f; // nearly straight up or down, there is no telling where to
+        float angle  = steep ? yaw : atan2f(view.dir.x, view.dir.z);
+
+        if (view.all) {
+            yawRange = PI;
+        } else {
+        // the upper (lower) corners of the view reach farther to the sides as it looks up (down)
+            float depth = across - view.tan.y * fabsf(view.dir.y);
+            yawRange = (steep || depth < 0.1f) ? PI : (atan2f(view.tan.x, depth) + 5.0f * DEG2RAD);
+
+            if (hasView) {
+                float s = sinf(angle - yaw), c = cosf(angle - yaw);
+                for (int i = 0; i < WEATHER_RAIN_MAX; i++) {
+                    Particle &p = particles[i];
+                    if (p.life <= 0.0f) continue;
+                    vec3 d = p.pos - center;
+                    vec3 v = p.prev - center;
+                    p.pos.x  = view.eye.x + d.x * c + d.z * s;
+                    p.pos.z  = view.eye.z + d.z * c - d.x * s;
+                    p.prev.x = view.eye.x + v.x * c + v.z * s;
+                    p.prev.z = view.eye.z + v.z * c - v.x * s;
+                }
+            }
+        }
+
+        yaw     = angle;
+        center  = view.eye - vec3(0.0f, 1024.0f, 0.0f);
+        hasView = true;
+    }
+
+// base - where the snow falls around (a block over Lara, the camera where it's fixed), view - the camera
+    void update(const vec3 &base, const View &view) {
         if (!isActive()) {
             if (timer != 0.0f || particles[0].life > 0.0f)
                 clear();
             return;
         }
 
-        center = base;
+        if (type == RAIN)
+            follow(view);
+        else
+            center = base;
 
         float step = getTick();
         timer += Core::deltaTime;
         int ticks = 0;
         while (timer >= step && ticks < 4) {
             timer -= step;
-            tick(cam);
+            tick(view.eye);
             ticks++;
         }
         if (timer >= step)
