@@ -8063,6 +8063,29 @@ struct Lara : Character {
         return true;
     }
 
+    // ObjectCollision of TR3: the glass over a button keeps her away from it, open it's above her head
+    void pushOutOf(Controller *controller) {
+        if (stand == STAND_HANG)
+            return;
+
+        vec3 d    = pos + collisionOffset - controller->pos;
+        Box  box  = controller->getBoundingBoxLocal();
+        Box  body = getBoundingBoxLocal();
+        if (d.y + body.max.y <= box.min.y || d.y + body.min.y >= box.max.y)
+            return;
+
+        vec3 p = d.rotateY(controller->angle.y);
+        box.expand(vec3(LARA_RADIUS, 0.0f, LARA_RADIUS));
+        if (p.x <= box.min.x || p.x >= box.max.x || p.z <= box.min.z || p.z >= box.max.z || !collide(controller, false))
+            return;
+
+        p += box.pushOut2D(p);
+        p  = (p.rotateY(-controller->angle.y) + controller->pos) - pos;
+        p.y = 0.0f;
+        if (canPushTo(p))
+            collisionOffset = vec3(p.x, collisionOffset.y, p.z);
+    }
+
     bool checkCollisions() {
     // check static objects, those of the rooms around her too: on a ledge she may be in the room above the one its fence
     // belongs to
@@ -8131,6 +8154,11 @@ struct Lara : Character {
                     ((BreakableWindow*)controller)->smash();
                     continue;
                 }
+            }
+
+            if (e.isAnimating()) {
+                pushOutOf(controller);
+                continue;
             }
 
             vec3 dir = pos - vec3(0.0f, 128.0f, 0.0f) - controller->pos;

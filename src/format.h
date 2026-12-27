@@ -2612,6 +2612,10 @@ namespace TR {
             return type >= PUZZLE_HOLE_1 && type <= PUZZLE_HOLE_4;
         }
 
+        bool isAnimating() const { // the animated props of TR3
+            return type >= ANIMATING_1 && type <= ANIMATING_6;
+        }
+
         bool isBlock() const {
             return type == BLOCK_1 || type == BLOCK_2 || type == BLOCK_3 || type == BLOCK_4 || type == BLOCK_5;
         }

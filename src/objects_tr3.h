@@ -1505,6 +1505,10 @@ struct DynamicLight : Controller {
 struct AnimatingObject : Controller {
     AnimatingObject(IGame *game, int entity) : Controller(game, entity) {}
 
+    virtual bool isCollider() {
+        return true;
+    }
+
     virtual void update() {
         if (isActive()) {
             updateAnimation(true);
