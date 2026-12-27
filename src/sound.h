@@ -38,6 +38,8 @@
 #define SND_MAX_VOLUME      20
 #define SND_PAN_FACTOR      0.7f
 #define SND_FACING_FACTOR   0.3f
+#define SND_TR3_NEAR        1024.0f     // no fall off nearer than that
+#define SND_TR3_MIC         381.0f      // the ears are that far ahead of the camera
 
 namespace Sound {
 
@@ -868,9 +870,24 @@ namespace Sound {
         MUSIC           = 16,
         FLIPPED         = 32,
         UNFLIPPED       = 64,
+        TR3             = 128,  // the volume and the fall off of TR3
     };
 
     bool flipped;
+
+    vec3 getListenerPos(const vec3 &pos, int flags)
+    {
+        const mat4 &m = getListener(pos).matrix;
+        vec3 p = m.offset().xyz();
+        if (flags & TR3)
+        {
+            vec3 dir = m.dir().xyz(); // backward
+            dir.y = 0.0f;
+            if (dir.length2() > EPS)
+                p -= dir.normal() * SND_TR3_MIC;
+        }
+        return p;
+    }
 
     struct Sample
     {
@@ -881,20 +898,21 @@ namespace Sound {
         float   volumeTarget;
         float   volumeDelta;
         float   pitch;
+        float   range;
         int     flags;
         int     id;
         bool    isPlaying;
         bool    isPaused;
         bool    stopAfterFade;
 
-        Sample(Decoder *decoder, float volume, float pitch, int flags, int id) : uniquePtr(NULL), decoder(decoder), volume(volume), volumeTarget(volume), volumeDelta(0.0f), pitch(pitch), flags(flags), id(id)
+        Sample(Decoder *decoder, float volume, float pitch, int flags, int id) : uniquePtr(NULL), decoder(decoder), volume(volume), volumeTarget(volume), volumeDelta(0.0f), pitch(pitch), range(SND_FADEOFF_DIST), flags(flags), id(id)
         {
             isPlaying = decoder != NULL;
             isPaused  = false;
             stopAfterFade = true;
         }
 
-        Sample(Stream *stream, const vec3 *pos, float volume, float pitch, int flags, int id) : uniquePtr(pos), decoder(NULL), volume(volume), volumeTarget(volume), volumeDelta(0.0f), pitch(pitch), flags(flags), id(id)
+        Sample(Stream *stream, const vec3 *pos, float volume, float pitch, int flags, int id, float range) : uniquePtr(pos), decoder(NULL), volume(volume), volumeTarget(volume), volumeDelta(0.0f), pitch(pitch), range(range), flags(flags), id(id)
         {
             this->pos = pos ? *pos : vec3(0.0f);
 
@@ -989,14 +1007,41 @@ namespace Sound {
             vec3  v = pos - m.offset().xyz();
             vec3  n = v.normal();
 
-            float dist   = max(0.0f, 1.0f - (v.length() / SND_FADEOFF_DIST));
             float pan    = m.right().xyz().dot(n);
             float facing = (0.5f - m.dir().xyz().dot(n) * 0.5f) * SND_FACING_FACTOR + (1.0f - SND_FACING_FACTOR);
 
             vec2  value(min(1.0f, 1.0f - pan),
                         min(1.0f, 1.0f + pan));
 
-            return (value * SND_PAN_FACTOR + (1.0f - SND_PAN_FACTOR)) * facing * dist;
+            value = value * SND_PAN_FACTOR + (1.0f - SND_PAN_FACTOR);
+            if (flags & TR3)
+                return value; // the distance goes to the volume
+
+            float dist   = max(0.0f, 1.0f - (v.length() / SND_FADEOFF_DIST));
+            return value * facing * dist;
+        }
+
+        // how much of the volume is left at the distance (TR3, SoundEffect)
+        float getFallOff()
+        {
+            if (!(flags & TR3) || !(flags & PAN)) return 1.0f;
+
+            float dist = max(0.0f, (pos - getListenerPos(pos, flags)).length() - SND_TR3_NEAR) / range;
+            return max(0.0f, 1.0f - dist * dist);
+        }
+
+        float getGain(float volume, float m)
+        {
+            if (flags & TR3)
+            {
+            // CalcVolume: 24 dB from the silence to the full volume. The original cuts off at the bottom of it, here the
+            // last bit fades out
+                volume = min(volume, 1.0f);
+                return powf(10.0f, ((m * 60.0f + 4.0f) / 64.0f * volume - 1.0f) * (24.0f / 20.0f)) * min(1.0f, volume * 16.0f);
+            }
+
+            float v = volume * m;
+            return 1.0f - sqrtf(1.0f - v * v);
         }
 
         bool render(Frame *frames, int count)
@@ -1029,12 +1074,10 @@ namespace Sound {
             }
 
         // apply volume
-            #define VOL_CONV(x) (1.0f - sqrtf(1.0f - x * x));
-
             float m = ((flags & MUSIC) ? Core::settings.audio.music : Core::settings.audio.sound) / float(SND_MAX_VOLUME);
-            float v = volume * m;
+            float f = getFallOff();
             vec2 pan = getPan();
-            vec2 vol = pan * VOL_CONV(v);
+            vec2 vol = pan * getGain(volume * f, m);
             for (int j = 0; j < i; j++)
             {
                 if (volumeDelta != 0.0f) // increase / decrease channel volume
@@ -1052,14 +1095,12 @@ namespace Sound {
                         }
                     }
 
-                    v   = volume * m;
-                    vol = pan * VOL_CONV(v);
+                    vol = pan * getGain(volume * f, m);
                 }
 
                 frames[j].L = int(frames[j].L * vol.x);
                 frames[j].R = int(frames[j].R * vol.y);
             }
-            #undef VOL_CONV
 
             return true;
         }
@@ -1154,8 +1195,9 @@ namespace Sound {
                     continue;
                 }
 
-                vec3 d = channels[i]->pos - getListener(channels[i]->pos).matrix.getPos();
-                if (fabsf(d.x) > SND_FADEOFF_DIST || fabsf(d.y) > SND_FADEOFF_DIST || fabsf(d.z) > SND_FADEOFF_DIST) {
+                vec3  d = channels[i]->pos - getListenerPos(channels[i]->pos, channels[i]->flags);
+                float r = channels[i]->range;
+                if (fabsf(d.x) > r || fabsf(d.y) > r || fabsf(d.z) > r) {
                     continue;
                 }
             }
@@ -1321,17 +1363,16 @@ namespace Sound {
 
     // the checks play makes before it needs the sample (the lock held): rejected when it doesn't play (no output, silent,
     // too far), the channel of a unique or replayed sound still going is updated and returned
-    Sample* findPlaying(const vec3 *pos, float volume, float pitch, int flags, int id, bool &rejected)
+    Sample* findPlaying(const vec3 *pos, float volume, float pitch, int flags, int id, float range, bool &rejected)
     {
         rejected = true;
         if (noOutput || volume <= 0.001f)
             return NULL;
 
         if (pos && !(flags & (FLIPPED | UNFLIPPED | MUSIC)) && (flags & PAN)) {
-            vec3 listenerPos = getListener(*pos).matrix.getPos();
-            vec3 d = *pos - listenerPos;
+            vec3 d = *pos - getListenerPos(*pos, flags);
 
-            if (fabsf(d.x) > SND_FADEOFF_DIST || fabsf(d.y) > SND_FADEOFF_DIST || fabsf(d.z) > SND_FADEOFF_DIST)
+            if (fabsf(d.x) > range || fabsf(d.y) > range || fabsf(d.z) > range)
                 return NULL;
         }
 
@@ -1352,18 +1393,18 @@ namespace Sound {
     }
 
     // a sound played again every frame mostly finds its channel still going, so its sample isn't made each time
-    Sample* playAgain(const vec3 *pos, float volume, float pitch, int flags, int id, bool &rejected)
+    Sample* playAgain(const vec3 *pos, float volume, float pitch, int flags, int id, float range, bool &rejected)
     {
     #ifndef NO_SOUND
         OS_LOCK(lock);
-        return findPlaying(pos, volume, pitch, flags, id, rejected);
+        return findPlaying(pos, volume, pitch, flags, id, range, rejected);
     #else
         rejected = true;
         return NULL;
     #endif
     }
 
-    Sample* play(Stream *stream, const vec3 *pos = NULL, float volume = 1.0f, float pitch = 0.0f, int flags = 0, int id = - 1)
+    Sample* play(Stream *stream, const vec3 *pos = NULL, float volume = 1.0f, float pitch = 0.0f, int flags = 0, int id = - 1, float range = SND_FADEOFF_DIST)
     {
     #ifndef NO_SOUND
         ASSERT(pitch >= 0.0f);
@@ -1372,7 +1413,7 @@ namespace Sound {
         {
             OS_LOCK(lock);
             bool rejected;
-            Sample *ch = findPlaying(pos, volume, pitch, flags, id, rejected);
+            Sample *ch = findPlaying(pos, volume, pitch, flags, id, range, rejected);
             if (ch || rejected) {
                 delete stream;
                 return ch;
@@ -1385,7 +1426,7 @@ namespace Sound {
         }
 
         // Decode headers / open OGG/MP3 outside the audio mixer lock to avoid main-thread stalls
-        Sample *sample = new Sample(stream, pos, volume, pitch, flags, id);
+        Sample *sample = new Sample(stream, pos, volume, pitch, flags, id, range);
         if (!sample->isPlaying) {
             delete sample;
             return NULL;
@@ -1394,7 +1435,7 @@ namespace Sound {
         {
             OS_LOCK(lock);
             bool rejected;
-            Sample *ch = findPlaying(pos, volume, pitch, flags, id, rejected);
+            Sample *ch = findPlaying(pos, volume, pitch, flags, id, range, rejected);
             if (ch || rejected) {
                 delete sample;
                 return ch;
