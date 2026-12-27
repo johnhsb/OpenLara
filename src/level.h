@@ -600,7 +600,8 @@ struct Level : IGame {
         mesh->flipMap();
         level.flipMap();
         initLava();
-        rapidsMist.init(level, mesh->animTexNext);
+        if (water) // it's slow, and the ambient probes that flip the map for a moment (water is false) don't draw it
+            rapidsMist.init(level, mesh->animTexNext);
         updateBlocks(true);
         bodiesFall = true;
     }
