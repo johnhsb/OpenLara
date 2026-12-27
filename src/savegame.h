@@ -273,4 +273,23 @@ int getSaveSlot(TR::LevelID levelID, bool checkpoint) {
     return -1;
 }
 
+// TR3: the secrets kept with the finished levels open the bonus level (STPAUL), one of them may be missed as in the original
+bool isBonusLevelOpen() {
+    int found = 0, total = 0;
+
+    for (int id = TR::LVL_TR3_JUNGLE; id <= TR::LVL_TR3_CHAMBER; id++) {
+        total += TR::LEVEL_INFO[id].secrets;
+
+        int index = getSaveSlot(TR::LevelID(id), false);
+        if (index == -1)
+            continue;
+
+        uint32 secrets = ((SaveStats*)saveSlots[index].data)->secrets;
+        for (; secrets; secrets &= secrets - 1)
+            found++;
+    }
+
+    return found >= total - 1;
+}
+
 #endif

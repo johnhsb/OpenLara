@@ -137,7 +137,10 @@ struct Level : IGame {
     //        id = TR::LVL_TR1_TITLE;
     //    else
     //#endif
-        id = (level.isEnd() || level.isHome()) ? level.getTitleId() : TR::LevelID(level.id + 1);
+        id = (level.isEnd() || level.isHome() || level.id == TR::LVL_TR3_STPAUL) ? level.getTitleId() : TR::LevelID(level.id + 1);
+
+        if (level.id == TR::LVL_TR3_CHAMBER && isBonusLevelOpen())
+            id = TR::LVL_TR3_STPAUL;
 
         // TR3 globe chapter select after India, South Pacific, London, or Nevada
         if ((level.version & TR::VER_TR3) &&
@@ -157,7 +160,7 @@ struct Level : IGame {
             id = TR::LVL_TR3_ANTARC;
         }
 
-        TR::isGameEnded = level.isEnd();
+        TR::isGameEnded = level.isEnd() && TR::isTitleLevel(id); // the bonus level plays the ending video before it starts
 
         if (!level.isTitle() && loadSlot == -1) {
         // update statistics info for current level
@@ -376,6 +379,8 @@ struct Level : IGame {
             } else
                 slot = saveSlots[index];
             SaveStats *stats = (SaveStats*)slot.data;
+            if (level.version & TR::VER_TR3) // for the bonus level, a level start doesn't take them back
+                stats->secrets = saveStats.secrets;
             stats->level      = level.id;
             stats->checkpoint = checkpoint;
         } else {
