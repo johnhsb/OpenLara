@@ -6620,7 +6620,26 @@ struct Lara : Character {
     // The statue on the pillar in room 17 of the Emperor's Tomb keeps her off its trigger (a flip of the map)
     bool hitStatic(const vec3 &p, float height) {
         int16 rooms[9];
-        int   count = 0;
+        int   count = getStaticRooms(p, height, rooms);
+        Box   box;
+        for (int i = 0; i < count; i++) {
+            const TR::Room &room = level->rooms[rooms[i]];
+            for (int j = 0; j < room.meshesCount; j++)
+                if (overlapStatic(room.meshes[j], p, height, box))
+                    return true;
+        }
+        return false;
+    }
+
+    // hanging, she is tested a little (4) into the wall (LaraHangTest of the original): the front of a mesh standing
+    // right on the edge (the fence of room 86 of Thames Wharf) only touches her where she hangs, but she can't climb up
+    bool hitStaticHang() {
+        return hitStatic(pos + getDir() * 4.0f, LARA_HEIGHT);
+    }
+
+    // the rooms whose static meshes are tested around her: her own one first, then those of the corners of her body
+    int getStaticRooms(const vec3 &p, float height, int16 *rooms) {
+        int count = 0;
         rooms[count++] = int16(getRoomIndex());
 
         float r = LARA_RADIUS + 50.0f, h = height + 50.0f;
@@ -6638,24 +6657,19 @@ struct Lara : Character {
                 rooms[count++] = room;
         }
 
-        for (int i = 0; i < count; i++) {
-            const TR::Room &room = level->rooms[rooms[i]];
-            for (int j = 0; j < room.meshesCount; j++) {
-                const TR::Room::Mesh &m  = room.meshes[j];
-                TR::StaticMesh       &sm = level->staticMeshes[m.meshIndex];
-                if (!sm.isCollider()) continue;
-                Box box;
-                sm.getBox(true, m.rotation, box);
-                box.translate(vec3(float(m.x), float(m.y), float(m.z)));
-            // touching sides don't overlap (as in the original)
-                if (p.x + LARA_RADIUS <= box.min.x || p.x - LARA_RADIUS >= box.max.x ||
-                    p.y                <= box.min.y || p.y - height       >= box.max.y ||
-                    p.z + LARA_RADIUS <= box.min.z || p.z - LARA_RADIUS >= box.max.z)
-                    continue;
-                return true;
-            }
-        }
-        return false;
+        return count;
+    }
+
+    bool overlapStatic(const TR::Room::Mesh &m, const vec3 &p, float height, Box &box) {
+        TR::StaticMesh &sm = level->staticMeshes[m.meshIndex];
+        if (!sm.isCollider())
+            return false;
+        sm.getBox(true, m.rotation, box);
+        box.translate(vec3(float(m.x), float(m.y), float(m.z)));
+    // touching sides don't overlap (as in the original)
+        return !(p.x + LARA_RADIUS <= box.min.x || p.x - LARA_RADIUS >= box.max.x ||
+                 p.y               <= box.min.y || p.y - height      >= box.max.y ||
+                 p.z + LARA_RADIUS <= box.min.z || p.z - LARA_RADIUS >= box.max.z);
     }
 
     // the ledge may belong to a room stacked above Lara's own room, while her own room can have an unrelated sector under the ledge block,
@@ -6933,7 +6947,7 @@ struct Lara : Character {
             getLedgeInfo(pos + getDir() * (LARA_RADIUS + 2.0f), pos.y - LARA_HANG_OFFSET, info);
             // on a climbable wall the hands may be far below its top
             bool onLedge = !getClimbStatus() || fabsf(info.floor - (pos.y - LARA_HANG_OFFSET)) < 128.0f;
-            if (onLedge && info.floor - info.ceiling >= LARA_HEIGHT && !hitStatic(pos, LARA_HEIGHT))
+            if (onLedge && info.floor - info.ceiling >= LARA_HEIGHT && !hitStaticHang())
                 return (input & WALK) ? STATE_HANDSTAND : STATE_HANG_UP;
         }
         // TR3: too low to stand up there (or ducking), she climbs up on all fours (including thin-ledge hang2, tomb3 lara_col_hang2)
@@ -8050,20 +8064,30 @@ struct Lara : Character {
     }
 
     bool checkCollisions() {
-    // check static objects (TODO: check linked rooms?)
-        const TR::Room &room = getRoom();
-        Box box(pos - vec3(LARA_RADIUS, LARA_HEIGHT, LARA_RADIUS), pos + vec3(LARA_RADIUS, 0.0f, LARA_RADIUS));
+    // check static objects, those of the rooms around her too: on a ledge she may be in the room above the one its fence
+    // belongs to
+        vec3  p      = pos;
+        float height = LARA_HEIGHT;
+        if (stand == STAND_UNDERWATER) {
+            height = LARA_HEIGHT_WATER;
+            p.y   += height * 0.5f;
+        } else if (stand == STAND_GROUND && isCrouchState())
+            height = LARA_HEIGHT_DUCK;
+        Box box(p - vec3(LARA_RADIUS, height, LARA_RADIUS), p + vec3(LARA_RADIUS, 0.0f, LARA_RADIUS));
 
-        for (int i = 0; i < room.meshesCount; i++) {
-            TR::Room::Mesh &m  = room.meshes[i];
-            TR::StaticMesh &sm = level->staticMeshes[m.meshIndex];
-            if (!sm.isCollider()) continue;
-            Box meshBox;
-            sm.getBox(true, m.rotation, meshBox);
-            meshBox.translate(vec3(float(m.x), float(m.y), float(m.z)));
-            if (!box.intersect(meshBox)) continue;
-
-            collisionOffset += meshBox.pushOut2D(box);
+        int16 rooms[9];
+        int   count = isLadderState() ? 0 : getStaticRooms(p, height, rooms); // on a ladder they don't push her (as in the original)
+        for (int i = 0; i < count; i++) {
+            const TR::Room &room = level->rooms[rooms[i]];
+            for (int j = 0; j < room.meshesCount; j++) {
+                Box meshBox;
+                if (!overlapStatic(room.meshes[j], p, height, meshBox)) continue;
+            // the next one is tested from where this one leaves her, two at the same place don't push her twice as far
+                vec3 push = meshBox.pushOut2D(box);
+                p += push;
+                box.translate(push);
+                collisionOffset += push;
+            }
         }
 
     // check enemies & doors

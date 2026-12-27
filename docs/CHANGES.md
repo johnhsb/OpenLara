@@ -77,6 +77,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - Mid-jump ledge probes look `LARA_RADIUS` (`100`) ahead after movement and collision pushback, preserving pre-wall jump speed so ledges blocked underneath by closed doors cannot be grabbed (*Emperor's Tomb* barred gate)
 - Backward jump + Action searches the ledge Lara faces, grabbing the edge she just jumped off
 - Solid static meshes in nearby rooms overlapping Lara's body (`hitStatic`) block both ledge grabs and pull-ups (preventing climbing onto pedestals holding statues to hit flip triggers in *Emperor's Tomb* room 17)
+- A fence standing right on the edge of a ledge keeps Lara from pulling up through it, she can only hang there, and fences and other solid static meshes stop her also when they belong to a neighboring room (TR3 *Thames Wharf* room 86: she climbed through the fence and walked out through the one behind)
 
 ### Collision & Movement
 - Pushback into walls, steps, or low ceilings is rejected (`canPushTo`); static meshes with zero-size collision boxes are passable
