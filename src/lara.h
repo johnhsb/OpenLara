@@ -3360,7 +3360,7 @@ struct Lara : Character {
                         {
                             camera->smooth = cam.speed > 0;
                             camera->mode   = heavy ? Camera::MODE_HEAVY : Camera::MODE_STATIC;
-                            camera->timer  = cam.timer == 1 ? EPS : float(cam.timer);
+                            camera->timer  = float(cam.timer); // in seconds, 1 is one too (as in the original)
                             camera->speed  = cam.speed * 8;
 
                             level->cameras[camera->viewIndex].flags.once |= cam.once;
