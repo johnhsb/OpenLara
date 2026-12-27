@@ -230,13 +230,14 @@ struct CreatureTR3 : Enemy {
     float deadTick;
 
     Puffs       puffs;
+    bool        burnout;    // a body come to rest, updated only until the last of its puffs is gone
     EffectLight light;
     float       lightTime;
 
     CreatureTR3(IGame *game, int entity, float health, int radius, float length = 0.0f) : Enemy(game, entity, health, radius, length, 1.0f),
         jointsCount(0), aiBits(0), aiTag(0), patrol2(false), alerted(false), hurtByLara(false), reachedGoal(false), hitNow(false),
         headLeft(false), headRight(false), marker(-1), markerBox(TR::NO_BOX), foe(NULL), goal(state), required(0), lastState(state),
-        lastAnim(-1), lastFrame(0), fromFrame(0), maxTurn(182), turned(0), face(0.0f), headY(0), torsoX(0), torsoY(0), tiltY(0), deadTick(0.0f), lightTime(0.0f) {
+        lastAnim(-1), lastFrame(0), fromFrame(0), maxTurn(182), turned(0), face(0.0f), headY(0), torsoX(0), torsoY(0), tiltY(0), deadTick(0.0f), lightTime(0.0f), burnout(false) {
         memset(&info, 0, sizeof(info));
         ai         = AI_FIXED;  // the moods are the ones of getMoodFixed()
         stepHeight =  256;
@@ -892,9 +893,29 @@ struct CreatureTR3 : Enemy {
     }
 
     virtual void update() {
+        if (burnout) {
+            puffs.update();
+            if (!puffs.count) {
+                burnout = false;
+                deactivate();
+            }
+            return;
+        }
+
         Enemy::update();
         puffs.update();
-        updateLight();
+
+        if (flags.state == TR::Entity::asActive) {
+            updateLight();
+            return;
+        }
+
+    // its last update: nothing would take the light and the puffs away any more
+        light.off(level, entity);
+        if (health <= 0.0f && flags.state == TR::Entity::asInactive && puffs.count) {
+            burnout = true;
+            flags.state = TR::Entity::asActive;
+        }
     }
 
     virtual void updateLight() {

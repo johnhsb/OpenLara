@@ -234,6 +234,8 @@ struct BossTR3 : CreatureTR3 {
 
     virtual void update() {
         CreatureTR3::update();
+        if (burnout)
+            return;
         fxTick += Core::deltaTime * 30.0f;
         while (fxTick >= 1.0f) {
             fxTick -= 1.0f;
