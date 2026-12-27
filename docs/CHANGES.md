@@ -79,6 +79,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - Solid static meshes in nearby rooms overlapping Lara's body (`hitStatic`) block both ledge grabs and pull-ups (preventing climbing onto pedestals holding statues to hit flip triggers in *Emperor's Tomb* room 17)
 - A fence standing right on the edge of a ledge keeps Lara from pulling up through it, she can only hang there, and fences and other solid static meshes stop her also when they belong to a neighboring room (TR3 *Thames Wharf* room 86: she climbed through the fence and walked out through the one behind)
 - A camera of a trigger set to 1 second shows its place that long, not for a single frame (TR3 *Thames Wharf*: the trapdoors that open as the cleaning robot runs into the electric panel)
+- Landing a jump on a steep slope with forward held, Lara runs two more steps before she slides, as in the original: they take her over the top of a slope the jump just reaches (TR3 *Thames Wharf*: secret 4 in the bell tower)
 
 ### Collision & Movement
 - Pushback into walls, steps, or low ceilings is rejected (`canPushTo`); static meshes with zero-size collision boxes are passable
