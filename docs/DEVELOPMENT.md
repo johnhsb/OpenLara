@@ -597,7 +597,7 @@ This section documents the **finalized technical behavior currently present in t
 * **Mid-Body Room Resolution (`Lara::updateRoom`)**:
   * Resolves `roomIndex` at `pos.y - LARA_HEIGHT * 0.5f` while in `STAND_GROUND`, `STAND_AIR`, `STATE_HANG_UP`, or `STATE_HANDSTAND`, preventing premature room transitions into rooms below trapdoors or ledges.
 * **Pushback Validation (`Lara::canPushTo`) & Movement-Direction Collision**:
-  * In `STAND_GROUND`, object/enemy pushback offsets are rejected if the target point or `LARA_RADIUS` ahead hits a wall/step (`pos.y - floor > 384`) or low ceiling (`floor - ceiling < LARA_HEIGHT` or `ceiling > pos.y - LARA_HEIGHT`).
+  * In `STAND_GROUND` and `STAND_AIR`, object/enemy pushback offsets are rejected if the target point or `LARA_RADIUS` ahead hits a wall/step (`pos.y - floor > 384`) or low ceiling (`floor - ceiling < LARA_HEIGHT` or `ceiling > pos.y - LARA_HEIGHT`).
   * `Collision::Collision` computes collision angles from velocity whenever `velocity.x != 0 || velocity.z != 0` (fixing negative-axis movement/pushback).
   * No object/enemy pushback is applied while `stand == STAND_HANG`.
 * **Static Meshes, Wall Occlusion & Adjacent Rooms**:

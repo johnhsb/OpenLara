@@ -598,7 +598,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 * **몸 가운데 높이 방 판정 (`Lara::updateRoom`)**:
   * `STAND_GROUND`, `STAND_AIR`, `STATE_HANG_UP`, `STATE_HANDSTAND`에서 발 대신 `pos.y - LARA_HEIGHT * 0.5f`로 방(`roomIndex`)을 판정해, 트랩도어 위나 방 경계 턱에서 아래 방으로 잘못 넘어가지 않게 합니다.
 * **밀어내기 검증 (`Lara::canPushTo`) 및 이동 방향 충돌**:
-  * `STAND_GROUND`에서 밀어내기 전 목표 위치와 `LARA_RADIUS` 앞이 벽·높은 턱(`pos.y - floor > 384`) 또는 낮은 천장(`floor - ceiling < LARA_HEIGHT` 또는 `ceiling > pos.y - LARA_HEIGHT`)이면 밀림을 적용하지 않습니다.
+  * `STAND_GROUND`와 `STAND_AIR`에서 밀어내기 전 목표 위치와 `LARA_RADIUS` 앞이 벽·높은 턱(`pos.y - floor > 384`) 또는 낮은 천장(`floor - ceiling < LARA_HEIGHT` 또는 `ceiling > pos.y - LARA_HEIGHT`)이면 밀림을 적용하지 않습니다.
   * `Collision::Collision`은 `velocity.x != 0 || velocity.z != 0`일 때 실제 이동 벡터로 충돌 각도를 계산합니다(음수 축 이동·밀림 포함).
   * `stand == STAND_HANG`(매달림·옆이동·사다리·올라서기) 중에는 오브젝트와 적이 라라를 밀어내지 않습니다.
 * **정적 메시, 벽 차단 및 인접 방 판정**:
