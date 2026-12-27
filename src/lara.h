@@ -135,6 +135,7 @@ static void laraStartGive(const char *arg) {
 #define LARA_SWAMP_HEAD     775.0f
 #define LARA_SWAMP_AIR      6.0f    // times as fast as the air under the water (60 s)
 #define LARA_SWAMP_DAMAGE   300.0f  // per second
+#define LARA_RUN_STEP       47.0f   // a frame of the run
 #define LARA_RADIUS         100.0f
 #define LARA_RADIUS_WATER   300.0f
 
@@ -542,6 +543,7 @@ struct Lara : Character {
     int         hitDir;
     bool        hitTouch;   // a creature pushes her, the sound of it comes once till they part
     vec3        collisionOffset;
+    float       landRun;        // distance left of the run a jump forward lands into on a steep slope, she slides after it
     vec3        jumpVelocity;   // the speed of a jump stopped at a wall, the original keeps it and tests ledges with it
     vec3        flowVelocity;
     bool        flowActive;     // a current of TR3 holds her this frame
@@ -757,6 +759,7 @@ struct Lara : Character {
             flareAnim = Animation(level, &level->models[level->extra.laraFlare]);
         networkInput = -1;
         collisionOffset = jumpVelocity = vec3(0.0f);
+        landRun = 0.0f;
 
         dozy    = false;
         canJump = true;
@@ -1151,6 +1154,7 @@ struct Lara : Character {
         dash   = LARA_DASH_TIME;
         keepDucked = false;
         dozy   = false;
+        landRun    = 0.0f;
         climbGoal  = -1;
         ladderJump = false;
 
@@ -3486,6 +3490,26 @@ struct Lara : Character {
         return jump.y != 0.0f;
     }
 
+    // landing on a steep slope with forward held she runs two frames before the slope is tested: the original animates
+    // her once more as she lands (lara_col_forwardjump) and again before the collision of the run. The steps take her
+    // over the top of a slope the jump just reaches. The second one is undone if the slope goes on up ahead of it.
+    // The original also lands half a frame of the jump past the slope on average, shorter frames land right on it
+    float getLandRun(const TR::Level::FloorInfo &info) {
+        if (stand != STAND_AIR || state != STATE_FORWARD_JUMP || !(input & FORTH) || (input & WALK) || health <= 0.0f)
+            return 0.0f;
+        if (abs(info.slantX) <= 2 && abs(info.slantZ) <= 2)
+            return 0.0f;
+
+        float late = vec2(velocity.x, velocity.z).length() * 0.5f * max(0.0f, 1.0f - Core::deltaTime * 30.0f);
+        vec3 dir(sinf(angle.y), 0.0f, cosf(angle.y));
+        vec3 p = pos + dir * (late + LARA_RUN_STEP * 2.0f);
+        TR::Level::FloorInfo mid, front;
+        getFloorInfo(getRoomIndex(), p, mid);
+        getFloorInfo(getRoomIndex(), p + dir * LARA_RADIUS, front);
+        bool wall = (abs(front.slantX) > 2 || abs(front.slantZ) > 2) && front.floor < mid.floor && front.floor < pos.y;
+        return late + LARA_RUN_STEP * (wall ? 1.0f : 2.0f);
+    }
+
     virtual Stand getStand() {
         if (dozy) return STAND_UNDERWATER;
 
@@ -3633,7 +3657,10 @@ struct Lara : Character {
         TR::Level::FloorInfo info;
         getFloorInfo(getRoomIndex(), pos, info);
 
-        if ((stand == STAND_SLIDE || stand == STAND_GROUND) && (state != STATE_FORWARD_JUMP && state != STATE_BACK_JUMP) && health > 0.0f) {
+        if (stand != STAND_GROUND || state != STATE_RUN)
+            landRun = 0.0f;
+
+        if ((stand == STAND_SLIDE || stand == STAND_GROUND) && (state != STATE_FORWARD_JUMP && state != STATE_BACK_JUMP) && landRun <= 0.0f && health > 0.0f) {
             if (pos.y + 8 >= info.floor && (abs(info.slantX) > 2 || abs(info.slantZ) > 2)) {
                 pos.y = info.floor;
 
@@ -3654,6 +3681,7 @@ struct Lara : Character {
         if (pos.y + extra >= info.floor && !(stand == STAND_AIR && velocity.y < 0)) {
             if (stand != STAND_GROUND) {
                 pos.y = info.floor;
+                landRun = getLandRun(info);
             // get damage from falling
                 if (velocity.y > 0.0f) {
                     stopScreaming();
@@ -6497,6 +6525,13 @@ struct Lara : Character {
                 // slope she slid down before the jump (125 and more on a steep one) and missed the ledge it reaches
                     if (velocity.y > 0.0f && stand != STAND_HANG && isTakeOff())
                         velocity = v * speed;
+
+                // the run of the landing goes on the level, as long as it lasts
+                    if (landRun > 0.0f && stand == STAND_GROUND && state == STATE_RUN) {
+                        float step = speed * Core::deltaTime * 30.0f;
+                        velocity = v * (step > landRun ? speed * landRun / step : speed);
+                        landRun  = step > EPS ? landRun - step : 0.0f;
+                    }
                 }
                 break;
             }
