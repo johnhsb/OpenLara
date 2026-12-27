@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/License-BSD%202--Clause-orange.svg)](https://opensource.org/licenses/BSD-2-Clause)
 
 클래식 Tomb Raider 오픈소스 엔진 [XProger/OpenLara](https://github.com/XProger/OpenLara)의 포크입니다.
-업스트림 커밋 `3b268ca`(2026-07-26) 위에 `main` 기준 **387개 커밋**(`v1.4.0`, 파일 104개 변경, 약 +36,400줄 / -4,800줄)을 더해 **Tomb Raider II를 처음부터 엔딩까지 플레이할 수 있게** 하고, 게임플레이·물리·AI·충돌·트리거 규칙을 원작 동작에 맞추었으며, 그래픽 옵션·편의 기능·멀티플랫폼 자동 빌드를 보강했습니다.
+업스트림 커밋 `3b268ca`(2026-07-26) 위에 `main` 기준 **388개 커밋**(`v1.4.0`, 파일 104개 변경, 약 +36,400줄 / -4,800줄)을 더해 **Tomb Raider II를 처음부터 엔딩까지 플레이할 수 있게** 하고, 게임플레이·물리·AI·충돌·트리거 규칙을 원작 동작에 맞추었으며, 그래픽 옵션·편의 기능·멀티플랫폼 자동 빌드를 보강했습니다.
 
 - **다운로드**: [최신 릴리즈](https://github.com/johnhsb/OpenLara/releases/latest) (Windows x64, Linux x64·ARM64, macOS Universal, 웹). 업스트림 OpenLara 릴리즈와 구분되도록 묶음 이름은 `OpenLara-johnhsb-<태그>-<플랫폼>`이며, 안의 실행 파일 이름은 그대로 `OpenLara`입니다.
 - **브라우저 실행**: <https://johnhsb.github.io/OpenLara/> (로컬 게임 파일을 브라우저 IndexedDB로 불러와 실행)
