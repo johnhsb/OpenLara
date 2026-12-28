@@ -84,6 +84,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 
 ### Collision & Movement
 - Pushback into walls, steps, or low ceilings is rejected (`canPushTo`); static meshes with zero-size collision boxes are passable
+- A pushed block that fills its place up to the ceiling is a wall, as in the original: Lara climbs on over it where the climbable wall continues (TR3 *Lud's Gate* room 110: with the block in the opening she stopped halfway up to the secret), and enemies no longer walk into it
 - A crumbling floor over her head no longer pushes Lara sideways into the wall when she jumps, and up onto the ledge beyond it (*Aldwych* in TR3, *Living Quarters* in TR2); a push into a wall is rejected in the air too
 - Lara cannot walk through enemies; dead T-Rex blocks movement; enemies behind closed doors cannot push or hit Lara (`walledFrom`)
 - Shimmying stops where the ledge slopes more than `1` click per block along the wall (the original stops where the hands are `60` apart in height), and a blocked shimmy keeps her where she hangs: on slopes of `3` and more the shimmy went on while she rose up (or sank down) along the slope. A slope of `1` lets her pass whichever way she faces (a rounding error could stop her facing three of the four ways)

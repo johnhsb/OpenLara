@@ -456,6 +456,8 @@ struct Enemy : Character {
     // the box of a sector split on its diagonal covers its open half too: a creature that walks on there sinks into the pit,
     // where there are no boxes, and never gets out (the lizard man of Puna ran on the spot there, and Puna waits for its death)
     bool canEnter(const TR::Level::FloorInfo &info, const vec3 &p) {
+        if (info.floor == TR::NO_FLOOR * 256.0f) // a block up to the ceiling is a wall, its sector still has a box
+            return false;
         if (info.boxIndex == TR::NO_BOX || (info.hole && stand == STAND_GROUND && !flying))
             return false;
         uint16 b = bodyBox(p, info.boxIndex);
