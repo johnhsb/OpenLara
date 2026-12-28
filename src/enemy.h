@@ -431,6 +431,8 @@ struct Enemy : Character {
     }
 
     bool canEnter(const TR::Level::FloorInfo &info, const vec3 &p) {
+        if (info.floor == TR::NO_FLOOR * 256.0f) // a block up to the ceiling is a wall, its sector still has a box
+            return false;
         if (info.boxIndex == TR::NO_BOX)
             return false;
         uint16 b = bodyBox(p, info.boxIndex);

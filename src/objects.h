@@ -993,7 +993,7 @@ struct Block : Controller {
             roomIndex = info.roomNext;
         int dx, dz;
         TR::Room::Sector &s = level->getSector(getRoomIndex(), int(pos.x), int(pos.z), dx, dz);
-        s.floor += rise ? -4 : 4;
+        level->alterFloor(s, int(pos.x), int(pos.z), rise ? -4 : 4);
     }
 
     bool doMove(bool push) {

@@ -6975,6 +6975,20 @@ namespace TR {
             return true;
         }
 
+        // a block raises the floor of its sector by its height and takes it back as it moves on. One that reaches the
+        // ceiling (that of the rooms over it, too) makes a wall of the sector, as in the original (AlterFloorHeight):
+        // its top is no ledge, a climbable wall goes on over it. Raised and lowered in any order the floor comes back
+        void alterFloor(Room::Sector &sector, int x, int z, int height) const {
+            const Room::Sector *top = &sector;
+            while (top->roomAbove != NO_ROOM && !isSolidCeilingTriangle(top, x, z)) {
+                Room &room = rooms[top->roomAbove];
+                top = room.getSector((x - room.info.x) / 1024, (z - room.info.z) / 1024);
+            }
+
+            int floor = (sector.floor == NO_FLOOR ? top->ceiling : sector.floor) + height;
+            sector.floor = (floor == top->ceiling) ? NO_FLOOR : floor;
+        }
+
         Room::Sector* getSector(int16 &roomIndex, const vec3 &pos) {
             ASSERT(roomIndex >= 0 && roomIndex <= roomsCount);
 

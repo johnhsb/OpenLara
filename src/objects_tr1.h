@@ -46,7 +46,7 @@ struct MovingBlock : Controller {
             roomIndex = info.roomNext;
         int dx, dz;
         TR::Room::Sector &s = level->getSector(getRoomIndex(), int(pos.x), int(pos.z), dx, dz);
-        s.floor += rise ? -8 : 8;
+        level->alterFloor(s, int(pos.x), int(pos.z), rise ? -8 : 8);
     }
 
     virtual void update() {
