@@ -5,6 +5,7 @@
 
 #include "enemy.h"
 #include "creature_tr3.h"
+#include "electric_fx.h"
 
 // TR3 monkeys of India: they sit about, eat and scratch, and leave Lara alone till she hurts one. That one comes at
 // her from then on with a low or a high bite or a jump, it climbs up to a block and drops from one.
@@ -2963,7 +2964,9 @@ struct LizardMan : Enemy {
 #define PUNA_BEAM_END           96                          // of the one that summons
 #define PUNA_SUMMON_COUNT       90
 #define PUNA_BEAM_RANGE         20480.0f
-#define PUNA_BEAM_PARTS         32                          // it leaves room for three ticks of them
+#define PUNA_BEAM_PARTS         24                          // the most of them, one for each 256
+#define PUNA_BEAM_WIDTH         32.0f                       // a half
+#define PUNA_ARCS_RANGE         18432.0f
 #define PUNA_SHIELD_RINGS       5
 #define PUNA_SHIELD_PARTS       8                           // points of a ring
 #define PUNA_SHIELD_SPRITE      18                          // of MISC_SPRITES, 8 frames
@@ -3002,10 +3005,20 @@ struct Puna : Enemy {
     int   shieldFrame;
     bool  shieldLit;
 
+    // the lightning: two jagged ribbons of flat color, others each tick (TriggerElectricBeam)
+    struct BeamNode {
+        vec3  left, right;
+        float bright;
+    } beamNodes[2][PUNA_BEAM_PARTS + 1];
+    int        beamParts;
+    float      beamTime;
+    bool       beamDeadly;
+    ElectricFX electricFX;  // the arcs over the mask
+
     Puna(IGame *game, int entity) : Enemy(game, entity, PUNA_HP, PUNA_RADIUS, 50.0f, 1.0f),
         attackFlag(false), shieldOn(true), exploded(false), summoned(false),
         attackHeadCount(0), summonSide(0), lizmanIdx(-1), attackCount(0), deathShake(0.0f), beamTarget(0.0f),
-        shieldTick(0.0f), shieldFrame(0), shieldLit(false) {
+        shieldTick(0.0f), shieldFrame(0), shieldLit(false), beamParts(0), beamTime(0.0f), beamDeadly(true) {
         ai = AI_FIXED;
         initShield();
         puffs.init(level);
@@ -3170,10 +3183,10 @@ struct Puna : Enemy {
         game->addEntity(TR::Entity::SMOKE, getRoomIndex(), p);
     }
 
-    // the lightning out of the mask of Puna goes on through its target to the wall behind it, it is the death of Lara in
-    // its way (TriggerElectricBeam)
+    // the lightning out of the mask of Puna, or the hand as it summons, goes on through its target to the wall behind it, it
+    // is the death of Lara in its way (TriggerElectricBeam)
     void beam(bool deadly) {
-        vec3 from = getJoint(8) * vec3(8.0f, 32.0f, 400.0f);
+        vec3 from = deadly ? getJoint(8) * vec3(8.0f, 32.0f, 400.0f) : getJoint(14).pos;
         vec3 dir  = (beamTarget - from).normal();
 
         TR::Location a, b;
@@ -3186,17 +3199,13 @@ struct Puna : Enemy {
         trace(a, b);
         float length = (b.pos - from).length();
 
-        vec3 color = deadly ? vec3(64.0f, 160.0f, 255.0f) : vec3(64.0f, 255.0f, 128.0f);
-        vec3 side  = vec3(dir.z, 0.0f, -dir.x);
-        vec3 jag(0.0f);
-        for (int i = 0; i < PUNA_BEAM_PARTS; i++) { // a jagged line, another one each tick
-            float k = (i + 0.5f) / PUNA_BEAM_PARTS;
-            if (!(i & 3))
-                jag = side * ((randf() - 0.5f) * 192.0f) + vec3(0.0f, (randf() - 0.5f) * 192.0f, 0.0f);
-            puffs.add(from + dir * (length * k) + jag * min(1.0f, k * 4.0f), vec3(0.0f), color * 1.5f, color, 96.0f, 48.0f, 3);
+        setBeam(from, b.pos, deadly);
+
+        for (int i = 0; i < 4; i++) { // the sparks at the wall
+            float c     = float(64 + (rand() & 127));
+            vec3  color = deadly ? vec3(0.0f, c, c * 0.5f + 128.0f) : vec3(0.0f, c * 0.5f + 128.0f, c);
+            puffs.add(b.pos - dir * 32.0f, vec3(randf() - 0.5f, randf() - 0.7f, randf() - 0.5f) * 64.0f, vec3(255.0f), color, 48.0f, 16.0f, 8, 3.0f);
         }
-        for (int i = 0; i < 4; i++)
-            puffs.add(b.pos - dir * 32.0f, vec3(randf() - 0.5f, randf() - 0.7f, randf() - 0.5f) * 64.0f, color * 1.5f, color, 48.0f, 16.0f, 8, 3.0f);
 
         float t;
         Character *lara = (Character*)game->getLara(pos);
@@ -3204,17 +3213,100 @@ struct Puna : Enemy {
             lara->hit(1001.0f, this, TR::HIT_ELECTRIC);
     }
 
+    void setBeam(const vec3 &from, const vec3 &to, bool deadly) {
+        beamDeadly = deadly;
+        beamTime   = 2.0f / 30.0f; // the next tick makes another one
+        beamParts  = clamp(int(max(fabsf(to.x - from.x), fabsf(to.z - from.z)) / 256.0f), 8, PUNA_BEAM_PARTS);
+
+        vec3 side = vec3(cosf(angle.y), 0.0f, -sinf(angle.y)) * (deadly ? PUNA_BEAM_WIDTH : PUNA_BEAM_WIDTH * 0.5f);
+        for (int copy = 0; copy < 2; copy++) {
+            float yLeft = 0.0f, yRight = 0.0f;
+            for (int i = 0; i <= beamParts; i++) {
+                BeamNode &n = beamNodes[copy][i];
+                n.left   = n.right = from.lerp(to, float(i) / beamParts);
+                n.bright = 0.0f;
+                if (i == 0 || i == beamParts) // both ends are sharp and dark
+                    continue;
+                const ElectricFX::Point &p = electricFX.points[copy * 4 + i - 1];
+                vec3 bend = vec3(float(p.pos[0]), float(p.pos[1]) * 0.5f, float(p.pos[2])) * (copy ? -1.0f : 1.0f);
+                yLeft    = clamp(yLeft  + float((rand() & 31) - 16), -192.0f, 192.0f);
+                yRight   = clamp(yRight + float((rand() & 31) - 16), -192.0f, 192.0f);
+                n.left  += bend + side + vec3(0.0f, yLeft,  0.0f);
+                n.right += bend - side + vec3(0.0f, yRight, 0.0f);
+                n.bright = randf() * (copy ? 0.5f : 1.0f);
+            }
+        }
+    }
+
+    void renderBeam(MeshBuilder *mesh) {
+        if (beamTime <= 0.0f) return;
+
+        vec3 color = (beamDeadly ? vec3(127.0f, 255.0f, 255.0f) : vec3(127.0f, 255.0f, 127.0f)) * 0.5f; // the shader doubles it
+        vec3 view  = Core::viewPos.xyz();
+        for (int copy = 0; copy < 2; copy++)
+            for (int i = 0; i < beamParts; i++) {
+                const BeamNode &a = beamNodes[copy][i], &b = beamNodes[copy][i + 1];
+                vec3    v[4] = { a.left - view, a.right - view, b.right - view, b.left - view };
+                short3  q[4];
+                Color32 c[4];
+                bool    away = false;
+                for (int j = 0; j < 4; j++) {
+                    away |= max(fabsf(v[j].x), max(fabsf(v[j].y), fabsf(v[j].z))) > 30000.0f;
+                    q[j] = short3(int16(v[j].x), int16(v[j].y), int16(v[j].z));
+                    vec3 k = color * (j < 2 ? a.bright : b.bright);
+                    c[j] = Color32(uint8(k.x), uint8(k.y), uint8(k.z), 255);
+                }
+                if (!away)
+                    mesh->addDynQuadFX(q, c);
+            }
+    }
+
+    // electricity between the spikes of the mask, it gathers in front of the face before the lightning
+    // (TriggerTribeBossHeadElectricity)
+    bool hasArcs() const {
+        if (!electricFX.isActive() || exploded) return false;
+        vec3 d = pos - Core::viewPos.xyz();
+        return fabsf(d.x) < PUNA_ARCS_RANGE && fabsf(d.z) < PUNA_ARCS_RANGE;
+    }
+
+    void renderArcs(MeshBuilder *mesh) {
+        if (!hasArcs()) return;
+
+        static const vec3 spikes[5] = { vec3(120.0f, 68.0f, 136.0f), vec3(128.0f, -64.0f, 136.0f), vec3(8.0f, -120.0f, 136.0f), vec3(-128.0f, -64.0f, 136.0f), vec3(-124.0f, 64.0f, 126.0f) };
+
+        Basis head = getJoint(8);
+        vec3  view = Core::viewPos.xyz();
+        vec3  p[5], face = head * vec3(8.0f, 32.0f, 400.0f) - view;
+        for (int i = 0; i < 5; i++)
+            p[i] = head * spikes[i] - view;
+
+        float pulse  = 1.0f + 0.5f * sinf(Core::getTime() * 0.001f * PI2);
+        float charge = state == STATE_BEAM ? min(1.0f, float(attackCount) / PUNA_BEAM_COUNT) : 0.0f;
+        for (int copy = 0; copy < 2; copy++) {
+            for (int i = 0; i < 4; i++)
+                electricFX.addArc(mesh, p[i], p[i + 1], i * 3, copy != 0, pulse);
+            if (charge > 0.0f)
+                for (int i = 0; i < 5; i++)
+                    electricFX.addArc(mesh, p[i], face, 16 + i * 3, copy != 0, charge);
+        }
+    }
+
     virtual void update() {
         Enemy::update();
         puffs.update();
         updateShield();
+        electricFX.start();
+        electricFX.update();
+        beamTime = max(0.0f, beamTime - Core::deltaTime);
     }
 
-    virtual bool hasPuffs() const { return puffs.count > 0 || shieldLit; }
+    virtual bool hasPuffs() const { return puffs.count > 0 || shieldLit || beamTime > 0.0f || hasArcs(); }
 
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
         if (type == Shader::SPRITE) {
             renderShield(mesh);
+            renderBeam(mesh);
+            renderArcs(mesh);
             puffs.render(level, mesh);
         } else
             Enemy::render(frustum, mesh, type, caustics);

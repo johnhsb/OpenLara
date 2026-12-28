@@ -5,7 +5,7 @@
 #include "mesh.h"
 
 // The arcs of electricity over Lara as it kills her in TR3 (UpdateElectricityPoints, LaraElectricDeath): two lines along
-// each of her limbs, bent by points that fly apart ever faster from tick to tick (1/30 s).
+// each of her limbs, bent by points that fly apart ever faster from tick to tick (1/30 s). The mask of Puna has them too.
 
 #define ELECTRIC_POINTS     32
 #define ELECTRIC_RAMP       16      // ticks, the flash at the start gets weaker for that long
@@ -110,6 +110,24 @@ struct ElectricFX {
         mesh->addDynQuadFX(q, c);
     }
 
+// an arc of four lines from a to b (relative to the view position), bent by the three points from the first one on
+    void addArc(MeshBuilder *mesh, const vec3 &a, const vec3 &b, int first, bool copy, float bright = 1.0f) const {
+        vec3  prev  = a;
+        float cPrev = 0.0f;
+        for (int j = 1; j <= 4; j++) {
+            vec3  p = a.lerp(b, float(j) * 0.25f);
+            float c = 0.0f;
+            if (j < 4) {
+                const Point &e = points[(first + j - 1) % ELECTRIC_POINTS];
+                p += vec3(float(e.pos[0]), float(e.pos[1]), float(e.pos[2])) * (copy ? -0.125f : 0.125f);
+                c  = min(255.0f, getBright(e) * bright * (copy ? 0.5f : 1.0f));
+            }
+            addLine(mesh, prev, p, cPrev, c);
+            prev  = p;
+            cPrev = c;
+        }
+    }
+
 // joints - of the 15 meshes of Lara
     void render(MeshBuilder *mesh, const Basis *joints, const vec3 &viewPos) const {
         static const uint8 bones[14][2] = { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 0, 4 }, { 4, 5 }, { 5, 6 }, { 0, 7 }, { 7, 8 }, { 8, 9 }, { 9, 10 }, { 7, 11 }, { 11, 12 }, { 12, 13 }, { 7, 14 } };
@@ -125,20 +143,7 @@ struct ElectricFX {
                 vec3  a = from * vec3(side, 0.0f, side) - viewPos;
                 vec3  b = to * (tip ? vec3(0.0f) : vec3(side, head ? -64.0f : 0.0f, side)) - viewPos;
 
-                vec3  prev  = a;
-                float cPrev = 0.0f;
-                for (int j = 1; j <= 4; j++) {
-                    vec3  p = a.lerp(b, float(j) * 0.25f);
-                    float c = 0.0f;
-                    if (j < 4) {
-                        const Point &e = points[((5 * i) & 15) + j - 1];
-                        p += vec3(float(e.pos[0]), float(e.pos[1]), float(e.pos[2])) * (copy ? -0.125f : 0.125f);
-                        c  = getBright(e) * (copy ? 0.5f : 1.0f);
-                    }
-                    addLine(mesh, prev, p, cPrev, c);
-                    prev  = p;
-                    cPrev = c;
-                }
+                addArc(mesh, a, b, (5 * i) & 15, copy != 0);
             }
         }
     }
