@@ -80,6 +80,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - A fence standing right on the edge of a ledge keeps Lara from pulling up through it, she can only hang there, and fences and other solid static meshes stop her also when they belong to a neighboring room (TR3 *Thames Wharf* room 86: she climbed through the fence and walked out through the one behind)
 - A camera of a trigger set to 1 second shows its place that long, not for a single frame (TR3 *Thames Wharf*: the trapdoors that open as the cleaning robot runs into the electric panel)
 - Landing a jump on a steep slope with forward held, Lara runs two more steps before she slides, as in the original: they take her over the top of a slope the jump just reaches (TR3 *Thames Wharf*: secret 4 in the bell tower)
+- TR2 and TR3: Lara picks up an item up to 256 behind her (a quarter of a sector, it was 100, the reach of TR1), as in the original; near a ledge or a wall she takes it from where she stands
 
 ### Collision & Movement
 - Pushback into walls, steps, or low ceilings is rejected (`canPushTo`); static meshes with zero-size collision boxes are passable
@@ -154,7 +155,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 
 ![Midas hand](screenshots/tr1-midas-hand.jpg)
 
-- **Interactive Object Highlight**: Switches, keyholes, puzzle holes, detonators, and the Midas Hand glow subtly to stand out from walls without ever darkening below room lighting; highlight turns off once used
+- **Interactive Object Highlight**: Switches, keyholes, puzzle holes, detonators, and the Midas Hand glow subtly to stand out from walls without ever darkening below room lighting; highlight turns off once used. The items to pick up glow the same way, but for those with a light of their own (the artefacts of TR3, the crystals, the flares)
 - **Look First-Person Switch**: Looking about where a wall, low ceiling, or narrow passage pushes the camera within `256` of her head, the view moves to Lara's eyes (head hidden, same FOV), returning to the camera `512` behind her head once there is more than `384` of room
 - **`F`**: Toggle FPS display · **`F12`**: Save JPG screenshot to the game's save folder
 - Separate save/config/screenshot folders per game (`tr1/`, `tr2/`, with automatic one-time migration from legacy files)

@@ -3319,8 +3319,8 @@ struct Level : IGame {
         Core::setBlendMode(bmNone);
     }
 
-    // the things Lara can use (switches, key and puzzle holes, the detonator, the Midas hand) light up and pulse a little so they stand out
-    // from the walls around them; a hole or the detonator goes back to the room light once it has been used
+    // the things Lara can use (switches, key and puzzle holes, the detonator, the Midas hand) and the items to pick up light up and
+    // pulse a little so they stand out from the walls and the floor around them; a hole or the detonator goes back to the room light once it has been used
     float getInteractGlow(const TR::Entity &entity, Controller *controller) {
         switch (entity.type) {
             case TR::Entity::SWITCH        :
@@ -3343,7 +3343,16 @@ struct Level : IGame {
                 if (controller->flags.state != TR::Entity::asNone)
                     return 0.0f;
                 break;
-            default : return 0.0f;
+            case TR::Entity::CRYSTAL       : // these have a light of their own
+            case TR::Entity::FLARE         :
+            case TR::Entity::STONE_ITEM_1  :
+            case TR::Entity::STONE_ITEM_2  :
+            case TR::Entity::STONE_ITEM_3  :
+            case TR::Entity::STONE_ITEM_4  :
+                return 0.0f;
+            default :
+                if (!entity.isPickup())
+                    return 0.0f;
         }
         float t = float(Core::getTime() % 1500) / 1500.0f;
         return 0.3f + 0.06f * sinf(t * PI * 2.0f);

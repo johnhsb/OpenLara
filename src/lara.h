@@ -3231,7 +3231,7 @@ struct Lara : Character {
                     }
                 }
             } else {
-                if (!canPickup(controller))
+                if (!canPickup(controller, pickupListCount == 0)) // she steps to the first one, the others are taken from there
                     continue;
 
                 ASSERT(pickupListCount < COUNT(pickupList));
@@ -3308,6 +3308,10 @@ struct Lara : Character {
         }
     }
 
+    TR::Limits::Limit* pickupLimit() const {
+        return (level->version & TR::VER_TR1) ? &TR::Limits::PICKUP : &TR::Limits::PICKUP_TR2;
+    }
+
     bool canPickup(Controller *controller, bool align = true) {
         TR::Entity::Type type = controller->getEntity().type;
 
@@ -3323,7 +3327,7 @@ struct Lara : Character {
         switch (type) {
             case TR::Entity::SCION_PICKUP_QUALOPEC : limit = &TR::Limits::SCION; break;
             case TR::Entity::SCION_PICKUP_HOLDER   : limit = &TR::Limits::SCION_HOLDER; break;
-            default : limit = stand == STAND_UNDERWATER ? &TR::Limits::PICKUP_UNDERWATER : &TR::Limits::PICKUP; // standing in the water she picks up as on the ground
+            default : limit = stand == STAND_UNDERWATER ? &TR::Limits::PICKUP_UNDERWATER : pickupLimit(); // standing in the water she picks up as on the ground
         }
 
         if (!checkInteraction(controller, limit, true, align))
@@ -3363,7 +3367,7 @@ struct Lara : Character {
         controller->angle = vec3(0.0f, angle.y, 0.0f);
         mat4 m = controller->getMatrix();
         controller->angle = a;
-        return TR::Limits::PICKUP.box.contains((m.transpose() * vec4(pos - controller->pos, 0.0f)).xyz());
+        return pickupLimit()->box.contains((m.transpose() * vec4(pos - controller->pos, 0.0f)).xyz());
     }
 
     // she has picked up a burning flare, it goes on burning in her hand (as in the original)
@@ -3400,11 +3404,19 @@ struct Lara : Character {
     }
 
 
+    // TR2 and TR3: she stays where she is if the place to pick up from is over a ledge, in a wall or too low
+    // (AlignLaraPosition of the original)
+    bool canStepTo(const vec3 &p) {
+        TR::Level::FloorInfo info;
+        getFloorInfo(getRoomIndex(), p, info);
+        return fabsf(info.floor - pos.y) <= 256.0f && fabsf(info.ceiling - pos.y) >= LARA_HEIGHT;
+    }
+
     bool checkInteraction(Controller *controller, const TR::Limits::Limit *limit, bool action, bool align = true) {
         if (boat || skidoo || quad || bigGun || kayak || ride)
             return false;
         // TR3: ducked or on all fours she picks up too (with the same box)
-        bool ducked = limit == &TR::Limits::PICKUP && (state == STATE_DUCK || state == STATE_ALL4S);
+        bool ducked = limit == &TR::Limits::PICKUP_TR2 && (state == STATE_DUCK || state == STATE_ALL4S);
         if ((state != STATE_STOP && state != STATE_TREAD && state != STATE_PUSH_PULL_READY && !ducked) || !action || !emptyHands())
             return false;
 
@@ -3432,7 +3444,7 @@ struct Lara : Character {
         if (limit->box.contains(deltaRel)) {
             float deltaAngY = shortAngle(angle.y, ctrlAngle.y);
 
-            if (stand == STAND_UNDERWATER) {
+            if (stand == STAND_UNDERWATER && align) {
                 float deltaAngX = shortAngle(angle.x, ctrlAngle.x);
 
                 if (deltaAbs.length() > 64.0f || max(fabs(deltaAngX), fabs(deltaAngY)) > (10.0f * DEG2RAD)) {
@@ -3452,7 +3464,8 @@ struct Lara : Character {
                 else
                     angle.x = angle.z = 0.0f;
 
-                pos      = targetPos;
+                if (limit != &TR::Limits::PICKUP_TR2 || canStepTo(targetPos))
+                    pos  = targetPos;
                 velocity = vec3(0.0f);
                 speed    = 0.0f;
 
