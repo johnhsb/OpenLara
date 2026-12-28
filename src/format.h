@@ -1606,6 +1606,10 @@ namespace TR {
             0, -100, 180,   ::Box(vec3(-256, -100, -256), vec3(256, 100, 100)), false, true
         };
 
+        Limit PICKUP_TR2 = { // TR2 and TR3 reach as far behind Lara as ahead of her
+            0, -100, 180,   ::Box(vec3(-256, -100, -256), vec3(256, 100, 256)), false, true
+        };
+
         Limit PICKUP_UNDERWATER = {
             -200, -350, 45, ::Box(vec3(-512, -512, -512), vec3(512, 512, 512)), false, true
         };
