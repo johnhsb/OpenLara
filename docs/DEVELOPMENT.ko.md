@@ -41,7 +41,7 @@ OpenLara 포크(TR1·TR2는 `main`, TR3는 `tr3` 진행 중)를 고치고 확인
 | 대상 | 방법 | 결과물 |
 |---|---|---|
 | Windows x64 | 소스 트리를 Windows 쪽 임시 폴더(예: `%TEMP%\olbuild`)에 복사한 뒤 `src\platform\win\build_msvc.bat` (Visual Studio Community 18, 없으면 `vswhere`가 찾은 최신 버전) | `OpenLara.exe`, `OpenLara.pdb` |
-| Linux / WSL | `src/platform/sdl2/build.sh` (SDL2, GLES 3 및 GLES 2 폴백) | `src/platform/sdl2/OpenLara` |
+| Linux / WSL | `src/platform/sdl2/build.sh` (SDL2, GLES 3 및 GLES 2 폴백; 디버그 빌드 `OpenLara_debug`는 `build_debug.sh`) | `src/platform/sdl2/OpenLara` |
 | 웹 | `src/platform/web/build.sh [TR1 폴더] [TR2 폴더]` (Emscripten) | `src/platform/web/out/` |
 | macOS | `src/platform/osx/build.sh` (`-d`는 디버그, `-u` / `--universal`은 인텔 겸용) | `OpenLara.app` |
 
@@ -83,10 +83,10 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 
 | 옵션 | 뜻 |
 |---|---|
-| 첫 인자 (Linux는 `-l`) | 시작할 레벨 파일 |
-| `--pos=room,x,y,z,angle` | 라라의 시작 위치, 각도는 도 (Windows, macOS 디버그) |
-| `--give=item[,item...]` | 시작할 때 인벤토리에 넣을 아이템 (Windows, macOS 디버그). `KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, 무기 `SHOTGUN` `MAGNUMS` `UZIS` `AUTOPISTOLS` `HARPOON` `M16` `GRENADE`(탄창 하나와 함께), `MEDIKIT_SMALL` `MEDIKIT_BIG` `FLARES`, 탄약 `*_AMMO`, `LEADBAR` 또는 타입 번호(TR2는 1000을 더한 값, 예: `1140`). 같은 이름을 반복하면 그 수만큼 들어감(모두 31개까지). `이름:N`은 인벤토리 단위(무기는 탄 수, 탄약은 탄창 수, 조명탄은 개수)로 `N`이 될 때까지 채움(이미 `N` 이상이면 그대로, `F11`이 이 형식으로 씀). 모르는 이름은 로그에 `! --give: unknown item`. `ALL`은 그 레벨의 열쇠 1..4·퍼즐 1..4·퀘스트 1..2(TR1은 납 막대도)를 각각 "레벨에 놓인 수"와 "받는 곳의 수(열쇠·퍼즐 구멍, 징·기폭 장치는 열쇠 2, 마이다스의 손은 납 막대)" 중 큰 만큼, 가진 수를 빼고 줌(`Lara::giveLevelItems`). 받는 곳으로 세므로 다른 레벨에서 가져오거나 스크립트가 주는 아이템(수도원의 세라프, 저택 열쇠)도 들어감 |
-| `--activate=index[,index...]` | 레벨 시작 1초 뒤 작동시킬 엔티티 번호 |
+| 첫 인자 (Linux는 `-l`, 디버그 빌드는 둘 다) | 시작할 레벨 파일 |
+| `--pos=room,x,y,z,angle` | 라라의 시작 위치, 각도는 도 (Windows, macOS·Linux 디버그) |
+| `--give=item[,item...]` | 시작할 때 인벤토리에 넣을 아이템 (Windows, macOS·Linux 디버그). `KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, 무기 `SHOTGUN` `MAGNUMS` `UZIS` `AUTOPISTOLS` `HARPOON` `M16` `GRENADE`(탄창 하나와 함께), `MEDIKIT_SMALL` `MEDIKIT_BIG` `FLARES`, 탄약 `*_AMMO`, `LEADBAR` 또는 타입 번호(TR2는 1000을 더한 값, 예: `1140`). 같은 이름을 반복하면 그 수만큼 들어감(모두 31개까지). `이름:N`은 인벤토리 단위(무기는 탄 수, 탄약은 탄창 수, 조명탄은 개수)로 `N`이 될 때까지 채움(이미 `N` 이상이면 그대로, `F11`이 이 형식으로 씀). 모르는 이름은 로그에 `! --give: unknown item`. `ALL`은 그 레벨의 열쇠 1..4·퍼즐 1..4·퀘스트 1..2(TR1은 납 막대도)를 각각 "레벨에 놓인 수"와 "받는 곳의 수(열쇠·퍼즐 구멍, 징·기폭 장치는 열쇠 2, 마이다스의 손은 납 막대)" 중 큰 만큼, 가진 수를 빼고 줌(`Lara::giveLevelItems`). 받는 곳으로 세므로 다른 레벨에서 가져오거나 스크립트가 주는 아이템(수도원의 세라프, 저택 열쇠)도 들어감 |
+| `--activate=index[,index...]` | 레벨 시작 1초 뒤 작동시킬 엔티티 번호 (`--pos`와 같은 빌드) |
 | `--load` (Linux는 `-s`도) | 로고와 인트로 영상을 건너뛰고, 타이틀 메뉴가 열리면 메뉴에서 고른 것처럼 마지막 세이브를 바로 불러옴(현재 위치 → 가장 나중 레벨 → 마지막에 쓴 슬롯 순, 없으면 메뉴 유지). 레벨 파일을 함께 주면 쓰이지 않음 |
 | `-d dir`, `-f` (Linux) | 데이터 폴더, 전체 화면 (X11·Wayland 데스크톱의 기본값은 `1280×720` 창, KMS/DRM은 항상 전체 화면) |
 | `--high-dpi` (Windows) | 고해상도 DPI 인식 |

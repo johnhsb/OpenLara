@@ -71,10 +71,10 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 
 | 옵션 | 뜻 |
 |---|---|
-| 첫 인자 (Linux는 `-l`) | 바로 시작할 레벨 파일 |
-| `--pos=room,x,y,z,angle` | 라라의 시작 위치와 각도(도) (Windows; macOS 디버그) |
-| `--give=item[,item...]` | 시작 시 인벤토리에 아이템 지급 (Windows; macOS 디버그). `ALL`(해당 레벨의 열쇠·퍼즐·퀘스트 아이템 전부), `이름:N`(N개/탄 수까지 보충), 아이템 이름(`KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, `SHOTGUN`, `M16`, `GRENADE`, `MEDIKIT_BIG`, `FLARES` 등) 또는 타입 번호 지원 |
-| `--activate=index[,index...]` | 레벨 시작 1초 뒤 작동시킬 엔티티 인덱스 |
+| 첫 인자 (Linux는 `-l`, 디버그 빌드는 둘 다) | 바로 시작할 레벨 파일 |
+| `--pos=room,x,y,z,angle` | 라라의 시작 위치와 각도(도) (Windows; macOS·Linux 디버그) |
+| `--give=item[,item...]` | 시작 시 인벤토리에 아이템 지급 (Windows; macOS·Linux 디버그). `ALL`(해당 레벨의 열쇠·퍼즐·퀘스트 아이템 전부), `이름:N`(N개/탄 수까지 보충), 아이템 이름(`KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, `SHOTGUN`, `M16`, `GRENADE`, `MEDIKIT_BIG`, `FLARES` 등) 또는 타입 번호 지원 |
+| `--activate=index[,index...]` | 레벨 시작 1초 뒤 작동시킬 엔티티 인덱스 (`--pos`와 같은 빌드) |
 | `--load` (Linux는 `-s`) | 로고·인트로를 건너뛰고 가장 최근 세이브를 바로 불러옴 |
 | `-d dir`, `-f` (Linux) | 데이터 폴더 지정, 전체 화면 |
 
@@ -128,7 +128,7 @@ python3 serve.py --tr1 <Tomb Raider 1 폴더> --tr2 <Tomb Raider 2 폴더>
 | 플랫폼 | 빌드 스크립트 |
 |---|---|
 | **Windows x64** | `src\platform\win\build_msvc.bat` (Visual Studio MSVC) |
-| **Linux / WSL** | `src/platform/sdl2/build.sh` (SDL2, GLES 3 및 GLES 2 런타임 폴백) |
+| **Linux / WSL** | `src/platform/sdl2/build.sh` (SDL2, GLES 3 및 GLES 2 런타임 폴백; 디버그 빌드 `OpenLara_debug`는 `build_debug.sh`) |
 | **macOS** | `src/platform/osx/build.sh` (`-d` 디버그, `-u` / `--universal` Apple Silicon + Intel) |
 | **웹 (WASM)** | `src/platform/web/build.sh` (Emscripten) |
 

@@ -71,10 +71,10 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 
 | Option | Description |
 |---|---|
-| First argument (`-l` on Linux) | Level file to launch directly |
-| `--pos=room,x,y,z,angle` | Starting position and yaw in degrees (Windows; macOS debug) |
-| `--give=item[,item...]` | Add inventory items on start (Windows; macOS debug). Supports `ALL` (all key/puzzle/quest items needed by the level), `NAME:N` (fill up to `N` / ammo count), item names (`KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, `SHOTGUN`, `M16`, `GRENADE`, `MEDIKIT_BIG`, `FLARES`, etc.), or numeric type IDs |
-| `--activate=index[,index...]` | Entity indices to activate 1 second after level start |
+| First argument (`-l` on Linux, either in its debug build) | Level file to launch directly |
+| `--pos=room,x,y,z,angle` | Starting position and yaw in degrees (Windows; macOS and Linux debug) |
+| `--give=item[,item...]` | Add inventory items on start (Windows; macOS and Linux debug). Supports `ALL` (all key/puzzle/quest items needed by the level), `NAME:N` (fill up to `N` / ammo count), item names (`KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, `SHOTGUN`, `M16`, `GRENADE`, `MEDIKIT_BIG`, `FLARES`, etc.), or numeric type IDs |
+| `--activate=index[,index...]` | Entity indices to activate 1 second after level start (as `--pos`) |
 | `--load` (`-s` on Linux) | Skip logos/intro and load the most recent save directly |
 | `-d dir`, `-f` (Linux) | Data directory, fullscreen mode |
 
@@ -128,7 +128,7 @@ Place `<LEVEL>_<tile>.png` or `.jpg` files in `texture/` inside your data folder
 | Platform | Command / Script |
 |---|---|
 | **Windows x64** | `src\platform\win\build_msvc.bat` (Visual Studio MSVC) |
-| **Linux / WSL** | `src/platform/sdl2/build.sh` (SDL2, GLES 3 with GLES 2 runtime fallback) |
+| **Linux / WSL** | `src/platform/sdl2/build.sh` (SDL2, GLES 3 with GLES 2 runtime fallback; `build_debug.sh` for the debug build `OpenLara_debug`) |
 | **macOS** | `src/platform/osx/build.sh` (`-d` debug, `-u` / `--universal` Apple Silicon + Intel) |
 | **Web (WASM)** | `src/platform/web/build.sh` (Emscripten) |
 
