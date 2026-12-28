@@ -411,6 +411,7 @@ Runs ending in a wall or at a wrong height did not increase from the water. All 
 | TR1 vs TR2 save collision | Separate per-game folders (`tr1/`, `tr2/`) | `711fd13` |
 | Inspecting raw save files | Original level entities XOR `x/y/z/rot/room/flags` against level defaults (`getSaveData`); dynamically spawned entities (darts, etc.) store raw values | - |
 | Enemy fails to approach Lara after load | `targetBox` is saved but `path` is not; rebuild path when `!path && targetBox != NO_BOX` | `dd81120` |
+| On Windows an attacking enemy runs at a wall instead of along its path (TR3 `SEWER`: punk 58 at 70144,1024,32870, never at the `AI_AMBUSH` 67 whose heavy trigger turns flip map 2 on, so the `FLIPOFF` 2 of room 28 does nothing and the ticket gate of room 86, a flipped room, stays open) | A local `int box` in `Enemy::think()` hid the member and had no value in `MOOD_ATTACK`. In the MSVC build it held the target box of the tick before: `box == targetBox` was true and the waypoint became the target itself. The clang and gcc builds did not show it, UBSan does not report it | The local is `newBox`, `box` is the member. Enemies on foot reaching Lara within 30 s in 56 levels, the MSVC value against the member: TR1 57 to 61 %, TR2 35 to 47 %, TR3 28 to 43 % | `2d96290` |
 | Adding new saved fields | Always verify backward compatibility with existing `SaveEntity`/`SaveState` files | - |
 
 ### 8.6 Data & Platforms
