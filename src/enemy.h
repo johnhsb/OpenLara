@@ -703,24 +703,24 @@ struct Enemy : Character {
         }
 
     // set behavior and target
-        int box;
+        int newBox;
 
         switch (mood) {
             case MOOD_SLEEP :
-                if (targetBox == TR::NO_BOX && checkBox(box = getRandomZoneBox()) && isStalkBox(box)) {
+                if (targetBox == TR::NO_BOX && checkBox(newBox = getRandomZoneBox()) && isStalkBox(newBox)) {
                     mood = MOOD_STALK;
-                    gotoBox(box);
+                    gotoBox(newBox);
                 }
                 break;
             case MOOD_STALK :
-                if ((targetBox == TR::NO_BOX || !isStalkBox(targetBox)) && checkBox(box = getRandomZoneBox())) {
-                    if (isStalkBox(box))
-                        gotoBox(box);
+                if ((targetBox == TR::NO_BOX || !isStalkBox(targetBox)) && checkBox(newBox = getRandomZoneBox())) {
+                    if (isStalkBox(newBox))
+                        gotoBox(newBox);
                     else
                         if (targetBox == TR::NO_BOX) {
                             if (!inZone)
                                 mood = MOOD_SLEEP;
-                            gotoBox(box);
+                            gotoBox(newBox);
                         }
                 }
                 break;
@@ -730,13 +730,13 @@ struct Enemy : Character {
                 targetBox = TR::NO_BOX;
                 break;
             case MOOD_ESCAPE :
-                if (targetBox == TR::NO_BOX && checkBox(box = getRandomZoneBox())) {
-                    if (isEscapeBox(box))
-                        gotoBox(box);
+                if (targetBox == TR::NO_BOX && checkBox(newBox = getRandomZoneBox())) {
+                    if (isEscapeBox(newBox))
+                        gotoBox(newBox);
                     else
-                        if (inZone && isStalkBox(box)) {
+                        if (inZone && isStalkBox(newBox)) {
                             mood = MOOD_STALK;
-                            gotoBox(box);
+                            gotoBox(newBox);
                         }                    
                 }
                 break;
