@@ -12,6 +12,7 @@ DerivedData/
 
 # SDL2 build output
 src/platform/sdl2/OpenLara
+src/platform/sdl2/OpenLara_debug
 
 # Web build output
 src/platform/web/out/

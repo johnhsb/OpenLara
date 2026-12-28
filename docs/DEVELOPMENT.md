@@ -40,7 +40,7 @@ Source typically lives in WSL, while interactive playtesting uses the native Win
 | Target | Command / Method | Outputs |
 |---|---|---|
 | Windows x64 | Copy `src` to a Windows temp directory (e.g. `%TEMP%\olbuild`), then run `src\platform\win\build_msvc.bat` (Visual Studio Community 18, or latest via `vswhere`) | `OpenLara.exe`, `OpenLara.pdb` |
-| Linux / WSL | `src/platform/sdl2/build.sh` (SDL2, GLES 3 with GLES 2 fallback) | `src/platform/sdl2/OpenLara` |
+| Linux / WSL | `src/platform/sdl2/build.sh` (SDL2, GLES 3 with GLES 2 fallback; `build_debug.sh` for the debug build `OpenLara_debug`) | `src/platform/sdl2/OpenLara` |
 | Web | `src/platform/web/build.sh [TR1 dir] [TR2 dir]` (Emscripten) | `src/platform/web/out/` |
 | macOS | `src/platform/osx/build.sh` (`-d` debug, `-u` / `--universal` Apple Silicon + Intel) | `OpenLara.app` |
 
@@ -82,10 +82,10 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 
 | Option | Meaning |
 |---|---|
-| First argument (`-l` on Linux) | Level file to start directly |
-| `--pos=room,x,y,z,angle` | Starting room, coordinates, and yaw in degrees (Windows, macOS debug) |
-| `--give=item[,item...]` | Items added to inventory on start (Windows, macOS debug). Supports `KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, weapons `SHOTGUN` `MAGNUMS` `UZIS` `AUTOPISTOLS` `HARPOON` `M16` `GRENADE` (with one magazine), `MEDIKIT_SMALL` `MEDIKIT_BIG` `FLARES`, ammo `*_AMMO`, `LEADBAR`, or numeric type IDs (TR2 adds `1000`, e.g. `1140`). Repeating a name adds multiple (up to 31 entries). `NAME:N` tops up to `N` in inventory units (rounds for weapons, clips for ammo, count for flares; left unchanged if already `>= N`, format written by `F11`). Unknown names log `! --give: unknown item`. `ALL` grants every key 1–4, puzzle 1–4, quest 1–2 (plus lead bar in TR1) up to `max(placed in level, receptacles in level)` minus current inventory (`Lara::giveLevelItems`); counting receptacles also covers cross-level or script-granted items (Seraph, Home Key) |
-| `--activate=index[,index...]` | Entity indices activated 1 second after level start |
+| First argument (`-l` on Linux, either in its debug build) | Level file to start directly |
+| `--pos=room,x,y,z,angle` | Starting room, coordinates, and yaw in degrees (Windows, macOS and Linux debug) |
+| `--give=item[,item...]` | Items added to inventory on start (Windows, macOS and Linux debug). Supports `KEY_ITEM_1..4`, `PUZZLE_1..4`, `QUEST_ITEM_1..2`, weapons `SHOTGUN` `MAGNUMS` `UZIS` `AUTOPISTOLS` `HARPOON` `M16` `GRENADE` (with one magazine), `MEDIKIT_SMALL` `MEDIKIT_BIG` `FLARES`, ammo `*_AMMO`, `LEADBAR`, or numeric type IDs (TR2 adds `1000`, e.g. `1140`). Repeating a name adds multiple (up to 31 entries). `NAME:N` tops up to `N` in inventory units (rounds for weapons, clips for ammo, count for flares; left unchanged if already `>= N`, format written by `F11`). Unknown names log `! --give: unknown item`. `ALL` grants every key 1–4, puzzle 1–4, quest 1–2 (plus lead bar in TR1) up to `max(placed in level, receptacles in level)` minus current inventory (`Lara::giveLevelItems`); counting receptacles also covers cross-level or script-granted items (Seraph, Home Key) |
+| `--activate=index[,index...]` | Entity indices activated 1 second after level start (as `--pos`) |
 | `--load` (`-s` on Linux) | Skips logos/intro and loads the latest save once the title menu opens: Current Position if present, else furthest level start, else last-used user slot; stays in menu if no save exists. Ignored if a level file is also passed |
 | `-d dir`, `-f` (Linux) | Data directory, fullscreen (on an X11/Wayland desktop the default is a `1280×720` window; KMS/DRM is always fullscreen) |
 | `--high-dpi` (Windows) | Enable high-DPI awareness |
