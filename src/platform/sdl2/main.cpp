@@ -483,6 +483,45 @@ void inputUpdate() {
     }
 }
 
+#if defined(_DEBUG) || defined(DEBUG) // testing options of the debug builds, the values as in the Windows version
+    #define START_OPTIONS
+
+enum { OPTION_POS = 256, OPTION_GIVE, OPTION_ACTIVATE };
+
+// --pos=room,x,y,z,angle puts Lara there in the first level
+static bool parsePos(const char *arg) {
+    LaraStartPos &p = laraStartPos;
+    p.set = sscanf(arg, "%d,%f,%f,%f,%f", &p.room, &p.pos.x, &p.pos.y, &p.pos.z, &p.angle) == 5;
+    return p.set;
+}
+
+// --give=item[,item...] puts items into the inventory (KEY_ITEM_2, SHOTGUN:10, ALL: those the level needs)
+static void parseGive(const char *arg) {
+    while (*arg) {
+        char name[64];
+        int len = 0;
+        while (*arg && *arg != ',') {
+            if (len < int(sizeof(name)) - 1) name[len++] = *arg;
+            arg++;
+        }
+        name[len] = 0;
+        if (*arg == ',') arg++;
+        laraStartGive(name);
+    }
+}
+
+// --activate=index[,index...] triggers entities a second in
+static void parseActivate(const char *arg) {
+    int count = 0;
+    while (*arg && count < COUNT(laraStartPos.activate) - 1) {
+        laraStartPos.activate[count++] = atoi(arg);
+        while (*arg && *arg != ',') arg++;
+        if (*arg == ',') arg++;
+    }
+    laraStartPos.activate[count] = -1;
+}
+#endif
+
 void print_help(int argc, char **argv) {
     
     printf("%s [OPTION]\nA open source re-implementation of the classic Tomb Raider engine.\n",
@@ -491,6 +530,11 @@ void print_help(int argc, char **argv) {
     puts("-l [FILE]       load a specific level file");
     puts("-f              start in fullscreen mode (else a window of 1280x720 on a desktop)");
     puts("-s, --load      load the latest save at once instead of the title menu");
+#ifdef START_OPTIONS
+    puts("--pos=room,x,y,z,angle  put Lara there (the line F11 writes to positions.txt works as it is)");
+    puts("--give=item[,item...]   items to start with: KEY_ITEM_2, SHOTGUN:10, ALL...");
+    puts("--activate=index[,...]  entities to trigger a second in");
+#endif
     puts("-h              print this help");
 }
 
@@ -502,6 +546,11 @@ int main(int argc, char **argv) {
     int option;
     static const struct option longOptions[] = {
         { "load", no_argument, NULL, 's' },
+    #ifdef START_OPTIONS
+        { "pos",      required_argument, NULL, OPTION_POS      },
+        { "give",     required_argument, NULL, OPTION_GIVE     },
+        { "activate", required_argument, NULL, OPTION_ACTIVATE },
+    #endif
         { NULL, 0, NULL, 0 }
     };
     while ((option = getopt_long(argc, argv, "hl:d:fs", longOptions, NULL)) != -1) {
@@ -521,6 +570,20 @@ int main(int argc, char **argv) {
             case 'f':
                fullscreen = true;
                break;
+        #ifdef START_OPTIONS
+            case OPTION_POS :
+               if (!parsePos(optarg)) {
+                   printf("--pos=room,x,y,z,angle expected: %s\n", optarg);
+                   return -1;
+               }
+               break;
+            case OPTION_GIVE :
+               parseGive(optarg);
+               break;
+            case OPTION_ACTIVATE :
+               parseActivate(optarg);
+               break;
+        #endif
             case ':':
                 printf("option %c needs a value\n", optopt);
                 print_help(argc, argv);
@@ -533,6 +596,11 @@ int main(int argc, char **argv) {
                 break;
         }
     }
+
+#ifdef START_OPTIONS
+    if (!lvlName && optind < argc) // the level without -l
+        lvlName = argv[optind];
+#endif
 
     size_t contentDirLen = strlen(contentDir);
 
