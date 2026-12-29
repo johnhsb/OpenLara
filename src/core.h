@@ -491,6 +491,11 @@ namespace Core {
                 weather = value;
             }
         } effects;
+
+        // the strength of the stains drawn, they go with the best filtering of the textures
+        uint8 getGrime() const {
+            return detail.filter < HIGH ? 0 : effects.grime;
+        }
     } settings;
 
     bool resetState;
@@ -783,7 +788,7 @@ namespace Core {
 
     // for the material of the rooms (compose.glsl), 0 for flat surfaces, otherwise 1 + the strength of the stains
     float getSurface() {
-        return getBump() > 0.0f ? 1.0f + settings.effects.grime * 0.1f : 0.0f;
+        return getBump() > 0.0f ? 1.0f + settings.getGrime() * 0.1f : 0.0f;
     }
 
 // the pits of lava (water rooms with a floor of lava) get a molten, glowing, flowing surface of their own in place of the

@@ -131,7 +131,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 
 - **Texture Packs**: `texture/<LEVEL>_<tile>.png|jpg` replaces level tiles with the picture of the pack in the tone of the original, keeping original colors, tile seams, and cutout edges intact without doubled outlines; loaded across all CPU cores
 - **Normal Maps**: Generated from the thin dark lines of the textures (joints, cracks) via Sobel filtering to add surface relief to rooms; paintings on the walls stay flat
-- **Surface Stains**: Stains, streaks and fine grain over the rooms, in the dark color of each texture, so that upscaled textures don't look too clean; strength configurable in options (it takes the place of *Surface Relief*, whose strength is now fixed)
+- **Surface Stains**: Stains, streaks and fine grain over the rooms, in the dark color of each texture, so that upscaled textures don't look too clean; drawn at high filtering only, strength configurable in options (it takes the place of *Surface Relief*, whose strength is now fixed)
 - **Distance Fog**: Starts 3 blocks out with smooth quadratic falloff and blends seamlessly into the horizon sky; distance and color configurable in options
 - **Sky**: Clouds and sun for TR2 outdoor levels, toggleable in options
 - **Dynamic Lighting**: Fire, explosions, lava emitters, torches, and flares illuminate surrounding and neighboring rooms

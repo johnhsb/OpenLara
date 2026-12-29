@@ -1125,7 +1125,7 @@ struct Level : IGame {
         int scale = (stg.detail.scale + 1) * 25;
         TEXT_ADD("SCREEN %d X %d   SCALE %d   RENDER %d X %d@", Core::width, Core::height, scale, Core::width * scale / 100, Core::height * scale / 100);
         TEXT_ADD("FILTER %s   LIGHT %s   SHADOW %s   WATER %s@", QUALITY(stg.detail.filter), QUALITY(stg.detail.lighting), QUALITY(stg.detail.shadows), QUALITY(stg.detail.water));
-        TEXT_ADD("STAINS %d.%d   FOG %d   VSYNC %s@@", stg.effects.grime / 10, stg.effects.grime % 10, stg.effects.fog * 3, stg.detail.vsync ? "ON" : "OFF");
+        TEXT_ADD("STAINS %d.%d   FOG %d   VSYNC %s@@", stg.getGrime() / 10, stg.getGrime() % 10, stg.effects.fog * 3, stg.detail.vsync ? "ON" : "OFF");
         #undef QUALITY
 
         if (GAPI::gpuTimeSupported()) { // in ms
