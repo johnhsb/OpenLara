@@ -120,6 +120,7 @@ static void laraStartGive(const char *arg) {
 
 #define LARA_HANG_OFFSET    724
 #define LARA_HEIGHT_JUMP    870.0f  // how tall she counts jumping straight up, LARA_HEIGHT on a jump forward (as in the original)
+#define LARA_JUMP_CEILING   192     // the most a ceiling ahead may be below the top of her head, jumping up
 #define LARA_HEAD_SPACE     384.0f  // the free space over it she needs to catch a ledge
 #define LARA_HEIGHT         762
 #define LARA_HEIGHT_WATER   400
@@ -6895,7 +6896,10 @@ struct Lara : Character {
         vec2 slantAxis = standHang ? vec2(cosf(angle.y), -sinf(angle.y)) : vec2(0.0f);
     // wading, a steep slope going up ahead is a wall (as in the original): she does not walk up it out of the water
     // to slide back into it over and over
-        collision = Collision(this, room, pos, offset, vel, radius, angleExt, minHeight, maxHeight, maxAscent, maxDescent, slantAxis, standHang, stand == STAND_WADE);
+    // jumping up she drifts ahead, a ceiling ahead lower than her head stops her (bad_ceiling of the original). Under a wall
+    // open at its foot she went on into the wall and came out on the floor of the room at its top (The Great Wall, room 83)
+        int maxCeiling = (stand == STAND_AIR && state == STATE_UP_JUMP) ? LARA_JUMP_CEILING : int(Collision::NO_CEILING_LIMIT);
+        collision = Collision(this, room, pos, offset, vel, radius, angleExt, minHeight, maxHeight, maxAscent, maxDescent, slantAxis, standHang, stand == STAND_WADE, maxCeiling);
 
         if (stand == STAND_UNDERWATER)
             keepOverFloor(opos);

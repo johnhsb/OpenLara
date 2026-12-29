@@ -7,6 +7,7 @@
 #include "controller.h"
 
 struct Collision {
+    enum { NO_CEILING_LIMIT = 0xFFFFFF };
     enum Side { NONE, LEFT, RIGHT, FRONT, BACK, TOP, BOTTOM } side;
 
     struct Info {
@@ -18,10 +19,11 @@ struct Collision {
     vec2 slantAxis; // when set, only the slant along this axis counts as steep (e.g. along the wall while hanging)
     bool ledge;     // the hands on a ledge: its floor only counts, not the ceiling over it (as in the original)
     bool slopesAreWalls; // a steep slope going up ahead is a wall (slopes_are_walls of the original, while wading)
+    float ceilingLimit;  // a ceiling ahead lower than this height is a wall (bad_ceiling of the original, while jumping up)
 
-    Collision() : side(NONE), ledge(false), slopesAreWalls(false) {}
+    Collision() : side(NONE), ledge(false), slopesAreWalls(false), ceilingLimit(NO_CEILING_LIMIT) {}
 
-    Collision(Controller *controller, int roomIndex, vec3 &pos, const vec3 &offset, const vec3 &velocity, float radius, float angle, int minHeight, int maxHeight, int maxAscent, int maxDescent, const vec2 &slantAxis = vec2(0.0f), bool ledge = false, bool slopesAreWalls = false) : slantAxis(slantAxis), ledge(ledge), slopesAreWalls(slopesAreWalls) {
+    Collision(Controller *controller, int roomIndex, vec3 &pos, const vec3 &offset, const vec3 &velocity, float radius, float angle, int minHeight, int maxHeight, int maxAscent, int maxDescent, const vec2 &slantAxis = vec2(0.0f), bool ledge = false, bool slopesAreWalls = false, int maxCeiling = NO_CEILING_LIMIT) : slantAxis(slantAxis), ledge(ledge), slopesAreWalls(slopesAreWalls), ceilingLimit(NO_CEILING_LIMIT) {
         if (velocity.x != 0.0f || velocity.z != 0.0f) // the way it moves, whichever, or is pushed (the facing of a standing one)
             angle = normalizeAngle(PI2 + vec2(velocity.z, velocity.x).angle());
         pos += velocity;
@@ -72,6 +74,9 @@ struct Collision {
             side  = BOTTOM;
         }
 
+        if (maxCeiling != NO_CEILING_LIMIT) // how far the ceiling ahead may come down past the top of the head
+            ceilingLimit = pos.y + offset.y - maxHeight + maxCeiling;
+
         if (checkHeight(controller, roomIndex, hpos, f, height, maxAscent, maxDescent, FRONT)) {
             d = vec2(-velocity.x, -velocity.z);
             q ^= 1;
@@ -102,6 +107,9 @@ struct Collision {
 
         // a ledge under a low ceiling (slanting down to it) is held all the same
         bool lowCeiling = !ledge && ((info.ceiling == info.floor) || (info.floor - info.ceiling < height) || (info.ceiling > pos.y));
+
+        if (side == FRONT && info.ceiling > ceilingLimit)
+            lowCeiling = true;
 
         if (lowCeiling || (pos.y - info.floor > maxAscent) || (info.floor - pos.y > maxDescent) ||
             (maxAscent == maxDescent && (maxAscent <= 256 + 128) && steep) ||
