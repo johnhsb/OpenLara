@@ -21,9 +21,10 @@
 
 1. [업스트림 대비 주요 변경사항](#업스트림-대비-주요-변경사항)
 2. [스크린샷](#스크린샷)
-3. [실행](#실행)
-4. [빌드](#빌드)
-5. [원본 프로젝트 및 참고](#원본-프로젝트-및-참고)
+3. [Tomb Raider III 개발 진행 현황](#tomb-raider-iii-개발-진행-현황)
+4. [실행](#실행)
+5. [빌드](#빌드)
+6. [원본 프로젝트 및 참고](#원본-프로젝트-및-참고)
 
 ---
 
@@ -55,6 +56,25 @@
 | ![스피드보트](docs/screenshots/tr2-venice-speedboat.jpg) 스피드보트와 항적 (TR2) | ![FPS 표시](docs/screenshots/tr2-venice-room-fps.jpg) 그림자와 FPS 표시 (TR2) |
 | ![티베트 산기슭 절벽](docs/screenshots/tr2-tibet-cliffs.jpg) 티베트 산기슭의 절벽 (TR2) | ![티베트 산기슭 스노모빌](docs/screenshots/tr2-tibet-snowmobile.jpg) 티베트 산기슭의 스노모빌 (TR2) |
 | ![용암](docs/screenshots/tr2-xian-lava.jpg) 흐르는 용암, 거품과 분출 (TR2 Temple of Xian) | ![용암에 빠진 라라](docs/screenshots/tr2-xian-lava-death.jpg) 용암 내부 시야와 셰이더 불꽃 (TR2 Temple of Xian) |
+| ![급류의 카약](docs/screenshots/tr3-madubu-rapids-kayak.jpg) 급류를 타는 카약 (TR3 Madubu Gorge, `tr3` 브랜치) | ![고정 포탑](docs/screenshots/tr3-crash-site-gun.jpg) 고정 포탑의 로켓 발사 (TR3 Crash Site, `tr3` 브랜치) |
+
+---
+
+## Tomb Raider III 개발 진행 현황
+
+Tomb Raider III는 [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) 브랜치에서 개발 중입니다. 아래 내용은 이 브랜치에만 있으며 릴리즈에는 들어 있지 않습니다.
+
+| 기능 | 구현 상태 |
+|---|---|
+| **급류** (*Madubu Gorge*) | 물살이 원작 세기로 카약을 실어 나르고, 라라가 빠지면 휘말려 익사함. 물 품질 높음에서는 급류와 폭포를 물결·거품·물안개·물보라가 있는 하나로 이어진 물살로 그림 |
+| **카약** | 노 젓기, 방향 잡기, 움직이는 카약 돌리기, 좌우로 내리기. 선체가 벽에서 멈추고 벽을 따라 돌아감. 함정과 높은 낙하에 체력이 줄고, 카약에서 저장한 게임은 탄 채로 이어짐 |
+| **고정 포탑** (*Crash Site*) | 열쇠 두 개로 여는 문 안쪽의 스위치를 당기면 나타남. 맨손으로 액션 키를 눌러 타고, 방향키로 조준, 액션 키로 로켓 발사, 구르기 키로 내림. 출구의 벽 두 개는 이 로켓으로만 부서짐 |
+| **그 밖의 탈것** | 쿼드바이크, 보트, 광산 수레, 수중 프로펠러 |
+| **레벨** | 20개 레벨과 라라의 저택의 적, 보스, 함정, 퍼즐 |
+| **동작과 위험 요소** | 웅크리기, 기어가기, 전력질주, 몽키 스윙, 독, 늪, 전기 바닥 |
+| **남은 일** | 런던 이후 레벨은 아직 처음부터 끝까지 플레이해 보지 않음 |
+
+자세한 내용은 [`tr3` 브랜치의 docs/CHANGES.ko.md](https://github.com/johnhsb/OpenLara/blob/tr3/docs/CHANGES.ko.md)의 Tomb Raider III 절을 참고하세요.
 
 ---
 
