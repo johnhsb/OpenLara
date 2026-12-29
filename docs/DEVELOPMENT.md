@@ -18,6 +18,7 @@ Reference notes for developing, testing, and verifying this OpenLara fork (TR1 &
 | 10 | Per-Object Completion Checklist |
 | 11 | Items Not Yet Verified in Play |
 | 12 | Finalized Gameplay & Engine Specifications (vs. Upstream `3b268ca`) |
+| 13 | Standing Jump Teleporting to the Top of a Wall |
 | Appendix | Hunk-Level Staging Script |
 
 ---
@@ -822,6 +823,88 @@ See also Section 8.9 (Lighting & Shading Pipeline) and Section 8.10 (Performance
   * Fixed-camera "locked against Look/weapons" flag is not enforced (TR1 & TR2).
   * Dropped underwater flares drift slowly on the seabed, so pickup position may differ slightly.
   * Birds/bats attacking a wading Lara aim for her head above water rather than diving underwater to her feet (behavior matches original on water surface and across different fly zones).
+
+---
+
+## 13. Standing Jump Teleporting to the Top of a Wall
+
+### 13.1 Symptom
+Lara jumps straight up at the foot of a wall and, instead of catching the ladder or the ledge, stands at once on the floor at its top (*The Great Wall* room 83: 12,800 units up). It came only now and then, more or less often by platform. Action and Forward have no part in it; the jump alone does it.
+
+### 13.2 Cause
+1. In a standing jump (`STATE_UP_JUMP`) Lara drifts about 2 units ahead per 1/30 s.
+2. `Collision::checkHeight` took a ceiling ahead for a wall only when it was lower than her feet (`info.ceiling > pos.y`), not her head. A wall open at its foot, with the opening higher than the floor she stands on, did not stop her.
+3. The room in the air follows the middle of her body. When it changes to the room above and her center crosses the sector border on the next update, the floor of that room beyond the border, high above, is the one she gets.
+4. As she starts to fall, `getStand` puts her on that floor.
+
+She has to cross the border in just that one update. The spot is as wide as the drift of one frame: about 2 units at 30 FPS, 1 at 60, 0.5 at 120. This is why it depends on the platform and seems random.
+
+### 13.3 Fix
+The original stops a jump straight up at a ceiling ahead that comes more than `192` below the top of the head (`bad_ceiling` in `M_UpJump`, TRX `lara/col/jump.c`). `Collision` takes this limit as `maxCeiling`, checked on the front probe only, and `Lara` passes `LARA_JUMP_CEILING` (`192`) while `stand == STAND_AIR && state == STATE_UP_JUMP`. Every other move passes no limit and collides as before.
+
+Commit: `4fa8f54`.
+
+### 13.4 Scope: Standing Jump Only
+- Forward, back, side and running jumps are left as they are **on purpose**. The scan of all levels found the same teleport at 74 places for the forward jump (218 for the standing one), but the spot is hard to hit in play, while the jump-and-grab rules of Section 8.8 were tuned over many fixes and would all need checking again.
+- Should a forward jump ever be reported, pass the limit for that state too and repeat the comparison of 13.6.
+- *Area 51* room 134 (the pit under the guard tower) showed it in the scan too, but no way leads into that room.
+
+### 13.5 Test Locations
+Start the game with the option, do not move first, and press Jump only. After a try start the game again, as the jump itself moves her out of the spot. For 60 FPS change the one coordinate shown.
+
+**Ladder of the report** (*The Great Wall* room 83): Jump, hold Action in the air, then Forward once she hangs. Before the fix she comes out at the top at once; now she catches the ladder and climbs it.
+
+```
+OpenLara.exe data/wall.tr2 --pos=83,58340.25,24576,67121,85
+```
+
+**Jump only**: before the fix each of these teleported Lara, now she comes down where she stood.
+
+| Game | Command Line (120 FPS) | Rise before the fix | 60 FPS | Before the fix she |
+|---|---|---|---|---|
+| TR2 | `wall.tr2 --pos=83,58340.25,24576,66772,90` | 12,800 | x 58339.25 | stays at the top |
+| TR1 | `END2.PHD --pos=2,34788.25,6400,37076,90` | 5,120 | x 34787.25 | stays at the top |
+| TR1 | `LEVEL5.PHD --pos=29,42796,256,60400.25,0` | 4,502 | z 60399.25 | stays at the top |
+| TR2 | `assault.tr2 --pos=0,37076,3833,94235.25,180` | 3,833 | the same | stays at the top |
+| TR1 | `LEVEL7A.PHD --pos=9,24548.25,-6656,54484,90` | 3,584 | x 24547.25 | stays at the top |
+| TR3 | `COMPOUND.TR2 --pos=65,75564,1280,60388.25,0` | 3,328 | z 60387.25 | stays at the top |
+| TR3 | `STPAUL.TR2 --pos=58,49179.75,5632,64300,270` | 3,328 | x 49180.75 | stays at the top |
+| TR1 | `LEVEL3A.PHD --pos=57,45040.25,-512,20692,90` | 2,816 | x 45039.25 | stays at the top |
+| TR2 | `opera.tr2 --pos=117,63515.75,6656,57132,270` | 2,816 | x 63516.75 | stays at the top |
+| TR1 | `LEVEL8B.PHD --pos=53,52436,2560,64539.75,180` | 2,560 | z 64540.75 | stays at the top |
+| TR3 | `ANTARC.TR2 --pos=2,29727.25,-3803,21292,270` | 2,341 | the same | stays at the top |
+| TR1 | `LEVEL8A.PHD --pos=42,49179.75,0,34604,270` | 2,304 | x 49180.75 | stays at the top |
+| TR3 | `QUADCHAS.TR2 --pos=83,63472.25,1536,45268,90` | 2,304 | x 63471.25 | stays at the top |
+| TR2 | `living.tr2 --pos=50,67556.25,0,80084,90` | 2,048 | x 67555.25 | stays at the top |
+| TR2 | `floating.tr2 --pos=63,42980.25,-3072,49964,90` | 7,318 | x 42979.25 | falls back down |
+| TR3 | `JUNGLE.TR2 --pos=92,44003.75,25607,84180,90` | 5,526 | x 44003.50 | falls back down |
+| TR3 | `ROOFS.TR2 --pos=159,43820,-18180,50160.25,0` | 5,372 | z 50159.25 | falls back down |
+| TR3 | `OFFICE.TR2 --pos=14,38884.25,-12032,54060,90` | 4,291 | x 38883.25 | falls back down |
+| TR2 | `icecave.tr2 --pos=15,49364,7115,50200,180` | 3,991 | z 50200.25 | falls back down |
+| TR2 | `monastry.tr2 --pos=88,68820,-2048,39951.75,180` | 3,072 | z 39952.75 | falls back down |
+| TR3 | `RAPIDS.TR2 --pos=18,81892.25,-21760,24364,90` | 2,907 | x 81891 | falls back down |
+| TR2 | `catacomb.tr2 --pos=3,22524.75,1792,37376,90` | 2,432 | the same | falls back down |
+| TR1 | `LEVEL1.PHD --pos=9,57371.75,6656,56532,270` | 1,996 | x 57372.75 | falls back down |
+
+- *Jungle* depends least on the frame rate, and *Assault Course* has one place for both.
+- To compare, build the commit before `4fa8f54` and put it beside the new one under another name (e.g. `OpenLara_before.exe`), then start both with the same option.
+
+### 13.6 Verification
+The same jump from the same place, once with the old rule and once with the new one, comparing where it ends: 60 levels at 60 and 120 FPS, with Jump alone, with Action, and with Action and Forward (`VICT.TR2` did not load and is left out).
+
+| Check | Result |
+|---|---|
+| Scan of the 218 places found before | None left |
+| 48 launches of the game (24 places, those of 13.5 among them, at 120 and 60 FPS) | Teleport in 46 before, in none after |
+| Jumps compared | 4,313,643 |
+| Jumps that end hanging | 24,229 before, 24,247 after |
+| Catches lost / gained | 8 (4 places) / 26 |
+| New teleports | 0 |
+
+- The 8 lost catches came from Lara drifting in under a lower ceiling ahead and catching what is there (*Madubu Gorge* rooms 79 and 102, *Nevada Desert* room 30). By the rule of the original the ceiling stops her there; step under it and jump.
+- Nearly all the other differences are that she comes down where she jumped, and no longer creeps in under a low ceiling or over an edge.
+- **Not covered by this fix**: Lara pushed aside by a solid static mesh in the air can still come out on a higher floor (up to 982, beside the meshes of *The Deck* room 15), and so she does when a test starts her inside such a mesh. Both are the same before and after, and were not seen in play.
+- Checked in play on Windows with the options of 13.5: it came back with the build before the fix, and is gone with the new one.
 
 ---
 
