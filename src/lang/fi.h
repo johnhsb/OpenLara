@@ -76,7 +76,7 @@ const char *STR_FI[] = { "Suomi"
     , "Litte~at Esineet"
     , "Resolution"
     , STR_SCALE
-    , "Surface Relief"
+    , "Surface Stains"
     , "Fog Distance"
     , "Fog Color"
     , "Gray"

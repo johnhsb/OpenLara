@@ -77,7 +77,7 @@ const char *STR_KO[] = { "한국어"
      , "단순 아이템"
      , "해상도"
      , STR_SCALE
-     , "표면 질감"
+     , "얼룩 강도"
      , "안개 거리"
      , "안개 색"
      , "회색"
@@ -885,7 +885,7 @@ const char *STR_KO[] = { "한국어"
 
 #endif
 
-#define KO_GLYPH_COUNT 718
+#define KO_GLYPH_COUNT 719
 #define KO_GLYPH_BASE 0
 const uint8 KO_GLYPH_WIDTH[] = {
     15, 15, 17, 15, 15, 17, 17, 17, 17, 17, 17, 17, 17, 15, 17, 16, 
@@ -932,7 +932,7 @@ const uint8 KO_GLYPH_WIDTH[] = {
     17, 17, 17, 17, 17, 17, 15, 17, 15, 17, 16, 17, 17, 17, 17, 15, 
     17, 17, 17, 15, 17, 17, 17, 17, 17, 16, 17, 17, 17, 16, 15, 15, 
     14, 15, 15, 14, 14, 15, 15, 15, 15, 15, 15, 15, 15, 14, 15, 14, 
-    14, 15, 15, 15, 15, 15, 15, 15, 15, 15, 14, 15, 15, 15, };
+    14, 15, 15, 15, 15, 15, 15, 15, 15, 15, 14, 15, 15, 15, 17, };
 
 const char *STR_KO[] = { "\x11\x01\x17\x02\x4A\x01\x05\xFF\xFF"
 // help
@@ -1007,7 +1007,7 @@ const char *STR_KO[] = { "\x11\x01\x17\x02\x4A\x01\x05\xFF\xFF"
      , "\x11\x01\xB6\x01\xE1\xFF\xFF"" \x11\x01\x08\x01\x01\x01\xBF\xFF\xFF"
      , "\x11\x01\x25\x01\x46\x01\x1B\xFF\xFF"
      , STR_SCALE
-     , "\x11\x02\x25\x01\x23\xFF\xFF"" \x11\x02\x49\x02\x98\xFF\xFF"
+     , "\x11\x01\xD9\x03\xD0\xFF\xFF"" \x11\x01\xC8\x01\x1B\xFF\xFF"
      , "\x11\x01\x29\x01\xCC\xFF\xFF"" \x11\x01\x56\x01\x14\xFF\xFF"
      , "\x11\x01\x29\x01\xCC\xFF\xFF"" \x11\x01\xC6\xFF\xFF"
      , "\x11\x02\x4E\x01\xC6\xFF\xFF"

@@ -369,6 +369,8 @@ namespace Core {
 #define SETTINGS_VERSION 11
 #define SETTINGS_READING 0xFF
 
+#define BUMP_STRENGTH 0.8f // of the normal maps
+
     struct Settings {
         enum Quality  { LOW, MEDIUM, HIGH };
         enum Stereo   { STEREO_OFF, STEREO_SBS, STEREO_ANAGLYPH, STEREO_SPLIT, STEREO_VR };
@@ -455,18 +457,26 @@ namespace Core {
         enum FogColor { FOG_COLOR_GRAY, FOG_COLOR_BLACK, FOG_COLOR_BLUE, FOG_COLOR_SAND, FOG_COLOR_MAX };
 
         struct {
-            uint8 bump;     // the strength of the normal maps in tenths, 0 for none
+            uint8 bump;     // not used any more (the normal maps have a fixed strength, BUMP_STRENGTH), keeps its place in the file
             uint8 fog;      // the range of the haze in 3 blocks, 0 for none
             uint8 fogColor;
             uint8 weather;  // the rain and the snow of the TR3 levels out in the open
-            uint8 reserved[12];
+            uint8 grime;    // the strength of the stains on the surfaces in tenths, 0 for none
+            uint8 grimeSet; // 0 in the settings saved before the stains, they take the default
+            uint8 reserved[10];
 
             void setDefaults() {
                 memset(this, 0, sizeof(*this));
                 bump     = 3;
                 fog      = 5;
                 fogColor = FOG_COLOR_GRAY;
+                setGrimeDefault();
                 setWeather(true);
+            }
+
+            void setGrimeDefault() {
+                grime    = 8;
+                grimeSet = 1;
             }
 
             // off on the software and handheld renderers and on the graphics cards too weak for the water of the
@@ -759,7 +769,7 @@ namespace Core {
 
 // normal maps made of the textures for the light on the surfaces, OL_NORMAL_MAP=0 turns them off, OL_BUMP=<strength>
     bool  normalMapping;
-    float envBump;          // OL_BUMP=<strength> in place of the setting, -1 for none
+    float envBump;          // OL_BUMP=<strength> in place of BUMP_STRENGTH, -1 for none
 
 // the haze of the distance, it begins 3 blocks off (OL_FOG=<start>,<range> in blocks, OL_FOG_COLOR=<r>,<g>,<b>)
     float fogStartDist;
@@ -768,7 +778,12 @@ namespace Core {
     vec3  fogColorEnv;
 
     float getBump() {
-        return envBump >= 0.0f ? envBump : settings.effects.bump * 0.1f;
+        return envBump >= 0.0f ? envBump : BUMP_STRENGTH;
+    }
+
+    // for the material of the rooms (compose.glsl), 0 for flat surfaces, otherwise 1 + the strength of the stains
+    float getSurface() {
+        return getBump() > 0.0f ? 1.0f + settings.effects.grime * 0.1f : 0.0f;
     }
 
 // the pits of lava (water rooms with a floor of lava) get a molten, glowing, flowing surface of their own in place of the

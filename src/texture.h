@@ -823,7 +823,7 @@ struct Atlas {
     short4   border;
     int      scale;     // the texels of an upscaled texture pack for a texel of the original, its borders too
     int      maxSize;   // the largest texture the GPU takes, 0 for any
-    bool     makeNormals;   // a normal map of the atlas too, of the light and dark of its texels as heights
+    bool     makeNormals;   // a normal map of the atlas too, of the thin dark lines of its texels as grooves
     Texture  *normals;
     void     *userData;
     Callback *callback;
@@ -957,8 +957,82 @@ struct Atlas {
         return atlas;
     };
 
-    // the light and dark of a texture as its heights (the dark sinks in), the normals of their slopes; the borders around
-    // the textures in the atlas go on with their edges, the slopes of one texture don't take the next one in
+    // the largest (or the smallest) of the texels up to r away, a square window
+    static void spread(uint8 *data, uint8 *tmp, int W, int H, int r, bool largest) {
+        parallelFor(H, [&](int y) {
+            const uint8 *src = data + y * W;
+            uint8 *dst = tmp + y * W;
+            memcpy(dst, src, W);
+            for (int i = 1; i <= min(r, W - 1); i++) {
+                if (largest) {
+                    for (int x = 0; x < W - i; x++) dst[x] = max(dst[x], src[x + i]);
+                    for (int x = i; x < W; x++)     dst[x] = max(dst[x], src[x - i]);
+                } else {
+                    for (int x = 0; x < W - i; x++) dst[x] = min(dst[x], src[x + i]);
+                    for (int x = i; x < W; x++)     dst[x] = min(dst[x], src[x - i]);
+                }
+            }
+        });
+        parallelFor(H, [&](int y) {
+            uint8 *dst = data + y * W;
+            memcpy(dst, tmp + y * W, W);
+            for (int i = max(0, y - r); i <= min(H - 1, y + r); i++) {
+                const uint8 *src = tmp + i * W;
+                if (largest)
+                    for (int x = 0; x < W; x++) dst[x] = max(dst[x], src[x]);
+                else
+                    for (int x = 0; x < W; x++) dst[x] = min(dst[x], src[x]);
+            }
+        });
+    }
+
+    // the heights of a surface out of its light and dark: only the thin dark lines (joints, cracks) sink in. The dark as
+    // a height of its own would carve the outlines and the dark areas of a painting into the wall
+    static void makeHeights(uint8 *h, int W, int H, int scale) {
+        // r twice and the smoothing stay inside the border of 4 texels around a texture in the atlas
+        int r = scale > 2 ? scale * 3 / 2 : scale;
+        int b = scale / 2;
+        const float LIMIT = 40.0f; // no line gets deeper than that
+
+        uint8 *c   = new uint8[W * H];
+        uint8 *tmp = new uint8[W * H];
+        memcpy(c, h, W * H);
+        spread(c, tmp, W, H, r, true);  // without the dark lines narrower than 2r
+        spread(c, tmp, W, H, r, false);
+
+        uint8 depth[256];
+        for (int i = 0; i < 256; i++)
+            depth[i] = uint8(255.0f - i / (1.0f + i / LIMIT) + 0.5f);
+
+        parallelFor(H, [&](int y) {
+            for (int i = y * W; i < (y + 1) * W; i++)
+                c[i] = depth[max(0, int(c[i]) - int(h[i]))];
+        });
+
+        // smoothed over about a texel of the original
+        int n = 2 * b + 1;
+        parallelFor(H, [&](int y) {
+            const uint8 *src = c + y * W;
+            for (int x = 0; x < W; x++) {
+                int sum = b;
+                for (int i = -b; i <= b; i++) sum += src[clamp(x + i, 0, W - 1)];
+                tmp[y * W + x] = uint8(sum / n);
+            }
+        });
+        parallelFor(H, [&](int y) {
+            for (int x = 0; x < W; x++) {
+                int sum = b;
+                for (int i = -b; i <= b; i++) sum += tmp[clamp(y + i, 0, H - 1) * W + x];
+                h[y * W + x] = uint8(sum / n);
+            }
+        });
+
+        delete[] tmp;
+        delete[] c;
+    }
+
+    // the normals of the slopes of the heights of the textures (makeHeights); the borders around the textures in the atlas
+    // go on with their edges, the slopes of one texture don't take the next one in
     Texture* makeNormalMap(const AtlasColor *data, uint32 opt) {
     #ifdef USE_ATLAS_RGBA16
         return NULL;
@@ -1000,6 +1074,8 @@ struct Atlas {
         });
         delete[] t;
 
+        makeHeights(h, W, H, scale);
+
         // the slopes of the texels of the original, a texture pack has scale texels for one
         float k = (0.5f * scale) / 255.0f;
 
@@ -1024,10 +1100,59 @@ struct Atlas {
         });
         delete[] h;
 
+        parallelFor(nodePoolCount, [&](int i) {
+            if (nodePool[i].tileIndex != -1)
+                darkColor(nodePool[i].rect, data, n);
+        });
+
         Texture *tex = new Texture(width, height, 1, ATLAS_FORMAT, opt, n);
         delete[] n;
         return tex;
     #endif
+    }
+
+    // the color of the dark quarter of a texture (r is its place with the border), for the stains on it: its red and green parts of the whole go in
+    // blue and alpha of the normals (compose.glsl gets z back from x and y)
+    void darkColor(const short4 &r, const AtlasColor *data, AtlasColor *n) const {
+        int hist[256], count = 0;
+        memset(hist, 0, sizeof(hist));
+
+        #define LUM(c) ((int(c.r) * 77 + int(c.g) * 150 + int(c.b) * 29) >> 8)
+
+        for (int y = r.y; y < r.w; y++)
+            for (int x = r.x; x < r.z; x++) {
+                const AtlasColor &c = data[y * width + x];
+                if (c.a < 128) continue;
+                hist[LUM(c)]++;
+                count++;
+            }
+
+        int limit = 0;
+        for (int sum = hist[0]; limit < 255 && sum < count / 4; sum += hist[limit])
+            limit++;
+
+        float cr = 0.001f, cg = 0.001f, cb = 0.001f; // gray for a black texture
+        for (int y = r.y; y < r.w; y++)
+            for (int x = r.x; x < r.z; x++) {
+                const AtlasColor &c = data[y * width + x];
+                if (c.a < 128 || LUM(c) > limit) continue;
+                cr += c.r;
+                cg += c.g;
+                cb += c.b;
+            }
+
+        #undef LUM
+
+        float k = 255.0f / (cr + cg + cb);
+        uint8 dr = uint8(cr * k + 0.5f);
+        uint8 dg = uint8(cg * k + 0.5f);
+
+        for (int y = r.y; y < r.w; y++)
+            for (int x = r.x; x < r.z; x++) {
+                AtlasColor &c = n[y * width + x];
+                c.b = dr;
+                c.a = dg;
+            }
     }
 
     void fill(Node *node, void *data) {

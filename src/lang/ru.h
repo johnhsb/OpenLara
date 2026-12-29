@@ -80,7 +80,7 @@ const char *STR_RU[] = { ""
     , "Простые предметы"
     , "Разрешение"
     , STR_SCALE
-    , "Surface Relief"
+    , "Surface Stains"
     , "Fog Distance"
     , "Fog Color"
     , "Gray"

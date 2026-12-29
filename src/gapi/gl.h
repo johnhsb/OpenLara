@@ -658,6 +658,7 @@ namespace GAPI {
 
                 if (Core::normalMapping && Core::getBump() > 0.0f) {
                     strcat(defines, "#define OPT_NORMALMAP\n");
+                    sprintf(defines + strlen(defines), "#define BUMP_STRENGTH %.2f\n", Core::getBump());
                 }
 
                 #ifndef _OS_CLOVER

@@ -76,7 +76,7 @@ const char *STR_IT[] = { ""
     , "Oggetti semplificati"
     , "Risoluzione"
     , STR_SCALE
-    , "Surface Relief"
+    , "Surface Stains"
     , "Fog Distance"
     , "Fog Color"
     , "Gray"

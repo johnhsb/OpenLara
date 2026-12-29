@@ -76,7 +76,7 @@ const char *STR_CZ[] = { ""
     , "Jednoduch)e objekty"
     , "Rozli{sen)i"
     , STR_SCALE
-    , "Surface Relief"
+    , "Surface Stains"
     , "Fog Distance"
     , "Fog Color"
     , "Gray"

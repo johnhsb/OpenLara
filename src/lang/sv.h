@@ -76,7 +76,7 @@ const char *STR_SV[] = { ""
     , "Enkla Objekt"
     , "Uppl~osning"
     , STR_SCALE
-    , "Surface Relief"
+    , "Surface Stains"
     , "Fog Distance"
     , "Fog Color"
     , "Gray"

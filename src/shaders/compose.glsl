@@ -27,7 +27,7 @@ uniform vec4 uViewPos;
 uniform vec4 uParam;	// x - time, y - water height, z - clip plane sign, w - clip plane height
 uniform vec4 uLightPos[MAX_LIGHTS];
 uniform vec4 uLightColor[MAX_LIGHTS]; // xyz - color, w - radius * intensity
-uniform vec4 uMaterial;	// x - diffuse, y - ambient, z - specular, w - alpha
+uniform vec4 uMaterial;	// x - diffuse, y - ambient, z - specular (rooms: 0 - flat, 1 + stains - bumps), w - alpha
 uniform vec4 uFogParams;
 
 varying vec4 vViewVec;	// xyz - dir * dist, w - coord.y * clipPlaneSign
@@ -392,9 +392,10 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 			float d = max(dot(T, T), dot(B, B));
 			if (d <= 0.0) return N;
 			float inv = inversesqrt(d);
-			vec3 m = texture2D(sNormal, uv).xyz * 2.0 - 1.0;
-			m.xy *= uMaterial.z;
-			return normalize(T * (inv * m.x) + B * (inv * m.y) + N * m.z);
+			vec2 m = texture2D(sNormal, uv).xy * 2.0 - 1.0;
+			float z = sqrt(max(0.01, 1.0 - dot(m, m)));
+			m *= BUMP_STRENGTH;
+			return normalize(T * (inv * m.x) + B * (inv * m.y) + N * z);
 		}
 
 		// the light of the room is in its vertices, it takes the bumps as they turn to the main light of the room or away
@@ -405,6 +406,56 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 			// a bump turned away from the surface takes less light anyway, the light of a surface stays as it was on
 			// the whole, only its light and dark change
 			return clamp(dot(bump, L) / max(dot(N, L) * dot(bump, N), 0.2), 0.5, 1.5);
+		}
+
+// a string of its own from here, MSVC takes no longer ones )====" R"====(
+		// the stains of the surfaces, a texture is too clean on its own
+		float grimeHash(vec3 p) {
+			p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+			p += dot(p, p.yxz + 33.33);
+			return fract((p.x + p.y) * p.z);
+		}
+
+		float grimeNoise(vec3 p) {
+			vec3 i = floor(p);
+			vec3 f = p - i;
+			f = f * f * (3.0 - 2.0 * f);
+			vec2 e = vec2(0.0, 1.0);
+			return mix(mix(mix(grimeHash(i),         grimeHash(i + e.yxx), f.x),
+			               mix(grimeHash(i + e.xyx), grimeHash(i + e.yyx), f.x), f.y),
+			           mix(mix(grimeHash(i + e.xxy), grimeHash(i + e.yxy), f.x),
+			               mix(grimeHash(i + e.xyy), grimeHash(i + e.yyy), f.x), f.y), f.z);
+		}
+
+		// how much darker the stains make a place, they are laid out in the world to go on from one texture to the next:
+		// large ones, streaks down the walls, and grains that fade out before they get finer than the pixels
+		float grime(vec3 p, vec3 N) {
+			float px = max(length(dFdx(p)), length(dFdy(p))); // the size of a pixel
+			vec3  q  = p + 60.0 * (grimeNoise(p / 170.0) - 0.5);
+			vec3  r  = p + 9.0 * (grimeNoise(p / 31.0 + 3.0) - 0.5);
+
+			float large  = grimeNoise(q / 620.0) * 0.6 + grimeNoise(q / 210.0 + 17.0) * 0.4;
+			float streak = grimeNoise(q * vec3(1.0 / 70.0, 1.0 / 900.0, 1.0 / 70.0) + 41.0);
+			float medium = (grimeNoise(p / 48.0 + 7.0) - 0.5) * (1.0 - clamp(px / 24.0, 0.0, 1.0));
+			vec3  fine   = vec3(grimeNoise(r / 36.0), grimeNoise(r / 15.0 + 5.0), grimeNoise(r / 6.5 + 11.0)) - 0.5;
+			vec3  fade   = 1.0 - smoothstep(vec3(0.3), vec3(0.75), px / vec3(36.0, 15.0, 6.5));
+
+			float stain = smoothstep(0.42, 0.75, large + medium * 0.35);
+			stain += (1.0 - smoothstep(0.3, 0.7, abs(N.y))) * smoothstep(0.55, 0.9, streak) * 0.45;
+			return stain * 0.32 + medium * 0.2 + dot(fine, fade * vec3(0.44, 0.625, 0.625));
+		}
+
+		// stained in the color of the dark parts of its texture (Atlas::darkColor), not in black. The snow and the ice,
+		// bright and blue, stay clean
+		vec3 stainColor(vec3 color, vec3 N, vec3 p, vec2 uv, float strength) {
+			const vec3 LUM = vec3(0.299, 0.587, 0.114);
+			float lum  = dot(color, LUM);
+			float snow = smoothstep(0.3, 0.55, lum) * smoothstep(0.0, 0.07, color.z - color.x);
+			float d    = clamp(grime(p, N) * strength, -0.3, 0.7) * (1.0 - 0.88 * snow);
+			vec3  dark = vec3(texture2D(sNormal, uv).zw, 0.0);
+			dark.z = max(0.0, 1.0 - dark.x - dark.y);
+			dark *= lum / dot(dark, LUM);
+			return mix(color, dark, clamp(d * 1.8, 0.0, 0.85)) * (1.0 - d);
 		}
 	#endif
 
@@ -437,6 +488,11 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 //color = vec4(1, 0, 0, 1);
 			if (color.w <= 0.5)
 				discard;
+		#endif
+
+		#ifdef BUMP
+			if (uMaterial.z > 1.0)
+				color.xyz = stainColor(color.xyz, normalize(vNormal.xyz), vCoord, uv, uMaterial.z - 1.0);
 		#endif
 
 		color *= vDiffuse;

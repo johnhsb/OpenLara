@@ -62,12 +62,12 @@ struct OptionItem {
         }
     }
 
-    // the text of a value, the strength of the relief of the surfaces and the range of the haze in blocks
+    // the text of a value, the strength of the stains of the surfaces and the range of the haze in blocks
     const char* getValueText(uint8 value, char *buf) const {
-        if (title == STR_OPT_DETAIL_BUMP || title == STR_OPT_DETAIL_FOG) {
+        if (title == STR_OPT_DETAIL_GRIME || title == STR_OPT_DETAIL_FOG) {
             if (!value)
                 return STR[STR_OFF];
-            if (title == STR_OPT_DETAIL_BUMP)
+            if (title == STR_OPT_DETAIL_GRIME)
                 sprintf(buf, "%d.%d", value / 10, value % 10); // the strength, the font has no percent sign
             else
                 sprintf(buf, "%d", value * 3);
@@ -173,7 +173,7 @@ static const OptionItem optDetail[] = {
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_LIGHTING, SETTINGS( detail.lighting  ), STR_QUALITY_LOW, 0, 2 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_SHADOWS,  SETTINGS( detail.shadows   ), STR_QUALITY_LOW, 0, 2 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_WATER,    SETTINGS( detail.water     ), STR_QUALITY_LOW, 0, 2 ),
-    OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_BUMP,     SETTINGS( effects.bump     ), STR_OFF, 0, 10 ),
+    OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_GRIME,    SETTINGS( effects.grime    ), STR_OFF, 0, 10 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_FOG,      SETTINGS( effects.fog      ), STR_OFF, 0, 10 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_FOG_COLOR, SETTINGS( effects.fogColor ), STR_FOG_GRAY, 0, Core::Settings::FOG_COLOR_MAX - 1 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_WEATHER,  SETTINGS( effects.weather  ), STR_OFF, 0, 1 ),
