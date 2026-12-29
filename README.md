@@ -21,9 +21,10 @@ Built on top of upstream commit `3b268ca` (2026-07-26) with **388 commits** on `
 
 1. [Key Changes vs. Upstream](#key-changes-vs-upstream)
 2. [Screenshots](#screenshots)
-3. [Running](#running)
-4. [Building](#building)
-5. [Original Project & References](#original-project--references)
+3. [Tomb Raider III Progress](#tomb-raider-iii-progress)
+4. [Running](#running)
+5. [Building](#building)
+6. [Original Project & References](#original-project--references)
 
 ---
 
@@ -55,6 +56,25 @@ For the full user-facing change summary and known minor differences, see [docs/C
 | ![Speedboat](docs/screenshots/tr2-venice-speedboat.jpg) Speedboat & wake (TR2) | ![FPS counter](docs/screenshots/tr2-venice-room-fps.jpg) Shadows & FPS counter (TR2) |
 | ![Tibetan Foothills cliffs](docs/screenshots/tr2-tibet-cliffs.jpg) Tibetan Foothills cliffs (TR2) | ![Snowmobile](docs/screenshots/tr2-tibet-snowmobile.jpg) Snowmobile (TR2) |
 | ![Molten lava](docs/screenshots/tr2-xian-lava.jpg) Flowing lava, bubbles & blobs (TR2 Temple of Xian) | ![Burning Lara](docs/screenshots/tr2-xian-lava-death.jpg) Sub-lava view & shader flames (TR2 Temple of Xian) |
+| ![Kayak in the rapids](docs/screenshots/tr3-madubu-rapids-kayak.jpg) Kayak in the rapids (TR3 Madubu Gorge, `tr3` branch) | ![Mounted gun](docs/screenshots/tr3-crash-site-gun.jpg) Rocket from the mounted gun (TR3 Crash Site, `tr3` branch) |
+
+---
+
+## Tomb Raider III Progress
+
+Tomb Raider III is being developed on the [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) branch. The work below is there only, not in the releases.
+
+| Feature | State |
+|---|---|
+| **Rapids** (*Madubu Gorge*) | The current carries the kayak with the strength of the original, and Lara drowns if she falls in. At high water quality the rapids and falls are drawn as one running surface with waves, foam, mist and spray |
+| **Kayak** | Paddling, steering, turning and getting off to either side; the hull stops at walls and slides along them. Traps and long drops take health, and a game saved in the kayak goes on in it |
+| **Mounted gun** (*Crash Site*) | Appears once the switch behind the door of the two keys is pulled. Action gets Lara on (with empty hands) and fires rockets, the direction keys aim, Roll gets her off. Only its rockets break the two walls at the exit |
+| **Other vehicles** | Quad bike, boat, mine cart and underwater propeller |
+| **Levels** | Enemies, bosses, traps and puzzles of all 20 levels and Lara's Home |
+| **Moves and hazards** | Duck, crawl, sprint and monkey swing; poison, swamps and electric floors |
+| **Still open** | The levels from London on have not been played through from start to end |
+
+For the details, see the Tomb Raider III section of [docs/CHANGES.md on `tr3`](https://github.com/johnhsb/OpenLara/blob/tr3/docs/CHANGES.md).
 
 ---
 
