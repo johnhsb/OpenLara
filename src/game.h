@@ -135,6 +135,9 @@ void loadSettings(Stream *stream, void *userData) {
     Core::settings.version = SETTINGS_VERSION;
     Core::setVSync(Core::settings.detail.vsync != 0);
 
+    if (Core::settings.detail.scale > Core::Settings::SCALE_100)
+        Core::settings.detail.scale = Core::Settings::SCALE_100;
+
     if (Core::settings.effects.fogColor >= Core::Settings::FOG_COLOR_MAX)
         Core::settings.effects.fogColor = Core::Settings::FOG_COLOR_GRAY;
 

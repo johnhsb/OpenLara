@@ -80,7 +80,7 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 
 `--give` also applies after loading a save from the menu (useful if a save is missing a quest item, e.g., `OpenLara.exe --give=PUZZLE_4` for the Seraph in *Barkhang Monastery*, or `--give=ALL,M16`).
 
-Press **F11** in-game to display Lara's room, coordinates, angle, health, and inventory, and append a reproducible launch command to `<saveDir>/positions.txt`:
+Press **F11** in-game to display Lara's room, coordinates, angle, health, and inventory along with the graphics settings and the GPU time of each part of a frame, and append a reproducible launch command to `<saveDir>/positions.txt`:
 
 ```
 DATA/EMPRTOMB.TR2 --pos=74,73610,32256,57115,90 --give=SHOTGUN:302,UZIS:1500,MEDIKIT_SMALL:15,KEY_ITEM_2:1,FLARES:33

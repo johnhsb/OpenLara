@@ -358,11 +358,11 @@ namespace Core {
         bool texRG;
         bool texBorder;
         bool texMaxLevel;
+        bool profTiming;
         bool colorFloat, texFloat, texFloatLinear;
         bool colorHalf, texHalf,  texHalfLinear;
     #ifdef PROFILE
         bool profMarker;
-        bool profTiming;
     #endif
     } support;
 
@@ -845,6 +845,14 @@ namespace Core {
     } stats;
 }
 
+namespace Core {
+// the parts of a frame the GPU is timed for
+    enum GpuPart { GPU_AMBIENT, GPU_SHADOW, GPU_REFLECT, GPU_SCENE, GPU_WATER, GPU_EFFECTS, GPU_UI, GPU_MAX };
+
+    bool  gpuTimeShow = false;
+    float gpuTime[GPU_MAX]; // in ms, the mean of the last frames
+}
+
 #ifdef _GAPI_SW
     #include "gapi/sw.h"
 #elif _GAPI_GL
@@ -868,6 +876,13 @@ namespace Core {
 #include "texture.h"
 #include "shader.h"
 #include "video.h"
+
+#ifdef GPU_TIMER
+    #define GPU_PART(part) GAPI::gpuTimer.begin(Core::GPU_##part)
+#else
+    #define GPU_PART(part)
+    namespace GAPI { inline bool gpuTimeSupported() { return false; } }
+#endif
 
 namespace Core {
 

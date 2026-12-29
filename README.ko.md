@@ -80,7 +80,7 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 
 `--give`는 메뉴에서 세이브를 불러온 뒤에도 적용됩니다(예: 바르캉 수도원 세라프 `OpenLara.exe --give=PUZZLE_4`, 혹은 `--give=ALL,M16`).
 
-게임 중 **F11**을 누르면 현재 레벨·방·좌표·각도·체력·인벤토리가 표시되고, 같은 조건으로 재시작하는 실행 줄이 `<saveDir>/positions.txt`에 기록됩니다.
+게임 중 **F11**을 누르면 현재 레벨·방·좌표·각도·체력·인벤토리와 그래픽 설정, 프레임 부분별 GPU 시간이 표시되고, 같은 조건으로 재시작하는 실행 줄이 `<saveDir>/positions.txt`에 기록됩니다.
 
 ```
 DATA/EMPRTOMB.TR2 --pos=74,73610,32256,57115,90 --give=SHOTGUN:302,UZIS:1500,MEDIKIT_SMALL:15,KEY_ITEM_2:1,FLARES:33

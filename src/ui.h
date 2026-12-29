@@ -35,7 +35,7 @@ namespace UI {
 
     bool     showHelp;
     bool     showFPS;
-    bool     showInfo;       // F11: the level, Lara's place and the items (Level::stateInfo)
+    bool     showInfo;       // F11: the level, Lara's place, the settings of the picture, the GPU time and the items (Level::stateInfo)
     char     infoText[1024];
 
     struct PickupItem {
@@ -558,6 +558,7 @@ namespace UI {
         UI::game = game;
         showHelp = false;
         showInfo = false;
+        Core::gpuTimeShow = false;
         helpTipTime = 5.0f;
         hintTime = subsTime = 0.0f;
         pickups.clear();
@@ -671,6 +672,7 @@ namespace UI {
         if (Input::down[ikF11]) { // on it writes where she is as a command line too
             Input::down[ikF11] = false;
             showInfo = !showInfo;
+            Core::gpuTimeShow = showInfo;
             if (showInfo)
                 game->stateInfo(infoText, sizeof(infoText), true);
         }
