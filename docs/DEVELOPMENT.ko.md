@@ -232,6 +232,7 @@ for i in range(n):
 |---|---|---|
 | 스노모빌을 몰다가 GPU 드라이버 안에서 크래시 | `Core::setBasis`가 포인터만 보관하는데 함수 스택의 임시 배열을 넘김. 게임 코드의 버그 | 크래시 스레드가 메인 스레드이고 스택에 OpenLara의 그리기 함수가 있음 |
 | 티베트 산기슭 플레이 중 크래시 (2026-11-15) | NVIDIA OpenGL 드라이버의 화면 출력 스레드 → `dxgi` → `d3d11` → 내장 AMD 드라이버(`amdxx64.dll`)에서 주소 `FFFFFFFFFFFFFFFF` 읽기. 하이브리드 그래픽 노트북의 출력 경로 | 크래시 스레드가 드라이버가 만든 스레드이고 스택에 OpenLara 함수가 없음. 직전 로그는 정상 FPS |
+| 획득한 아이템이 표시되는 동안 체력바·자막·`F` FPS가 사라짐 (2026-12-29) | `UI::setupInventoryShading`이 `Core::mProj`를 자체 원근 투영으로 바꾸는데, `UI::renderPickups`가 UI 투영 대신 그 값으로 되돌려 나머지 UI가 화면 밖에 그려짐 | `renderPickups`가 투영을 보관했다가 복원 |
 
 두 번째 경우는 NVIDIA 제어판에서 `OpenLara.exe`의 "Vulkan/OpenGL 표시 방법"을 "네이티브 선호"로 바꿔 그 경로를 피하게 했습니다.
 

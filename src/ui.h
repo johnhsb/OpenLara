@@ -849,6 +849,7 @@ namespace UI {
         Core::viewPos = vec3(0.0);
 
         mat4 mView = Core::mView;
+        mat4 mProj = Core::mProj; // the shading of the items takes both for its own
         Core::mView.scale(vec3(0.5f));
         //Core::mView.translate(vec3(-Core::eye * CAM_EYE_SEPARATION, 0.0f, 0.0f));
         Core::setViewProj(Core::mView, Core::mProj);
@@ -896,7 +897,7 @@ namespace UI {
         Core::setDepthTest(false);
         Core::setDepthWrite(false);
 
-        Core::setViewProj(mView, Core::mProj);
+        Core::setViewProj(mView, mProj);
         game->setShader(Core::passGUI, Shader::DEFAULT);
         Core::active.shader->setParam(uViewProj, Core::mViewProj);
         Core::setBlendMode(bmPremult);

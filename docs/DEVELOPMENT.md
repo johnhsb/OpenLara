@@ -231,6 +231,7 @@ for i in range(n):
 |---|---|---|
 | Crash inside GPU driver while riding snowmobile | `Core::setBasis` stores only a pointer, but track/rider rendering passed a stack-local temporary array | Crashing thread is the main thread with OpenLara render functions on the stack |
 | Crash during *Tibetan Foothills* play (2026-11-15) | NVIDIA OpenGL presentation thread → `dxgi` → `d3d11` → integrated AMD driver (`amdxx64.dll`) reading `FFFFFFFFFFFFFFFF` on hybrid-graphics laptop | Crashing thread is driver-created with no OpenLara frames; log immediately prior shows normal FPS |
+| Health bar, subtitles, and `F` FPS vanish while a picked-up item is shown (2026-12-29) | `UI::setupInventoryShading` sets `Core::mProj` to a perspective of its own, and `UI::renderPickups` went back to that one instead of the UI projection, so the rest of the UI was drawn off the screen | `renderPickups` keeps the projection and restores it |
 
 For the hybrid-graphics case, setting "Vulkan/OpenGL present method" for `OpenLara.exe` to "Prefer native" in NVIDIA Control Panel avoids the DXGI/D3D11 handoff.
 
