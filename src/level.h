@@ -1119,6 +1119,25 @@ struct Level : IGame {
         INFO_ADD(cmd, c, "%s --pos=%d,%d,%d,%d,%d", file, room, x, y, z, angle);
         TEXT_ADD("%s@ROOM %d   X %d   Y %d   Z %d   ANGLE %d@HEALTH %d@@", file, room, x, y, z, angle, int(lara->health));
 
+    // how the picture is drawn, a screenshot tells its settings then
+        const Core::Settings &stg = Core::settings;
+        static const char *qualities[] = { "LOW", "MEDIUM", "HIGH" };
+        #define QUALITY(value) qualities[min(int(value), 2)]
+        int scale = (stg.detail.scale + 1) * 25;
+        TEXT_ADD("SCREEN %d X %d   SCALE %d   RENDER %d X %d@", Core::width, Core::height, scale, Core::width * scale / 100, Core::height * scale / 100);
+        TEXT_ADD("FILTER %s   LIGHT %s   SHADOW %s   WATER %s@", QUALITY(stg.detail.filter), QUALITY(stg.detail.lighting), QUALITY(stg.detail.shadows), QUALITY(stg.detail.water));
+        TEXT_ADD("RELIEF %d.%d   FOG %d   VSYNC %s@@", stg.effects.bump / 10, stg.effects.bump % 10, stg.effects.fog * 3, stg.detail.vsync ? "ON" : "OFF");
+        #undef QUALITY
+
+        if (GAPI::gpuTimeSupported()) { // in ms
+            const float *ms = Core::gpuTime;
+            float total = 0.0f;
+            for (int i = 0; i < Core::GPU_MAX; i++)
+                total += ms[i];
+            TEXT_ADD("GPU %.2f MS   SCENE %.2f   WATER %.2f   EFFECTS %.2f@", total, ms[Core::GPU_SCENE], ms[Core::GPU_WATER], ms[Core::GPU_EFFECTS]);
+            TEXT_ADD("SHADOW %.2f   REFLECTION %.2f   AMBIENT %.2f   UI %.2f@@", ms[Core::GPU_SHADOW], ms[Core::GPU_REFLECT], ms[Core::GPU_AMBIENT], ms[Core::GPU_UI]);
+        }
+
         int count = 0;
         for (int i = 0; i < inventory->itemsCount; i++) {
             Inventory::Item *item = inventory->items[i];
@@ -4498,8 +4517,10 @@ struct Level : IGame {
             for (int i = 0; i < roomsCount; i++)
                 waterCache->setVisible(roomsList[i].index);
 
+            GPU_PART(REFLECT);
             waterCache->renderReflection();
 
+            GPU_PART(WATER);
             Core::Pass pass = Core::pass;
             waterCache->simulate();
             Core::pass = pass;
@@ -4515,6 +4536,7 @@ struct Level : IGame {
 
         Texture *screen = NULL;
         if (water) {
+            GPU_PART(SCENE);
             screen = (waterCache && waterCache->visible) ? waterCache->getScreenTex() : NULL;
 
         // under water the background takes the fog color so the distant geometry doesn't end with a sharp edge
@@ -4552,6 +4574,7 @@ struct Level : IGame {
 
         Core::setBlendMode(bmNone);
         if (water && waterCache && waterCache->visible) {
+            GPU_PART(WATER);
             Core::Pass pass = Core::pass;
             if (!camera->isUnderwater())
                 waterCache->renderRays();
@@ -4570,6 +4593,9 @@ struct Level : IGame {
         if (Core::pass == Core::passCompose && !camera->isUnderwater())
             renderRapidsMist();
 
+        if (water) {
+            GPU_PART(EFFECTS);
+        }
         if (Core::pass != Core::passShadow && !camera->isUnderwater())
             renderAdditive(roomsList, roomsCount);
     
@@ -4580,6 +4606,7 @@ struct Level : IGame {
         Core::Pass pass = Core::pass;
 
         if (water && waterCache && waterCache->visible && screen) {
+            GPU_PART(WATER);
             Core::setTarget(NULL, NULL, RT_CLEAR_DEPTH | RT_STORE_COLOR);
             Core::validateRenderState();
             waterCache->blitTexture(screen);
@@ -4589,6 +4616,7 @@ struct Level : IGame {
             renderLavaTint();
 
         if (showUI) {
+            GPU_PART(UI);
             renderUI();
         }
 
@@ -5106,11 +5134,13 @@ struct Level : IGame {
             initReflections();
         }
 
+        GPU_PART(AMBIENT);
         if (ambientCache) {
             ambientCache->processQueue();
         }
 
     #ifndef FFP
+        GPU_PART(SHADOW);
         if (shadow[0] && players[0]) {
             player = players[0];
             renderShadows(player->getRoomIndex(), shadow[0]);
@@ -5284,6 +5314,7 @@ struct Level : IGame {
             mProj.scale(vec3(1.0f / 32767.0f));
             Core::setViewProj(mView, mProj);
 
+            GPU_PART(SCENE);
             Core::setTarget(NULL, NULL, RT_STORE_COLOR);
             setShader(Core::passFilter, Shader::FILTER_UPSCALE, false, false);
             Core::active.shader->setParam(uParam, vec4(float(scaleTex->width), float(scaleTex->height), 0.0f, 0.0f));

@@ -107,6 +107,7 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 - Save, config, and screenshot paths: Windows `%APPDATA%\OpenLara\tr1`, `tr2`; Linux `~/.openlara/tr1`, `tr2`; macOS `~/Library/Application Support/OpenLara/tr1`, `tr2`.
 - Hotkeys: `F` FPS toggle (when unbound from gameplay controls; debug flipmap moved to `Shift+F`), `F12` screenshot (`screenshot_NNNN.jpg` in save folder; path logged).
 - **`F11` position & inventory overlay** (toggle, all builds): Displays level file, room, XYZ, angle, HP, and inventory (excluding pistols) at top-left every frame (`Level::stateInfo`, `UI::renderHelp`). Each time it is toggled on, appends a reproducible CLI line (`<level> --pos=… --give=NAME:N,…`) to the log (`info: …`) and `<saveDir>/positions.txt` (ignored during FMVs/cutscenes). Doors, enemies, flipmaps, and hang/swim stances are not captured — use a save with `--load` when those matter. Underscores render as spaces because the bitmap font lacks `_`.
+- `F11` also shows how the picture is drawn: window size, resolution scale and rendered size, the four qualities, relief, fog and VSync. Below is the **GPU time** in ms, the total and its parts (Scene, Water, Effects, Shadow, Reflection, Ambient, UI), the mean of 30 frames. `GPU_PART(...)` in `Level::renderPrepare` and `Level::renderView` marks where a part begins, `GAPI::GpuTimer` (`gapi/gl.h`) times it with `GL_TIME_ELAPSED` queries, read a few frames later so that the game never waits for them. They run only while `F11` is on, and only in desktop OpenGL builds (Windows, SDL2 `gl` debug); the lines are left out elsewhere. The GPU lowers its clock at a light load, so compare two settings only where the parts that did not change (Shadow, Reflection) take the same time.
 - SDL2 (Linux) does not define `_OS_LINUX`, so the `H` help overlay does not show; `F11` is kept outside that guard.
 - The FPS readout is also logged: `FPS: 120 DIP: 20 TRI: 4384 RT: 2` (draw calls, triangles, render-target switches).
 
@@ -233,6 +234,7 @@ for i in range(n):
 |---|---|---|
 | Crash inside GPU driver while riding snowmobile | `Core::setBasis` stores only a pointer, but track/rider rendering passed a stack-local temporary array | Crashing thread is the main thread with OpenLara render functions on the stack |
 | Crash during *Tibetan Foothills* play (2026-11-15) | NVIDIA OpenGL presentation thread → `dxgi` → `d3d11` → integrated AMD driver (`amdxx64.dll`) reading `FFFFFFFFFFFFFFFF` on hybrid-graphics laptop | Crashing thread is driver-created with no OpenLara frames; log immediately prior shows normal FPS |
+| Health bar, subtitles, and `F` FPS vanish while a picked-up item is shown (2026-12-29) | `UI::setupInventoryShading` sets `Core::mProj` to a perspective of its own, and `UI::renderPickups` went back to that one instead of the UI projection, so the rest of the UI was drawn off the screen | `renderPickups` keeps the projection and restores it |
 
 For the hybrid-graphics case, setting "Vulkan/OpenGL present method" for `OpenLara.exe` to "Prefer native" in NVIDIA Control Panel avoids the DXGI/D3D11 handoff.
 

@@ -7,6 +7,11 @@
     //#define _DEBUG_SHADERS "../../OpenLara/src/shaders/"
 #endif
 
+// the GPU time of the parts of a frame (F11), where the timer queries of the desktop OpenGL are
+#if defined(_OS_WIN) || defined(_SDL2_OPENGL)
+    #define GPU_TIMER
+#endif
+
 #ifdef _OS_WIN
     #include <gl/GL.h>
     #include <gl/glext.h>
@@ -349,6 +354,8 @@
             PFNGLOBJECTLABELPROC                glObjectLabel;
             PFNGLPUSHDEBUGGROUPPROC             glPushDebugGroup;
             PFNGLPOPDEBUGGROUPPROC              glPopDebugGroup;
+        #endif
+        #if defined(PROFILE) || defined(GPU_TIMER)
             PFNGLGENQUERIESPROC                 glGenQueries;
             PFNGLDELETEQUERIESPROC              glDeleteQueries;
             PFNGLGETQUERYOBJECTIVPROC           glGetQueryObjectiv;
@@ -1300,6 +1307,8 @@ namespace GAPI {
                     GetProcOGL(glObjectLabel);
                     GetProcOGL(glPushDebugGroup);
                     GetProcOGL(glPopDebugGroup);
+                #endif
+                #if defined(PROFILE) || defined(GPU_TIMER)
                     GetProcOGL(glGenQueries);
                     GetProcOGL(glDeleteQueries);
                     GetProcOGL(glGetQueryObjectiv);
@@ -1399,6 +1408,9 @@ namespace GAPI {
         support.texNPOT        = GLES3 || extSupport("_texture_npot") || extSupport("_texture_non_power_of_two");
         support.texRG          = GLES3 || extSupport("_texture_rg");
         support.texMaxLevel    = GLES3 || extSupport("_texture_max_level");
+    #if defined(PROFILE) || defined(GPU_TIMER)
+        support.profTiming     = extSupport("_timer_query"); // OpenGL 3.3 has it, named as the extension too
+    #endif
 
         #ifdef _GAPI_GLES2 // TODO
             support.shaderBinary = false;
@@ -1442,7 +1454,6 @@ namespace GAPI {
 
         #ifdef PROFILE
             support.profMarker = extSupport("_KHR_debug");
-            support.profTiming = extSupport("_timer_query");
         #endif
 
         if (support.maxAniso)
@@ -1600,11 +1611,96 @@ namespace GAPI {
         return m;
     }
 
+// the GPU time of the parts of a frame: one query runs at a time, a part ends as the next one begins. The results are
+// taken when they are there, frames later, the game never waits for them
+#ifdef GPU_TIMER
+    struct GpuTimer {
+        enum { FRAMES = 6, QUERIES = 48 };
+
+        GLuint id[FRAMES][QUERIES];
+        uint8  part[FRAMES][QUERIES];
+        int    count[FRAMES];
+        int    frame;
+        bool   ready, active;
+        float  sum[Core::GPU_MAX];
+        int    frames;
+
+        GpuTimer() : frame(0), ready(false), active(false), frames(0) {
+            memset(count, 0, sizeof(count));
+            memset(sum, 0, sizeof(sum));
+        }
+
+        bool supported() {
+            return Core::support.profTiming && glGenQueries && glBeginQuery && glEndQuery && glGetQueryObjectiv;
+        }
+
+        void end() {
+            if (!active) return;
+            glEndQuery(GL_TIME_ELAPSED);
+            active = false;
+        }
+
+        void begin(int index) {
+            end();
+            if (!ready || !Core::gpuTimeShow || count[frame] >= QUERIES) return;
+            part[frame][count[frame]] = uint8(index);
+            glBeginQuery(GL_TIME_ELAPSED, id[frame][count[frame]++]);
+            active = true;
+        }
+
+        void nextFrame() {
+            if (!Core::gpuTimeShow) return;
+
+            if (!ready) {
+                glGenQueries(FRAMES * QUERIES, &id[0][0]);
+                ready = true;
+            }
+
+            frame = (frame + 1) % FRAMES;
+        // the oldest frame, left out when the GPU isn't through with it
+            int n = count[frame];
+            count[frame] = 0;
+            if (!n) return;
+
+            GLint done = 0;
+            glGetQueryObjectiv(id[frame][n - 1], GL_QUERY_RESULT_AVAILABLE, &done);
+            if (!done) return;
+
+            for (int i = 0; i < n; i++) {
+                GLint ns = 0;
+                glGetQueryObjectiv(id[frame][i], GL_QUERY_RESULT, &ns);
+                sum[part[frame][i]] += float(ns) * 0.000001f;
+            }
+
+            if (++frames >= 30) {
+                for (int i = 0; i < Core::GPU_MAX; i++) {
+                    Core::gpuTime[i] = sum[i] / frames;
+                    sum[i] = 0.0f;
+                }
+                frames = 0;
+            }
+        }
+    } gpuTimer;
+#endif
+
+#ifdef GPU_TIMER
+    bool gpuTimeSupported() {
+        return gpuTimer.supported();
+    }
+#endif
+
     bool beginFrame() {
+    #ifdef GPU_TIMER
+        gpuTimer.nextFrame();
+    #endif
         return true;
     }
 
-    void endFrame() {}
+    void endFrame() {
+    #ifdef GPU_TIMER
+        gpuTimer.end();
+    #endif
+    }
 
     void resetState() {
         if (Core::support.VAO)

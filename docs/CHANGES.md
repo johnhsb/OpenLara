@@ -165,7 +165,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - CLI options for level, starting position (`--pos`), inventory items (`--give`, including `--give=ALL` for all level key/puzzle/quest items), entity activation (`--activate`), and direct load (`--load`)
 - The debug build of Linux (`src/platform/sdl2/build_debug.sh`) takes `--pos`, `--give` and `--activate` too, and the level without `-l`
 - **16 Save Slots**: Press `5` (or use a TR1 save crystal) to open the 16-slot save list. The Passport Load page shows *Current Position* plus numbered slots with level play time; the Level Select page (*New Game* slot on title, *Restart Level* in-game) lists *From the Start* / *Restart Level* plus completed level starts. Long lists scroll smoothly with fixed up-arrow glyphs. Slots save separately to `savegame_01.dat`..`savegame_16.dat`, preserving compatibility with legacy `savegame.dat`
-- **`F11`**: Toggle on-screen level, coordinates, health, and inventory overlay, and append a reproducible launch command (`--pos=... --give=ITEM:N,...`) to `positions.txt`
+- **`F11`**: Toggle on-screen level, coordinates, health, graphics settings, GPU time per part of a frame, and inventory overlay, and append a reproducible launch command (`--pos=... --give=ITEM:N,...`) to `positions.txt`
 
 ![FPS display](screenshots/tr2-venice-room-fps.jpg)
 

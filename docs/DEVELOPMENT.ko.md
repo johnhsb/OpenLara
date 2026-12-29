@@ -108,6 +108,7 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 - 세이브와 설정, 스크린샷: Windows `%APPDATA%\OpenLara\tr1`, `tr2`; Linux `~/.openlara/tr1`, `tr2`; macOS `~/Library/Application Support/OpenLara/tr1`, `tr2`.
 - 키: `F` FPS 표시(조작 키 미바인딩 시; 디버그 플립맵은 `Shift+F`), `F12` 스크린샷(세이브 폴더에 `screenshot_NNNN.jpg`, 저장한 경로는 로그에 남음).
 - **`F11` 위치·아이템 표시**(토글, 모든 빌드): 레벨 파일, 방·좌표·각도·체력, 인벤토리(권총 제외)를 화면 왼쪽 위에 매 프레임 표시합니다(`Level::stateInfo`, `UI::renderHelp`). 켤 때마다 그 자리에서 시작하는 실행 줄(`<레벨> --pos=… --give=이름:N,…`)을 로그(`info: …`)와 세이브 폴더의 `positions.txt`에 덧붙입니다(영상·컷신 중 무시). 문·적·플립맵 같은 레벨 상태와 매달림·수영 같은 자세는 담지 않으므로, 그것까지 필요하면 세이브와 `--load`를 씁니다. 글꼴에 밑줄이 없어 화면에서는 `KEY ITEM 2`처럼 공백으로 보입니다.
+- `F11`은 그래픽 상태도 표시합니다: 창 크기, 해상도 배율과 실제 렌더링 크기, 품질 4종, 표면 요철, 안개, 수직 동기화. 그 아래는 **GPU 시간**(ms)으로, 합계와 부분별(Scene, Water, Effects, Shadow, Reflection, Ambient, UI) 30프레임 평균입니다. `Level::renderPrepare`와 `Level::renderView`의 `GPU_PART(...)`가 부분의 시작을 표시하고, `GAPI::GpuTimer`(`gapi/gl.h`)가 `GL_TIME_ELAPSED` 쿼리로 잽니다. 결과는 몇 프레임 뒤에 읽으므로 게임이 기다리지 않습니다. `F11`이 켜져 있을 때만, 데스크톱 OpenGL 빌드(Windows, SDL2 `gl` 디버그)에서만 재며 다른 빌드에는 이 줄이 나오지 않습니다. 부하가 낮으면 GPU가 클럭을 낮추므로, 두 설정은 바뀌지 않은 부분(Shadow, Reflection)의 시간이 같을 때만 비교합니다.
 - SDL2(Linux) 빌드에는 `_OS_LINUX`가 정의되지 않아 `H` 도움말이 나오지 않지만, `F11` 표시는 그 조건 밖에 두었습니다.
 - 화면의 FPS 줄은 로그에도 남습니다: `FPS: 120 DIP: 20 TRI: 4384 RT: 2` (드로 콜, 삼각형, 렌더 타깃 전환 수).
 
@@ -234,6 +235,7 @@ for i in range(n):
 |---|---|---|
 | 스노모빌을 몰다가 GPU 드라이버 안에서 크래시 | `Core::setBasis`가 포인터만 보관하는데 함수 스택의 임시 배열을 넘김. 게임 코드의 버그 | 크래시 스레드가 메인 스레드이고 스택에 OpenLara의 그리기 함수가 있음 |
 | 티베트 산기슭 플레이 중 크래시 (2026-11-15) | NVIDIA OpenGL 드라이버의 화면 출력 스레드 → `dxgi` → `d3d11` → 내장 AMD 드라이버(`amdxx64.dll`)에서 주소 `FFFFFFFFFFFFFFFF` 읽기. 하이브리드 그래픽 노트북의 출력 경로 | 크래시 스레드가 드라이버가 만든 스레드이고 스택에 OpenLara 함수가 없음. 직전 로그는 정상 FPS |
+| 획득한 아이템이 표시되는 동안 체력바·자막·`F` FPS가 사라짐 (2026-12-29) | `UI::setupInventoryShading`이 `Core::mProj`를 자체 원근 투영으로 바꾸는데, `UI::renderPickups`가 UI 투영 대신 그 값으로 되돌려 나머지 UI가 화면 밖에 그려짐 | `renderPickups`가 투영을 보관했다가 복원 |
 
 두 번째 경우는 NVIDIA 제어판에서 `OpenLara.exe`의 "Vulkan/OpenGL 표시 방법"을 "네이티브 선호"로 바꿔 그 경로를 피하게 했습니다.
 
