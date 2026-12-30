@@ -40,7 +40,7 @@ Compared to upstream `3b268ca`, this fork focuses on full **Tomb Raider II** pla
 | **Triggers & Objects** | Strict `HEAVY`/`ANTITRIGGER`/`COMBAT` rules, one-shot exhaustion, timed-switch return handling, deferred camera targets, portal-tracking darts/discs, re-arming springboards, post-flip falling boulders/bodies, and automatic key-in-keyhole alignment |
 | **Graphics & Audio** | Detail-blended HD texture packs, Sobel normal maps, distance fog, TR2 outdoor sky/clouds, dynamic lights across portals, procedural molten lava & shader flames, interactive object highlight, HD Lara face, PC music packs (`TrackNN.ogg`), and per-instance loop sound control |
 | **Saves, QoL & Platforms** | 16 save slots (`savegame_01..16.dat`) with level select & play time, `F` FPS / `F11` position overlay (`positions.txt`) / `F12` screenshots, `--pos`/`--give`/`--activate`/`--load`, per-game save folders, Korean subtitles & expanded glyphs, Windows x64 + PDB crash dumps, Linux x64/ARM64 (glibc 2.34 + GLES 2 fallback), macOS Universal, and Web (IndexedDB + `serve.py`) |
-| **Tomb Raider III** | Early foundation on `main` (duck/crawl/sprint, swamp, Monkey AI, blood spray, water currents, wall torches, piranha shoals, PC save crystal heal); ongoing TR3 development continues on [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) |
+| **Tomb Raider III** | Active development on `tr3` — all 20 levels and Lara's Home have their enemies, bosses, traps, puzzles and vehicles (quad bike, kayak, boat, mine cart, underwater propeller), with the moves of TR3 (duck/crawl/sprint, monkey swing), poison, swamps and rapids; the levels from London on are not played through yet |
 
 For the full user-facing change summary and known minor differences, see [docs/CHANGES.md](docs/CHANGES.md). For detailed engine, physics, AI, trigger, shader, lighting, and performance specifications, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#12-finalized-gameplay--engine-specifications-vs-upstream-3b268ca).
 
@@ -57,6 +57,8 @@ For the full user-facing change summary and known minor differences, see [docs/C
 | ![Tibetan Foothills cliffs](docs/screenshots/tr2-tibet-cliffs.jpg) Tibetan Foothills cliffs (TR2) | ![Snowmobile](docs/screenshots/tr2-tibet-snowmobile.jpg) Snowmobile (TR2) |
 | ![Molten lava](docs/screenshots/tr2-xian-lava.jpg) Flowing lava, bubbles & blobs (TR2 Temple of Xian) | ![Burning Lara](docs/screenshots/tr2-xian-lava-death.jpg) Sub-lava view & shader flames (TR2 Temple of Xian) |
 | ![Kayak in the rapids](docs/screenshots/tr3-madubu-rapids-kayak.jpg) Kayak in the rapids (TR3 Madubu Gorge, `tr3` branch) | ![Mounted gun](docs/screenshots/tr3-crash-site-gun.jpg) Rocket from the mounted gun (TR3 Crash Site, `tr3` branch) |
+| ![Waterfall of Madubu Gorge](docs/screenshots/tr3-madubu-waterfall.jpg) Falling water and its spray (TR3 Madubu Gorge, `tr3` branch) | ![Monkey swing](docs/screenshots/tr3-crash-site-monkey-swing.jpg) Lara swings along the ceiling (TR3 Crash Site, `tr3` branch) |
+| ![Lud's Gate](docs/screenshots/tr3-luds-gate-stains.jpg) HD textures with surface stains (TR3 Lud's Gate, `tr3` branch) | ![Temple Ruins](docs/screenshots/tr3-temple-ruins-stains.jpg) HD textures with surface stains (TR3 Temple Ruins, `tr3` branch) |
 
 ---
 
@@ -67,11 +69,14 @@ Tomb Raider III is being developed on the [`tr3`](https://github.com/johnhsb/Ope
 | Feature | State |
 |---|---|
 | **Rapids** (*Madubu Gorge*) | The current carries the kayak with the strength of the original, and Lara drowns if she falls in. At high water quality the rapids and falls are drawn as one running surface with waves, foam, mist and spray |
+| **Waterfalls and spray** | The water falls at the speed of the original, with mist and sound. At high water quality spray rises where a fall ends at a pool, and waves run out from there |
+| **Surface stains** | Stains, streaks and fine grain made of noise keep the upscaled HD textures from looking too smooth. Drawn at high filtering, the strength is an option |
+| **Weather, sky and lights** | Rain and snow, clouds and sun over the outdoor levels, turning alarm lamps and flickering tubes |
 | **Kayak** | Paddling, steering, turning and getting off to either side; the hull stops at walls and slides along them. Traps and long drops take health, and a game saved in the kayak goes on in it |
 | **Mounted gun** (*Crash Site*) | Appears once the switch behind the door of the two keys is pulled. Action gets Lara on (with empty hands) and fires rockets, the direction keys aim, Roll gets her off. Only its rockets break the two walls at the exit |
 | **Other vehicles** | Quad bike, boat, mine cart and underwater propeller |
 | **Levels** | Enemies, bosses, traps and puzzles of all 20 levels and Lara's Home |
-| **Moves and hazards** | Duck, crawl, sprint and monkey swing; poison, swamps and electric floors |
+| **Moves and hazards** | Duck, crawl, sprint and monkey swing (along the ceiling, with the camera kept back); poison, swamps, cold water and electric floors |
 | **Still open** | The levels from London on have not been played through from start to end |
 
 For the details, see the Tomb Raider III section of [docs/CHANGES.md on `tr3`](https://github.com/johnhsb/OpenLara/blob/tr3/docs/CHANGES.md).

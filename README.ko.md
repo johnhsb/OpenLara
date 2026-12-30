@@ -40,7 +40,7 @@
 | **트리거·오브젝트** | `HEAVY`/`ANTITRIGGER`/`COMBAT` 엄격 적용, 일회성 소진, 시간제 스위치 복귀 처리, 카메라 타깃 지연 적용, 포털 추적 다트·원반, 재무장 스프링보드, 플립 후 볼더·시체 낙하, 열쇠 구멍 자동 자세 정렬 |
 | **그래픽·오디오** | 디테일 합성 HD 텍스처 팩, Sobel 노멀 맵, 원경 안개, TR2 야외 하늘·구름, 포털 너머 동적 조명, 절차적 용암·불꽃 셰이더, 상호작용 오브젝트 강조, 라라 고해상도 얼굴, PC 음악 팩(`TrackNN.ogg`), 인스턴스별 반복음 정지 및 중복 디코딩 방지 |
 | **세이브·편의·플랫폼** | 저장 슬롯 16개(`savegame_01..16.dat`) 및 레벨 선택·플레이 시간, `F` FPS / `F11` 위치 표시(`positions.txt`) / `F12` 스크린샷, `--pos`/`--give`/`--activate`/`--load`, 게임별 세이브 폴더, 한국어 자막·글리프 확장, Windows x64·PDB 크래시 덤프, Linux x64·ARM64(glibc 2.34 + GLES 2 폴백), macOS Universal, 웹(IndexedDB·`serve.py`) |
-| **Tomb Raider III** | `main`에 초기 기반 반영(웅크리기·기어가기·전력질주, 늪, 원숭이 AI, 피 스프레이, 물살, 벽 횃불, 피라냐 떼, PC 세이브 크리스탈 회복); 후속 구현은 [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) 브랜치에서 진행 중 |
+| **Tomb Raider III** | `tr3` 브랜치 개발 진행 중 — 20개 레벨과 라라의 저택에 적·보스·함정·퍼즐·탈것(쿼드바이크, 카약, 보트, 광산 수레, 수중 프로펠러)을 구현했고, TR3 동작(웅크리기·기어가기·전력질주·몽키 스윙)과 독·늪·급류도 지원. 런던 이후 레벨은 아직 끝까지 플레이해 보지 않음 |
 
 사용자 기준 상세 변경 내역과 알려진 소소한 차이는 [docs/CHANGES.ko.md](docs/CHANGES.ko.md)를, 물리·AI·트리거·셰이더·조명·최적화 등 세부 기술 명세는 [docs/DEVELOPMENT.ko.md](docs/DEVELOPMENT.ko.md#12-최종-확정된-게임플레이-및-엔진-명세-업스트림-3b268ca-대비)를 참고하세요.
 
@@ -57,6 +57,8 @@
 | ![티베트 산기슭 절벽](docs/screenshots/tr2-tibet-cliffs.jpg) 티베트 산기슭의 절벽 (TR2) | ![티베트 산기슭 스노모빌](docs/screenshots/tr2-tibet-snowmobile.jpg) 티베트 산기슭의 스노모빌 (TR2) |
 | ![용암](docs/screenshots/tr2-xian-lava.jpg) 흐르는 용암, 거품과 분출 (TR2 Temple of Xian) | ![용암에 빠진 라라](docs/screenshots/tr2-xian-lava-death.jpg) 용암 내부 시야와 셰이더 불꽃 (TR2 Temple of Xian) |
 | ![급류의 카약](docs/screenshots/tr3-madubu-rapids-kayak.jpg) 급류를 타는 카약 (TR3 Madubu Gorge, `tr3` 브랜치) | ![고정 포탑](docs/screenshots/tr3-crash-site-gun.jpg) 고정 포탑의 로켓 발사 (TR3 Crash Site, `tr3` 브랜치) |
+| ![마두부 계곡의 폭포](docs/screenshots/tr3-madubu-waterfall.jpg) 떨어지는 물줄기와 물보라 (TR3 Madubu Gorge, `tr3` 브랜치) | ![몽키 스윙](docs/screenshots/tr3-crash-site-monkey-swing.jpg) 천장을 잡고 이동하는 라라 (TR3 Crash Site, `tr3` 브랜치) |
+| ![루드의 문](docs/screenshots/tr3-luds-gate-stains.jpg) 고해상도 텍스처와 표면 얼룩 (TR3 Lud's Gate, `tr3` 브랜치) | ![사원 유적](docs/screenshots/tr3-temple-ruins-stains.jpg) 고해상도 텍스처와 표면 얼룩 (TR3 Temple Ruins, `tr3` 브랜치) |
 
 ---
 
@@ -67,11 +69,14 @@ Tomb Raider III는 [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) 브랜�
 | 기능 | 구현 상태 |
 |---|---|
 | **급류** (*Madubu Gorge*) | 물살이 원작 세기로 카약을 실어 나르고, 라라가 빠지면 휘말려 익사함. 물 품질 높음에서는 급류와 폭포를 물결·거품·물안개·물보라가 있는 하나로 이어진 물살로 그림 |
+| **폭포와 물보라** | 물줄기가 원작 속도로 흐르고 물안개와 소리가 남. 물 품질 높음에서는 폭포가 웅덩이에 닿는 곳에 물보라가 피어오르고 물결이 퍼져 나감 |
+| **표면 얼룩** | 업스케일한 고해상도 텍스처가 너무 매끈해 보이지 않게 얼룩, 흘러내린 자국, 고운 입자를 노이즈로 입힘. 필터링 높음에서 나오며 옵션에서 강도를 정함 |
+| **날씨, 하늘, 조명** | 비와 눈, 야외 레벨의 구름과 해, 도는 비상등과 깜박이는 전등 |
 | **카약** | 노 젓기, 방향 잡기, 움직이는 카약 돌리기, 좌우로 내리기. 선체가 벽에서 멈추고 벽을 따라 돌아감. 함정과 높은 낙하에 체력이 줄고, 카약에서 저장한 게임은 탄 채로 이어짐 |
 | **고정 포탑** (*Crash Site*) | 열쇠 두 개로 여는 문 안쪽의 스위치를 당기면 나타남. 맨손으로 액션 키를 눌러 타고, 방향키로 조준, 액션 키로 로켓 발사, 구르기 키로 내림. 출구의 벽 두 개는 이 로켓으로만 부서짐 |
 | **그 밖의 탈것** | 쿼드바이크, 보트, 광산 수레, 수중 프로펠러 |
 | **레벨** | 20개 레벨과 라라의 저택의 적, 보스, 함정, 퍼즐 |
-| **동작과 위험 요소** | 웅크리기, 기어가기, 전력질주, 몽키 스윙, 독, 늪, 전기 바닥 |
+| **동작과 위험 요소** | 웅크리기, 기어가기, 전력질주, 몽키 스윙(천장을 잡고 이동, 전용 카메라 거리), 독, 늪, 차가운 물, 전기 바닥 |
 | **남은 일** | 런던 이후 레벨은 아직 처음부터 끝까지 플레이해 보지 않음 |
 
 자세한 내용은 [`tr3` 브랜치의 docs/CHANGES.ko.md](https://github.com/johnhsb/OpenLara/blob/tr3/docs/CHANGES.ko.md)의 Tomb Raider III 절을 참고하세요.
