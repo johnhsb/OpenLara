@@ -326,6 +326,7 @@ struct TrapDartEmitter : Controller {
 #define FLAME_BURN_DAMAGE(level)   (((level)->version & TR::VER_TR1) ? 5.0f : 7.0f)
 #define FLAME_IGNITE_WAIT 100
 #define FLAME_EMBERS      12    // the embers in the air from a flame on a burning body
+#define FLAME_FIXED_SCALE 0.5f  // the fixed fires of TR2 (the torches and the traps) are drawn at half the size of the sprite
 
 struct Flame : Sprite {
 
@@ -352,6 +353,7 @@ struct Flame : Sprite {
     int32 jointIndex;
     int   counter;  // frames a fixed flame leaves Lara alone once it set her on fire
     float tick;
+    float scale;    // of the size it is drawn at, it burns the same
     EffectLight light;
 
     // the embers that fly up from a burning body and the smoke it gives off (they only show)
@@ -362,7 +364,7 @@ struct Flame : Sprite {
     int   emberCount;
     float emberTimer, smokeTimer;
 
-    Flame(IGame *game, int entity) : Sprite(game, entity, false, Sprite::FRAME_ANIMATED), owner(NULL), jointIndex(0), counter(0), tick(0.0f), emberCount(0) {
+    Flame(IGame *game, int entity) : Sprite(game, entity, false, Sprite::FRAME_ANIMATED), owner(NULL), jointIndex(0), counter(0), tick(0.0f), scale(1.0f), emberCount(0) {
         time = randf() * 3.0f;
         emberTimer = randf() * 0.3f;
         smokeTimer = randf() * 0.6f;
@@ -415,7 +417,7 @@ struct Flame : Sprite {
         if (Core::lavaShader())
             return;
 
-        Sprite::render(frustum, mesh, type, caustics);
+        renderSprite(frame, scale);
 
         for (int i = 0; i < emberCount; i++) {
             const Ember &e = embers[i];
@@ -508,6 +510,9 @@ struct TrapFlameEmitter : Controller {
         if (flame) return;
 
         flame = Flame::add(game, this, -1);
+
+        if (flame && (level->version & TR::VER_TR2))
+            flame->scale = FLAME_FIXED_SCALE;
     }
 };
 

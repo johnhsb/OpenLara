@@ -4031,6 +4031,9 @@ struct Level : IGame {
                 vec4(flame->pos + vec3(0.0f, (sprite.t + sprite.b) * 0.5f, 0.0f), 0.0f),
                 vec4((sprite.r - sprite.l) * 0.55f, (sprite.b - sprite.t) * 0.62f, float(flame->entity) * 0.731f, 0.0f)
             };
+            posScale[0].y  = flame->pos.y + (posScale[0].y - flame->pos.y) * flame->scale; // the foot of it stays in place
+            posScale[1].x *= flame->scale;
+            posScale[1].y *= flame->scale;
             Core::active.shader->setParam(uPosScale, posScale[0], 2);
             mesh->renderQuad();
 
