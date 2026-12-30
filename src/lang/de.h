@@ -76,7 +76,7 @@ const char *STR_DE[] = { ""
     , "Simple Items"
     , "Resolution"
     , STR_SCALE
-    , "Surface Relief"
+    , "Surface Stains"
     , "Fog Distance"
     , "Fog Color"
     , "Gray"

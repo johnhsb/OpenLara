@@ -125,6 +125,7 @@ void loadSettings(Stream *stream, void *userData) {
 
         if (version != SETTINGS_VERSION) // the old effects had their place there, the relief and the haze take their defaults
             Core::settings.effects.setDefaults();
+        Core::settings.effects.updateGrime();
         delete stream;
     }
 

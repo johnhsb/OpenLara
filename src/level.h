@@ -440,14 +440,13 @@ struct Level : IGame {
         bool rebuildWater   = settings.detail.water    != Core::settings.detail.water;
         bool switchModels   = settings.detail.simple   != Core::settings.detail.simple;
 
-        bool changeBump     = settings.effects.bump     != Core::settings.effects.bump;
-        bool rebuildBump    = (settings.effects.bump != 0) != (Core::settings.effects.bump != 0); // only toggle OPT_NORMALMAP on/off
+        bool changeGrime    = settings.effects.grime    != Core::settings.effects.grime;
         bool changeHaze     = settings.effects.fog      != Core::settings.effects.fog ||
                               settings.effects.fogColor != Core::settings.effects.fogColor;
 
-        bool rebuildShaders = rebuildWater || rebuildAmbient || rebuildShadows || rebuildBump;
+        bool rebuildShaders = rebuildWater || rebuildAmbient || rebuildShadows;
 
-        bool redraw = memcmp(&settings.detail, &Core::settings.detail, sizeof(settings.detail)) != 0 || changeBump || changeHaze;
+        bool redraw = memcmp(&settings.detail, &Core::settings.detail, sizeof(settings.detail)) != 0 || changeGrime || changeHaze;
 
         bool toggleVR = (settings.detail.stereo == Core::Settings::STEREO_VR) ^ (Core::settings.detail.stereo == Core::Settings::STEREO_VR);
 
@@ -1070,7 +1069,7 @@ struct Level : IGame {
         int scale = (stg.detail.scale + 1) * 25;
         TEXT_ADD("SCREEN %d X %d   SCALE %d   RENDER %d X %d@", Core::width, Core::height, scale, Core::width * scale / 100, Core::height * scale / 100);
         TEXT_ADD("FILTER %s   LIGHT %s   SHADOW %s   WATER %s@", QUALITY(stg.detail.filter), QUALITY(stg.detail.lighting), QUALITY(stg.detail.shadows), QUALITY(stg.detail.water));
-        TEXT_ADD("RELIEF %d.%d   FOG %d   VSYNC %s@@", stg.effects.bump / 10, stg.effects.bump % 10, stg.effects.fog * 3, stg.detail.vsync ? "ON" : "OFF");
+        TEXT_ADD("STAINS %d.%d   FOG %d   VSYNC %s@@", stg.getGrime() / 10, stg.getGrime() % 10, stg.effects.fog * 3, stg.detail.vsync ? "ON" : "OFF");
         #undef QUALITY
 
         if (GAPI::gpuTimeSupported()) { // in ms
@@ -2149,16 +2148,16 @@ struct Level : IGame {
 
     // the upscaler sees a whole tile and blends the textures next to each other in it into their edges, so the textures
     // of the original that go on from one face to the next don't fit any more, and it makes up light and dark of its own:
-    // a texture takes the original smoothly upscaled and only the fine detail of the upscaler over it (the upscaled less
-    // its blur of about a texel of the original, both inside the texture), none of it a texel in from the edges, all of
-    // it two texels in
+    // a texture takes the upscaled with the tone of the original (how much the original differs from the upscaled brought
+    // down to its texels, blurred over 5x5 texels, else the noise of its texels comes back), and the original smoothly
+    // upscaled a texel in from the edges, all of the upscaled two texels in
     void blendHDTile(Color32 *hd, const Color32 *orig, int tile, int s, float mix, bool binaryAlpha) {
         int size = 256 * s;
         Color32 *out = new Color32[size * size];
         memcpy(out, hd, sizeof(Color32) * size * size);
 
-        float *tmp = new float[size * size * 3];
-        float *low = new float[size * size * 3];
+        float *diff = new float[256 * 256 * 3]; // the original less the upscaled, in the texels of the original
+        float *tone = new float[256 * 256 * 3]; // its blur
 
     // the rects of the textures of the tile, each once (many textures share one: flipped, the frames of an animation)
         short4 *rects = new short4[level.objectTexturesCount + level.spriteTexturesCount];
@@ -2183,31 +2182,38 @@ struct Level : IGame {
 
                 int X0 = r.x * s, X1 = (r.z + 1) * s;
                 int Y0 = r.y * s, Y1 = (r.w + 1) * s;
-                int W  = X1 - X0, H = Y1 - Y0;
-                int br = s;
-                float bn = 1.0f / (2 * br + 1);
+                int ow = r.z - r.x + 1, oh = r.w - r.y + 1;
 
-            // the blur of the upscaled inside the texture
-                for (int y = 0; y < H; y++) {
-                    for (int x = 0; x < W; x++) {
-                        float acc[3] = { 0.0f, 0.0f, 0.0f };
-                        for (int i = -br; i <= br; i++) {
-                            const Color32 &c = hd[(Y0 + y) * size + X0 + clamp(x + i, 0, W - 1)];
-                            acc[0] += c.r; acc[1] += c.g; acc[2] += c.b;
+                for (int y = 0; y < oh; y++) {
+                    for (int x = 0; x < ow; x++) {
+                        int acc[3] = { 0, 0, 0 };
+                        for (int j = 0; j < s; j++) {
+                            const Color32 *c = hd + (Y0 + y * s + j) * size + X0 + x * s;
+                            for (int i = 0; i < s; i++) {
+                                acc[0] += c[i].r; acc[1] += c[i].g; acc[2] += c[i].b;
+                            }
                         }
-                        float *o = tmp + (y * W + x) * 3;
-                        o[0] = acc[0] * bn; o[1] = acc[1] * bn; o[2] = acc[2] * bn;
+                        const Color32 &c = orig[(r.y + y) * 256 + r.x + x];
+                        float *o = diff + (y * ow + x) * 3;
+                        float  n = 1.0f / (s * s);
+                        o[0] = c.r - acc[0] * n; o[1] = c.g - acc[1] * n; o[2] = c.b - acc[2] * n;
                     }
                 }
-                for (int y = 0; y < H; y++) {
-                    for (int x = 0; x < W; x++) {
+
+                for (int y = 0; y < oh; y++) {
+                    for (int x = 0; x < ow; x++) {
                         float acc[3] = { 0.0f, 0.0f, 0.0f };
-                        for (int i = -br; i <= br; i++) {
-                            const float *c = tmp + (clamp(y + i, 0, H - 1) * W + x) * 3;
-                            acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2];
-                        }
-                        float *o = low + (y * W + x) * 3;
-                        o[0] = acc[0] * bn; o[1] = acc[1] * bn; o[2] = acc[2] * bn;
+                        int   n = 0;
+                        for (int j = max(0, y - 2); j <= min(oh - 1, y + 2); j++)
+                            for (int i = max(0, x - 2); i <= min(ow - 1, x + 2); i++) {
+                                if (!orig[(r.y + j) * 256 + r.x + i].a) continue;
+                                const float *c = diff + (j * ow + i) * 3;
+                                acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2];
+                                n++;
+                            }
+                        float *o = tone + (y * ow + x) * 3;
+                        for (int i = 0; i < 3; i++)
+                            o[i] = n ? acc[i] / n : 0.0f;
                     }
                 }
 
@@ -2225,11 +2231,16 @@ struct Level : IGame {
 
                     // the original upscaled, bilinear over its opaque texels inside the texture
                         float cr = 0.0f, cg = 0.0f, cb = 0.0f, cw = 0.0f;
+                        float tr = 0.0f, tg = 0.0f, tb = 0.0f;
                         for (int k = 0; k < 4; k++) {
                             int   ox = clamp(x0 + (k & 1), int(r.x), int(r.z));
                             int   oy = clamp(y0 + (k >> 1), int(r.y), int(r.w));
                             float w  = ((k & 1) ? fx : 1.0f - fx) * ((k >> 1) ? fy : 1.0f - fy);
                             const Color32 &c = orig[oy * 256 + ox];
+                            const float   *t = tone + ((oy - r.y) * ow + ox - r.x) * 3;
+                            tr += t[0] * w;
+                            tg += t[1] * w;
+                            tb += t[2] * w;
                             if (!c.a) continue;
                             cr += c.r * w;
                             cg += c.g * w;
@@ -2250,11 +2261,10 @@ struct Level : IGame {
 
                         float k = mix * clamp(min(dx, dy) - 1.0f, 0.0f, 1.0f);
                         const Color32 &h = hd[Y * size + X];
-                        const float   *l = low + ((Y - Y0) * W + X - X0) * 3;
                         Color32 &o = out[Y * size + X];
-                        o.r = uint8(clamp(cr + (h.r - l[0]) * k, 0.0f, 255.0f));
-                        o.g = uint8(clamp(cg + (h.g - l[1]) * k, 0.0f, 255.0f));
-                        o.b = uint8(clamp(cb + (h.b - l[2]) * k, 0.0f, 255.0f));
+                        o.r = uint8(clamp(cr + (h.r + tr - cr) * k, 0.0f, 255.0f));
+                        o.g = uint8(clamp(cg + (h.g + tg - cg) * k, 0.0f, 255.0f));
+                        o.b = uint8(clamp(cb + (h.b + tb - cb) * k, 0.0f, 255.0f));
                     }
                 }
             }
@@ -2262,8 +2272,8 @@ struct Level : IGame {
 
         delete[] rects;
         memcpy(hd, out, sizeof(Color32) * size * size);
-        delete[] low;
-        delete[] tmp;
+        delete[] tone;
+        delete[] diff;
         delete[] out;
     }
 
@@ -3083,7 +3093,7 @@ struct Level : IGame {
             vec3 center = room.getCenter();
             int ambient = room.getAmbient(int(center.x), int(center.y), int(center.z));
 
-            setRoomParams(roomIndex, Shader::ROOM, 1.0f, intensityf(ambient), Core::isReflection ? 0.0f : Core::getBump(), 1.0f, transp == 1);
+            setRoomParams(roomIndex, Shader::ROOM, 1.0f, intensityf(ambient), Core::isReflection ? 0.0f : Core::getSurface(), 1.0f, transp == 1);
             if (transp == 2)
                 Core::setFog(FOG_NONE); // additive room quads (e.g. TR3 dark hidden platforms) must not glow from distance fog
 

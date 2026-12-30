@@ -369,6 +369,8 @@ namespace Core {
 #define SETTINGS_VERSION 10
 #define SETTINGS_READING 0xFF
 
+#define BUMP_STRENGTH 0.8f // of the normal maps
+
     struct Settings {
         enum Quality  { LOW, MEDIUM, HIGH };
         enum Stereo   { STEREO_OFF, STEREO_SBS, STEREO_ANAGLYPH, STEREO_SPLIT, STEREO_VR };
@@ -455,18 +457,45 @@ namespace Core {
         enum FogColor { FOG_COLOR_GRAY, FOG_COLOR_BLACK, FOG_COLOR_BLUE, FOG_COLOR_SAND, FOG_COLOR_MAX };
 
         struct {
-            uint8 bump;     // the strength of the normal maps in tenths, 0 for none
+            uint8 bump;     // not used any more (the normal maps have a fixed strength, BUMP_STRENGTH), keeps its place in the file
             uint8 fog;      // the range of the haze in 3 blocks, 0 for none
             uint8 fogColor;
-            uint8 reserved[13];
+            uint8 weather;  // of the TR3 branch, not used here
+            uint8 grime;    // the strength of the stains on the surfaces in tenths, 0 for none
+            uint8 grimeSet; // the scale of it: 0 in the settings saved before the stains, 1..3 in those of older scales, 4 now
+            uint8 reserved[10];
 
             void setDefaults() {
                 memset(this, 0, sizeof(*this));
                 bump     = 3;
                 fog      = 5;
                 fogColor = FOG_COLOR_GRAY;
+                setGrimeDefault();
+            }
+
+            void setGrimeDefault() {
+                grime    = 4;
+                grimeSet = 4;
+            }
+
+            void updateGrime() { // of older settings
+                int value = grime;
+                switch (grimeSet) {
+                    case 1  : value *= 2; break; // twice as strong as now
+                    case 2  : value = value > 10 ? value - 6 : (value * 2 + 4) / 5; break; // in finer steps
+                    case 3  : value *= 4; break; // four times as strong
+                    case 4  : break;
+                    default : setGrimeDefault(); return;
+                }
+                grime    = min(value, 10);
+                grimeSet = 4;
             }
         } effects;
+
+        // the strength of the stains drawn, they go with the best filtering of the textures
+        uint8 getGrime() const {
+            return detail.filter < HIGH ? 0 : effects.grime;
+        }
     } settings;
 
     bool resetState;
@@ -744,7 +773,7 @@ namespace Core {
 
 // normal maps made of the textures for the light on the surfaces, OL_NORMAL_MAP=0 turns them off, OL_BUMP=<strength>
     bool  normalMapping;
-    float envBump;          // OL_BUMP=<strength> in place of the setting, -1 for none
+    float envBump;          // OL_BUMP=<strength> in place of BUMP_STRENGTH, -1 for none
 
 // the haze of the distance, it begins 3 blocks off (OL_FOG=<start>,<range> in blocks, OL_FOG_COLOR=<r>,<g>,<b>)
     float fogStartDist;
@@ -753,7 +782,12 @@ namespace Core {
     vec3  fogColorEnv;
 
     float getBump() {
-        return envBump >= 0.0f ? envBump : settings.effects.bump * 0.1f;
+        return envBump >= 0.0f ? envBump : BUMP_STRENGTH;
+    }
+
+    // for the material of the rooms (compose.glsl), 0 for flat surfaces, otherwise 1 + the strength of the stains
+    float getSurface() {
+        return getBump() > 0.0f ? 1.0f + settings.getGrime() * 0.05f : 0.0f;
     }
 
 // the pits of lava (water rooms with a floor of lava) get a molten, glowing, flowing surface of their own in place of the

@@ -79,7 +79,7 @@ const char *STR_GR[] = { "Ελληνικά"
     , "Απλά Αντικείμενα"
     , "Resolution"
     , STR_SCALE
-    , "Surface Relief"
+    , "Surface Stains"
     , "Fog Distance"
     , "Fog Color"
     , "Gray"
@@ -459,7 +459,7 @@ const char *STR_GR[] = { "\x11\x01\x22\x01\x0F\x01\x0F\x01\x0E\x01\x06\x01\x04\x
     , "\x11\x01\x1F\x01\x08\x01\x0F\x01\x0B\xFF\xFF"" \x11\x01\x1F\x01\x06\x01\x02\x01\x04\x01\x0C\x01\x05\x01\x11\x01\x0A\x01\x05\x01\x06\x01\x01\xFF\xFF"
     , "Resolution"
     , STR_SCALE
-    , "Surface Relief"
+    , "Surface Stains"
     , "Fog Distance"
     , "Fog Color"
     , "Gray"

@@ -49,8 +49,9 @@ struct OptionItem {
         *((uint8*)settings + offset) = value;
     }
 
-    bool checkValue(uint8 value) const {
+    bool checkValue(uint8 value, const Core::Settings *settings) const {
         if (value > maxValue) return false;
+        if (title == STR_OPT_DETAIL_GRIME && settings->detail.filter < Core::Settings::HIGH) return false; // shown as off, the value is kept
         Core::Settings stg;
         switch (title) {
             case STR_OPT_DETAIL_FILTER   : stg.detail.setFilter((Core::Settings::Quality)value);   return stg.detail.filter   == value;
@@ -61,12 +62,12 @@ struct OptionItem {
         }
     }
 
-    // the text of a value, the strength of the relief of the surfaces and the range of the haze in blocks
+    // the text of a value, the strength of the stains of the surfaces and the range of the haze in blocks
     const char* getValueText(uint8 value, char *buf) const {
-        if (title == STR_OPT_DETAIL_BUMP || title == STR_OPT_DETAIL_FOG) {
+        if (title == STR_OPT_DETAIL_GRIME || title == STR_OPT_DETAIL_FOG) {
             if (!value)
                 return STR[STR_OFF];
-            if (title == STR_OPT_DETAIL_BUMP)
+            if (title == STR_OPT_DETAIL_GRIME)
                 sprintf(buf, "%d.%d", value / 10, value % 10); // the strength, the font has no percent sign
             else
                 sprintf(buf, "%d", value * 3);
@@ -75,7 +76,7 @@ struct OptionItem {
         return STR[color + value];
     }
 
-    float drawParam(float x, float y, float w, StringID oStr, bool active, uint8 value) const {
+    float drawParam(float x, float y, float w, StringID oStr, bool active, uint8 value, const Core::Settings *settings) const {
         if (oStr != STR_EMPTY) {
             UI::textOut(vec2(x + 32.0f, y), oStr);
             x = x + w * 0.5f;
@@ -100,8 +101,8 @@ struct OptionItem {
             maxWidth = maxWidth / 2 + 8;
             x += w * 0.5f;
             if (maxValue != 0xFF) {
-                if (checkValue(value - 1)) UI::specOut(vec2(x - maxWidth - 16.0f, y), 108);
-                if (checkValue(value + 1)) UI::specOut(vec2(x + maxWidth, y), 109);
+                if (checkValue(value - 1, settings)) UI::specOut(vec2(x - maxWidth - 16.0f, y), 108);
+                if (checkValue(value + 1, settings)) UI::specOut(vec2(x + maxWidth, y), 109);
             }
         }
         return y + LINE_HEIGHT;
@@ -121,7 +122,7 @@ struct OptionItem {
         if (active)
             UI::renderBar(CTEX_OPTION, vec2(x, y - LINE_HEIGHT + 6), vec2(w, LINE_HEIGHT - 6), 1.0f, 0xFFD8377C, 0);
 
-        const uint8 &value = *((uint8*)settings + offset);
+        const uint8 value = (title == STR_OPT_DETAIL_GRIME) ? settings->getGrime() : *((uint8*)settings + offset);
 
         switch (type) {
             case TYPE_TITLE   : 
@@ -149,7 +150,7 @@ struct OptionItem {
             }
             case TYPE_PARAM : 
             case TYPE_KEY :
-                return bar ? drawBar(x, y, w, active, value) : drawParam(x, y, w, title, active, value);
+                return bar ? drawBar(x, y, w, active, value) : drawParam(x, y, w, title, active, value, settings);
         }
 
         return y + LINE_HEIGHT;
@@ -172,7 +173,7 @@ static const OptionItem optDetail[] = {
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_LIGHTING, SETTINGS( detail.lighting  ), STR_QUALITY_LOW, 0, 2 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_SHADOWS,  SETTINGS( detail.shadows   ), STR_QUALITY_LOW, 0, 2 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_WATER,    SETTINGS( detail.water     ), STR_QUALITY_LOW, 0, 2 ),
-    OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_BUMP,     SETTINGS( effects.bump     ), STR_OFF, 0, 10 ),
+    OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_GRIME,    SETTINGS( effects.grime    ), STR_OFF, 0, 10 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_FOG,      SETTINGS( effects.fog      ), STR_OFF, 0, 10 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_FOG_COLOR, SETTINGS( effects.fogColor ), STR_FOG_GRAY, 0, Core::Settings::FOG_COLOR_MAX - 1 ),
 #endif
@@ -578,14 +579,14 @@ struct Inventory {
                 case cUp     : nextSlot(slot, -1); break;
                 case cDown   : nextSlot(slot, +1); break;
                 case cLeft   :
-                    if (opt->type == OptionItem::TYPE_PARAM && (opt->maxValue != 0xFF) && opt->checkValue(value - 1)) {
+                    if (opt->type == OptionItem::TYPE_PARAM && (opt->maxValue != 0xFF) && opt->checkValue(value - 1, settings)) {
                         value--;
                         timer = 0.2f;
                         return opt;
                     }    
                     break;
                 case cRight  :
-                    if (opt->type == OptionItem::TYPE_PARAM && (opt->maxValue != 0xFF) && opt->checkValue(value + 1)) {
+                    if (opt->type == OptionItem::TYPE_PARAM && (opt->maxValue != 0xFF) && opt->checkValue(value + 1, settings)) {
                         value++;
                         timer = 0.2f;
                         return opt;

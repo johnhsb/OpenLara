@@ -95,7 +95,7 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 | 환경 변수 | 뜻 |
 |---|---|
 | `OL_NORMAL_MAP=0` | 노멀 맵 끔 |
-| `OL_BUMP=<강도>` | 설정 대신 쓸 노멀 맵 강도 |
+| `OL_BUMP=<강도>` | `0.8` 대신 쓸 노멀 맵 강도 (`0`이면 얼룩도 꺼짐) |
 | `OL_FOG=<시작>,<범위>` | 원경 안개(블록 단위), `OL_FOG=0`은 끔 |
 | `OL_FOG_COLOR=<r>,<g>,<b>` | 안개 색 (`0..1`) |
 | `OL_TEXTURE_PACK_MIX=0..1` | 텍스처 팩에서 업스케일 디테일이 원본 위에 보이는 정도 |
@@ -108,7 +108,7 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 - 세이브와 설정, 스크린샷: Windows `%APPDATA%\OpenLara\tr1`, `tr2`; Linux `~/.openlara/tr1`, `tr2`; macOS `~/Library/Application Support/OpenLara/tr1`, `tr2`.
 - 키: `F` FPS 표시(조작 키 미바인딩 시; 디버그 플립맵은 `Shift+F`), `F12` 스크린샷(세이브 폴더에 `screenshot_NNNN.jpg`, 저장한 경로는 로그에 남음).
 - **`F11` 위치·아이템 표시**(토글, 모든 빌드): 레벨 파일, 방·좌표·각도·체력, 인벤토리(권총 제외)를 화면 왼쪽 위에 매 프레임 표시합니다(`Level::stateInfo`, `UI::renderHelp`). 켤 때마다 그 자리에서 시작하는 실행 줄(`<레벨> --pos=… --give=이름:N,…`)을 로그(`info: …`)와 세이브 폴더의 `positions.txt`에 덧붙입니다(영상·컷신 중 무시). 문·적·플립맵 같은 레벨 상태와 매달림·수영 같은 자세는 담지 않으므로, 그것까지 필요하면 세이브와 `--load`를 씁니다. 글꼴에 밑줄이 없어 화면에서는 `KEY ITEM 2`처럼 공백으로 보입니다.
-- `F11`은 그래픽 상태도 표시합니다: 창 크기, 해상도 배율과 실제 렌더링 크기, 품질 4종, 표면 요철, 안개, 수직 동기화. 그 아래는 **GPU 시간**(ms)으로, 합계와 부분별(Scene, Water, Effects, Shadow, Reflection, Ambient, UI) 30프레임 평균입니다. `Level::renderPrepare`와 `Level::renderView`의 `GPU_PART(...)`가 부분의 시작을 표시하고, `GAPI::GpuTimer`(`gapi/gl.h`)가 `GL_TIME_ELAPSED` 쿼리로 잽니다. 결과는 몇 프레임 뒤에 읽으므로 게임이 기다리지 않습니다. `F11`이 켜져 있을 때만, 데스크톱 OpenGL 빌드(Windows, SDL2 `gl` 디버그)에서만 재며 다른 빌드에는 이 줄이 나오지 않습니다. 부하가 낮으면 GPU가 클럭을 낮추므로, 두 설정은 바뀌지 않은 부분(Shadow, Reflection)의 시간이 같을 때만 비교합니다.
+- `F11`은 그래픽 상태도 표시합니다: 창 크기, 해상도 배율과 실제 렌더링 크기, 품질 4종, 얼룩, 안개, 수직 동기화. 그 아래는 **GPU 시간**(ms)으로, 합계와 부분별(Scene, Water, Effects, Shadow, Reflection, Ambient, UI) 30프레임 평균입니다. `Level::renderPrepare`와 `Level::renderView`의 `GPU_PART(...)`가 부분의 시작을 표시하고, `GAPI::GpuTimer`(`gapi/gl.h`)가 `GL_TIME_ELAPSED` 쿼리로 잽니다. 결과는 몇 프레임 뒤에 읽으므로 게임이 기다리지 않습니다. `F11`이 켜져 있을 때만, 데스크톱 OpenGL 빌드(Windows, SDL2 `gl` 디버그)에서만 재며 다른 빌드에는 이 줄이 나오지 않습니다. 부하가 낮으면 GPU가 클럭을 낮추므로, 두 설정은 바뀌지 않은 부분(Shadow, Reflection)의 시간이 같을 때만 비교합니다.
 - SDL2(Linux) 빌드에는 `_OS_LINUX`가 정의되지 않아 `H` 도움말이 나오지 않지만, `F11` 표시는 그 조건 밖에 두었습니다.
 - 화면의 FPS 줄은 로그에도 남습니다: `FPS: 120 DIP: 20 TRI: 4384 RT: 2` (드로 콜, 삼각형, 렌더 타깃 전환 수).
 
@@ -442,7 +442,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 ### 8.7 자막·문자열
 
 - `src/lang.h`는 매크로라 줄 끝에 `\`가 붙고 **마지막 줄에는 없습니다.** 파일이 순수 UTF-8이 아니어서 Python 도구는 `surrogateescape`로 읽습니다.
-- `src/lang/ko.h`는 `#if 0` 안의 UTF-8 원문만 고치면 빌드에 반영되지 않습니다. `src/tools/glyphs/ko_glyphs.py`로 글리프 문자열과 `glyph_ko.*`를 다시 만들어야 합니다(`glyph_ko.txt`가 글리프 순서를 유지; `main` 기준 4페이지 아틀라스에 `500 → 584`자로 확장).
+- `src/lang/ko.h`는 `#if 0` 안의 UTF-8 원문만 고치면 빌드에 반영되지 않습니다. `src/tools/glyphs/ko_glyphs.py`로 글리프 문자열과 `glyph_ko.*`를 다시 만들어야 합니다(`glyph_ko.txt`가 글리프 순서를 유지; `main` 기준 4페이지 아틀라스에 `500 → 585`자로 확장).
 - 새 문자열을 넣을 때 `ko.h`의 인코딩된 표(`#endif` 뒤)에 빠뜨리면 그 뒤 한국어 문자열이 모두 하나씩 밀립니다. `cn.h`·`ja.h`·`gr.h`도 표가 둘이니 둘 다 넣습니다. 이미 있는 글리프만 쓰는 문자열은 `ko_glyphs.py`의 `glyph_code` 공식으로 직접 인코딩해도 같습니다.
 - 자막 형식은 `"[ms]대사"`, `@`는 줄바꿈. 싱크 편집은 `src/tools/subtitles/serve.py`.
 - 컷씬 레벨(`data/cut3.TR2` 등)을 직접 실행하면 끝날 때 자동 저장되어 체크포인트가 지워질 수 있습니다.
@@ -729,8 +729,9 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 
 조명·음영 파이프라인은 8.9절, 성능·최적화 메커니즘은 8.10절을 함께 참고하세요.
 
-* **HD 텍스처 팩 (`Level::loadHDTiles`, `blendHDTile`)**: `texture/<LEVEL>_<tile>.png`(OpenGL에서는 `stb_image`로 `.jpg` 포함) 로드. 원본 불투명 텍셀의 쌍선형 확대 위에 업스케일 고주파 디테일(`hd - boxBlur(hd)`)만 경계 감쇠와 함께 합성(`OL_TEXTURE_PACK_MIX`, 기본 `1.0`). `min(8192, GL_MAX_TEXTURE_SIZE)` 초과 시 자동 축소, 멀티스레드 병렬 처리(`parallelFor`, 최대 16스레드), `OL_DUMP_TEXTURES=1` 추출 및 `src/platform/sdl2/texture_pack.sh` 자동화 지원.
-* **노멀 맵 (`Atlas::makeNormalMap`, `compose.glsl`)**: 3×3 평활화 + Sobel 필터로 탄젠트 공간 노멀 맵을 병렬 생성하고, `TYPE_ROOM`에서 화면 미분(`dFdx`/`dFdy`) 기반 범프 조명을 적용합니다. *표면 질감(Surface Relief)* 설정(`0..10`, 기본 `3`), `OL_NORMAL_MAP=0`, `OL_BUMP`로 제어합니다.
+* **HD 텍스처 팩 (`Level::loadHDTiles`, `blendHDTile`)**: `texture/<LEVEL>_<tile>.png`(OpenGL에서는 `stb_image`로 `.jpg` 포함) 로드. 팩의 그림에 원본의 색조(원본 텍셀마다 `orig - down(hd)`, 텍셀 잡음이 돌아오지 않게 5×5 텍셀로 흐림)를 더하고, 텍스처 경계에서는 원본 불투명 텍셀의 쌍선형 확대로 옮겨 감(`OL_TEXTURE_PACK_MIX`, 기본 `1.0`). `min(8192, GL_MAX_TEXTURE_SIZE)` 초과 시 자동 축소, 멀티스레드 병렬 처리(`parallelFor`, 최대 16스레드), `OL_DUMP_TEXTURES=1` 추출 및 `src/platform/sdl2/texture_pack.sh` 자동화 지원.
+* **노멀 맵 (`Atlas::makeNormalMap`, `compose.glsl`)**: 3×3 평활화, `makeHeights`, Sobel 필터로 탄젠트 공간 노멀 맵을 병렬 생성하고(`makeHeights`는 가늘고 어두운 선만 파이게 함: 모폴로지 닫힘에서 밝기를 뺀 값, 깊이 제한. 밝기를 그대로 높이로 쓰면 *Lud's Gate* 벽화의 윤곽이 양각처럼 보였음. 미치는 범위는 아틀라스 테두리 4텍셀 안), `TYPE_ROOM`에서 화면 미분(`dFdx`/`dFdy`) 기반 범프 조명을 적용합니다. 강도는 고정(`BUMP_STRENGTH`, `0.8`)이며 `OL_NORMAL_MAP=0`으로 끄고 `OL_BUMP`로 바꿉니다.
+* **표면 얼룩 (`compose.glsl`의 `stainColor`, `Atlas::darkColor`)**: *얼룩 강도(Surface Stains)* 설정(`effects.grime`, `0..10`, 기본 `4`, 셰이더에는 표시값의 절반으로 들어감)이 방 표면에 절차적 노이즈(큰 얼룩, 벽을 타고 흐른 자국, 고운 입자)를 입힙니다. 월드 좌표 기준이라 텍스처 경계를 넘어 이어지고, 입자는 픽셀보다 작아지기 전에 사라집니다. 얼룩은 검정이 아니라 텍스처마다 가장 어두운 4분의 1의 색을 띱니다. `Atlas::darkColor`가 로딩 때 구해 빨강·초록 비율을 노멀 맵의 파랑·알파에 담습니다(노멀의 z는 셰이더가 x, y로 계산). 밝은 텍셀일수록 옅게(최소 5분의 1) 들어갑니다. 밝고 매끈한 텍스처의 입자는 종이처럼 보이기 때문입니다. 밝고 푸른 텍셀(눈, 얼음)은 거의 깨끗하게 둡니다. 방은 `uMaterial.z`에 평평한 면(반사, TR3의 애니메이션 텍스처)이면 `0`, 아니면 `1 + 강도`를 넘깁니다. 필터링이 `HIGH`일 때만 그리며(`Settings::getGrime`), 그 아래에서는 옵션이 *꺼짐*으로 보이고 값은 그대로 남습니다. 노멀 맵이 필요하므로 데스크톱 OpenGL과 미분을 지원하는 GLES에서만 나옵니다.
 * **원경 안개 및 하늘 (`compose.glsl`, `sky.glsl`)**: 3블록(`3072`) 밖부터 제곱 지수 감쇠하는 원경 안개(*안개 거리*/*안개 색* 설정 및 `OL_FOG`/`OL_FOG_COLOR`). TR1은 검정 클리어 색을 유지하고 TR2+는 안개 색과 맞춥니다. 하늘 셰이더는 지평선 안개 연결과 TR2 하늘 띠 이음새 보간을 지원하며 TR2 야외 레벨용 구름·태양 프리셋을 추가했습니다.
 * **동적 조명 (`EffectLight`)**: 조명 품질 `MEDIUM` 이상에서 방 이동을 추적하며 `Flame`, `TrapLavaEmitter`, `Explosion`, `FlameStream`, `TorchFlame`의 동적 광원을 갱신합니다.
 * **용암 셰이더 및 불꽃 셰이더 (`water.glsl`, `Level::renderLava`, `renderFlames`)**:
