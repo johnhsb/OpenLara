@@ -1527,7 +1527,10 @@ struct Controller {
     mat4 getMatrix() {
         const TR::Entity &e = getEntity();
 
-        if (level->isCutsceneLevel() && (e.isActor() || e.isLara()) && e.type != TR::Entity::CUT_4) 
+    // the actors of a cutscene share one origin, but the scion of TR1 (CUT_4) stands on its own place; in TR2 and TR3 that
+    // type is an actor as the others (the man of the hut in CUT3 of TR3, the monk in CUT3 of TR2)
+        bool ownPlace = e.type == TR::Entity::CUT_4 && (level->version & TR::VER_TR1);
+        if (level->isCutsceneLevel() && (e.isActor() || e.isLara()) && !ownPlace)
             return level->cutMatrix;
 
         if (!lockMatrix) {

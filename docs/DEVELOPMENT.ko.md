@@ -474,6 +474,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | 오디오 장치 없음 | 믹서가 안 돌아 채널이 쌓임 → `Sound::noOutput`이면 즉시 버림 | `221a18c` |
 | 보트 바닥에 물 비침 | OpenLara는 원작에 없는 수면을 그림 → 선체를 깊이 버퍼에 먼저 기록 | `dacec0e` |
 | 시안 사원·저택이 명령행에서 로딩 화면에 멈춤 | 레벨 시작 전 FMV(`JEEP`, `END`) 재생 중. 테스트 폴더에서 `fmv` 링크를 빼면 바로 시작 | - |
+| 컷씬 배우가 안 보이거나 엉뚱한 곳에 있음(TR3 `CUT3` 오두막의 남자, TR2 `CUT3`의 승려) | 배우는 모두 장면의 기준점 `cutMatrix`를 함께 씀. `Controller::getMatrix()`가 자기 자리에 놓이는 TR1 `CUT4`의 사이온 때문에 `CUT_4`를 제외했는데, 타입 번호가 재매핑되므로 TR2·TR3에서는 `CUT_4`도 일반 배우임. 배치 위치나 방향이 라라와 다른 장면에서만 드러남. 예외는 TR1에만 적용 | `4b1965d` |
 | 효과음 번호 | TR2 효과음 번호는 TRX `catalog_samples.csv`와 같음. 표에 없는 소리(예: `SFX_ICICLE`)는 넣지 않음 | `009b2a9` |
 | 원작 수신부의 열쇠 | 징과 기폭 장치는 둘 다 열쇠 2(`KEY_ITEM_2`)를 받음 (TRX `object_links.json5`) | `9ea9aed` |
 | 섬에서 떨어지면 공중에서 죽음 | 원작은 스크립트의 `NoFloor`(부유섬 `9728`): 그 높이 아래 바닥을 무시하고 넘으면 사망·카메라 멈춤 | `bfff7ce` |
