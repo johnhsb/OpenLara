@@ -2,8 +2,8 @@
 
 [English](CHANGES.md) | **한국어 (Korean)**
 
-기준: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v1.4.0`).
-2026-10-11부터 2026-12-27까지 커밋 388개, 파일 104개에서 약 36,400줄 추가 / 4,800줄 삭제 (TR3 초기 작업 포함).
+기준: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v1.4.1`).
+2026-10-11부터 2026-12-30까지 커밋 418개, 파일 111개에서 약 37,400줄 추가 / 4,900줄 삭제 (TR3 초기 작업 포함).
 
 원작 동작이 기준입니다. 원작과 대조할 때는 원본 스크립트(`TOMBPC.DAT`)와 [TRX](https://github.com/LostArtefacts/TRX)의
 동작을 참고했고, 코드는 옮기지 않았습니다. 구현 과정의 시행착오와 빌드·디버깅 방법은 [DEVELOPMENT.ko.md](DEVELOPMENT.ko.md)에 있습니다.
