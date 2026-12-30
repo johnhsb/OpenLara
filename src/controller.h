@@ -1646,7 +1646,7 @@ struct Controller {
         return joints[index];
     }
 
-    void renderSprite(int frame) {
+    void renderSprite(int frame, float scale = 1.0f) {
         TR::Entity::Type type = getEntity().type;
         float fDiffuse = TR::Entity::isPickup(type) ? 1.0f : 0.5f;
         float fAmbient = (intensity < 0.0f ? intensityf(getRoom().ambient) : intensity) * fDiffuse;
@@ -1658,7 +1658,13 @@ struct Controller {
 
         vec3 p = pos - Core::viewPos.xyz();
 
-        game->getMesh()->addDynSprite(level->spriteSequences[-(getEntity().modelIndex + 1)].sStart + frame, short3(int16(p.x), int16(p.y), int16(p.z)), false, false, color, color);
+        int    index  = level->spriteSequences[-(getEntity().modelIndex + 1)].sStart + frame;
+        short3 center = short3(int16(p.x), int16(p.y), int16(p.z));
+
+        if (scale != 1.0f)
+            game->getMesh()->addDynSpriteScaled(index, center, scale, color);
+        else
+            game->getMesh()->addDynSprite(index, center, false, false, color, color);
     }
 
     // the time of its trigger is a setting of the trap (TR3)

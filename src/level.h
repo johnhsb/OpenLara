@@ -4406,6 +4406,9 @@ struct Level : IGame {
                 Core::setCullMode(cmNone);
                 bound = true;
             }
+            posScale[0].y  = flame->pos.y + (posScale[0].y - flame->pos.y) * flame->scale; // the foot of it stays in place
+            posScale[1].x *= flame->scale;
+            posScale[1].y *= flame->scale;
             Core::active.shader->setParam(uPosScale, posScale[0], 2);
             mesh->renderQuad();
 

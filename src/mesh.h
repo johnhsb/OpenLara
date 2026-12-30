@@ -1749,6 +1749,18 @@ struct MeshBuilder {
         addSprite(dynIndices, dynVertices, dynICount, dynVCount, 0, center.x, center.y, center.z, false, false, sprite, color, color);
     }
 
+    void addDynSpriteScaled(int spriteIndex, const short3 &center, float scale, const Color32 &color) { // scaled about its center
+        dynCheck(1 * 6);
+
+        TR::TextureInfo sprite = level->spriteTextures[spriteIndex];
+        sprite.l = int16(sprite.l * scale);
+        sprite.t = int16(sprite.t * scale);
+        sprite.r = int16(sprite.r * scale);
+        sprite.b = int16(sprite.b * scale);
+
+        addSprite(dynIndices, dynVertices, dynICount, dynVCount, 0, center.x, center.y, center.z, false, false, sprite, color, color);
+    }
+
     void addDynSpriteTri(int spriteIndex, const short3 &a, const short3 &b, const short3 &c, bool upper, const Color32 &color) { // a triangle in the world with a half of the sprite cut by its diagonal: a at the corner of the half, the upper left or the lower right one
         dynCheck(2 * 6);
 
