@@ -445,13 +445,13 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 			return stain * 0.32 + medium * 0.2 + dot(fine, fade * vec3(0.44, 0.625, 0.625));
 		}
 
-		// stained in the color of the dark parts of its texture (Atlas::darkColor), not in black. The snow and the ice,
-		// bright and blue, stay clean
+		// stained in the color of the dark parts of its texture (Atlas::darkColor), not in black. A bright texture takes
+		// less of them, they stand out on it, and the snow and the ice, bright and blue, stay clean
 		vec3 stainColor(vec3 color, vec3 N, vec3 p, vec2 uv, float strength) {
 			const vec3 LUM = vec3(0.299, 0.587, 0.114);
 			float lum  = dot(color, LUM);
 			float snow = smoothstep(0.3, 0.55, lum) * smoothstep(0.0, 0.07, color.z - color.x);
-			float d    = clamp(grime(p, N) * strength, -0.3, 0.7) * (1.0 - 0.88 * snow);
+			float d    = clamp(grime(p, N) * strength, -0.3, 0.7) * (1.0 - 0.88 * snow) * (1.0 - 0.8 * smoothstep(0.1, 0.6, lum));
 			vec3  dark = vec3(texture2D(sNormal, uv).zw, 0.0);
 			dark.z = max(0.0, 1.0 - dark.x - dark.y);
 			dark *= lum / dot(dark, LUM);

@@ -462,7 +462,7 @@ namespace Core {
             uint8 fogColor;
             uint8 weather;  // the rain and the snow of the TR3 levels out in the open
             uint8 grime;    // the strength of the stains on the surfaces in tenths, 0 for none
-            uint8 grimeSet; // 0 in the settings saved before the stains, they take the default
+            uint8 grimeSet; // the scale of it: 0 in the settings saved before the stains, 1..3 in those of older scales, 4 now
             uint8 reserved[10];
 
             void setDefaults() {
@@ -475,8 +475,21 @@ namespace Core {
             }
 
             void setGrimeDefault() {
-                grime    = 8;
-                grimeSet = 1;
+                grime    = 4;
+                grimeSet = 4;
+            }
+
+            void updateGrime() { // of older settings
+                int value = grime;
+                switch (grimeSet) {
+                    case 1  : value *= 2; break; // twice as strong as now
+                    case 2  : value = value > 10 ? value - 6 : (value * 2 + 4) / 5; break; // in finer steps
+                    case 3  : value *= 4; break; // four times as strong
+                    case 4  : break;
+                    default : setGrimeDefault(); return;
+                }
+                grime    = min(value, 10);
+                grimeSet = 4;
             }
 
             // off on the software and handheld renderers and on the graphics cards too weak for the water of the
@@ -788,7 +801,7 @@ namespace Core {
 
     // for the material of the rooms (compose.glsl), 0 for flat surfaces, otherwise 1 + the strength of the stains
     float getSurface() {
-        return getBump() > 0.0f ? 1.0f + settings.getGrime() * 0.1f : 0.0f;
+        return getBump() > 0.0f ? 1.0f + settings.getGrime() * 0.05f : 0.0f;
     }
 
 // the pits of lava (water rooms with a floor of lava) get a molten, glowing, flowing surface of their own in place of the
