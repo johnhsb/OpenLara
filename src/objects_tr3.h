@@ -2717,6 +2717,19 @@ struct TR3Fan : Controller {
 
     TR3Fan(IGame *game, int entity) : Controller(game, entity), wasSpinning(false) {}
 
+    // the fan of Aldwych is a diver sitting on a ledge, "slowing down" it dives off. The animation ends in the air (the
+    // level has no more of it) and the diver hung there for good, so it is gone with the last frame
+    void hideDiver() {
+        if (level->id == TR::LVL_TR3_TOWER && getEntity().type == TR::Entity::TR3_FAN &&
+            animation.index == 1 && animation.frameIndex >= animation.framesCount - 2)
+            flags.invisible = true;
+    }
+
+    virtual void setSaveData(const SaveEntity &data) {
+        Controller::setSaveData(data);
+        hideDiver(); // a game saved with it in the air
+    }
+
     virtual void update() {
         bool isLarge = (getEntity().type == TR::Entity::TR3_FAN);
     // a one-shot trigger spends it, it slows down for good and is harmless (as in the original, IFL_INVISIBLE is that flag there)
@@ -2733,6 +2746,7 @@ struct TR3Fan : Controller {
         }
 
         updateAnimation(true);
+        hideDiver();
         updateLights();
 
         if (!active) return;

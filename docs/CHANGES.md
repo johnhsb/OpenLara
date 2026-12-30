@@ -273,6 +273,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - **Thames Wharf**: The two propellers of the underwater tunnel slow down and let Lara through once she swims towards them (they went on at full speed and killed her), those of *City* and *Meteorite Cavern* stop by the same kind of trigger
 - **Thames Wharf**, the cleaning robot: It goes around a block Lara is moving, and she can't push or pull one to where the robot is or goes (they went through each other)
 - **Thames Wharf**, **Area 51**: The glass over a button keeps Lara away from it until it opens (she could press the button through it, in **Thames Wharf** that shut the way on for good), as the other animated props do
+- **Aldwych**: The diver sitting on a ledge is gone once he has dived off (his animation ends in the air and he hung there for good), in the games saved before too
 - **All Hallows**: The bonus level follows *Meteorite Cavern* once 59 of the 60 secrets are found, as in the original, and goes back to the title at its end (it could only be chosen from the level list, and its end looked for a level of TR4 and stopped there). The secrets of each finished level are kept in the saves for it, those of levels finished before are not known
 
 ### Sound and subtitles
