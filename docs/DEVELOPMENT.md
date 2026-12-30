@@ -426,6 +426,7 @@ Runs ending in a wall or at a wrong height did not increase from the water. All 
 | Missing audio device | Mixer never drains channels → drop playback immediately when `Sound::noOutput` | `221a18c` |
 | Water showing inside speedboat hull | OpenLara renders water surfaces absent from original → pre-write hull depth buffer | `dacec0e` |
 | Temple of Xian / Home stall on loading screen in CLI | Pre-level FMVs (`JEEP`, `END`) playing; omit `fmv` symlink in test dir | - |
+| An actor of a cutscene is missing or stands in a wrong place (the man of the hut in TR3 `CUT3`, the monk in TR2 `CUT3`) | All actors share `cutMatrix`, the origin of the scene; `Controller::getMatrix()` left `CUT_4` out for the scion of TR1 `CUT4`, which stands on its own place. The types are remapped, so `CUT_4` is an ordinary actor in TR2 and TR3, and it shows only where the item is placed apart from Lara or turned another way. The exception is for TR1 only | `4b1965d` |
 | TR2 SFX IDs | Match TRX `catalog_samples.csv`; never invent SFX absent from TR2 (e.g. `SFX_ICICLE`) | `009b2a9` |
 | Keyhole item links | Both Gong and Detonator accept `KEY_ITEM_2` (per TRX `object_links.json5`) | `9ea9aed` |
 | Floating Islands abyss death | Controlled by script `NoFloor` height (`9728`), not empty-room heuristics; Lara ignores floor below `NoFloor`, dies, and camera freezes | `bfff7ce` |
