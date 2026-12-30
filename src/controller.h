@@ -1382,6 +1382,10 @@ struct Controller {
         if (getEntity().modelIndex <= 0)
             return;
 
+    // the actors of a cutscene walk from room to room (ControlCinematicPlayer), lit by the room they are in
+        if (level->isCutsceneLevel() && getEntity().isActor() && !(level->version & TR::VER_TR1))
+            fixRoomIndex();
+
         if (explodeMask)
             updateExplosion();
         else
