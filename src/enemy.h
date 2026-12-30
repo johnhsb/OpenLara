@@ -11,6 +11,9 @@
 #define MAX_SHOT_DIST   (64 * 1024)
 #define MAX_CARRIED     8       // the pickups an enemy carries
 
+#define DOOR_GAP        32.0f   // left between a creature and a shut door, half of the door is in it
+#define DOOR_BACK_SPEED 1024.0f // units a second it goes back from one
+
 // random number of the original games, rand() goes up to 0x7FFFFFFF on some platforms
 inline int randControl() {
     return rand() & 0x7FFF;
@@ -86,6 +89,8 @@ struct Enemy : Character {
     float  detourTime;   // left of the detour
     uint16 detourBox;
 
+    bool  hasMoved;     // since the level has started, some wait on their spot
+    float doorReach;    // the reach of its body while it is at a shut door
     int   touchBits;    // the meshes Lara touched since the last think
     int   touchNow;
     float length;       // dist from center to head (jaws)
@@ -107,7 +112,7 @@ struct Enemy : Character {
     bool  targetFromView;   // enemy in target view zone
     bool  targetCanAttack;
 
-    Enemy(IGame *game, int entity, float health, int radius, float length, float aggression) : Character(game, entity, health), ai(AI_RANDOM), mood(MOOD_SLEEP), wound(false), nextState(0), targetBox(TR::NO_BOX), failBox(TR::NO_BOX), failTimer(0.0f), thinkTime(1.0f / 30.0f), detours(false), stuckCheck(0.0f), stuckTime(0.0f), stuckDist(+INF), detourTime(0.0f), detourBox(TR::NO_BOX), touchBits(0), touchNow(0), length(length), aggression(aggression), radius(radius), hitSound(-1), target(NULL), path(NULL), carriedCount(0) {
+    Enemy(IGame *game, int entity, float health, int radius, float length, float aggression) : Character(game, entity, health), ai(AI_RANDOM), mood(MOOD_SLEEP), wound(false), nextState(0), targetBox(TR::NO_BOX), failBox(TR::NO_BOX), failTimer(0.0f), thinkTime(1.0f / 30.0f), detours(false), stuckCheck(0.0f), stuckTime(0.0f), stuckDist(+INF), detourTime(0.0f), detourBox(TR::NO_BOX), hasMoved(false), doorReach(0.0f), touchBits(0), touchNow(0), length(length), aggression(aggression), radius(radius), hitSound(-1), target(NULL), path(NULL), carriedCount(0) {
         targetDist   = +INF;
         wadeRoom     = TR::NO_ROOM;
         targetInView = targetFromView = targetCanAttack = false;
@@ -152,13 +157,15 @@ struct Enemy : Character {
     }
 
     bool checkPoint(int x, int z) {
-        TR::Box &a = level->boxes[box];
-        if (a.contains(x, z))
+    // the box may go on behind a closed door, its sector has none then: without this test the creatures went up to the
+    // door with their centre and half of the body came out of the other side
+        TR::Level::FloorInfo info;
+        getFloorInfo(getRoomIndex(), vec3(float(x), pos.y, float(z)), info);
+        if (info.boxIndex != TR::NO_BOX && level->boxes[box].contains(x, z))
             return true;
         if (checkSector(getRoomIndex(), x, z))
             return true;
 
-        TR::Level::FloorInfo info;
         return getWadeFloor(vec3(float(x), pos.y, float(z)), info) && checkSector(wadeRoom, x, z);
     }
 
@@ -285,6 +292,132 @@ struct Enemy : Character {
         }
     }
 
+    // how far the body reaches out of its centre to a side (a unit vector) in an animation, the most of all its frames: the
+    // reach of the frame shown would move it to and fro with every stride
+    float animReach(TR::Animation *anim, const vec3 &side) {
+        int minX = 0, maxX = 0, minZ = 0, maxZ = 0;
+        int count = (anim->frameEnd - anim->frameStart) / max(1, int(anim->frameRate)) + 1;
+        for (int i = 0; i < count; i++) {
+            TR::AnimFrame *frame = animation.getFrame(anim, i);
+            if (!frame)
+                break;
+            minX = min(minX, int(frame->box.minX));
+            maxX = max(maxX, int(frame->box.maxX));
+            minZ = min(minZ, int(frame->box.minZ));
+            maxZ = max(maxZ, int(frame->box.maxZ));
+        }
+
+        float s  = sinf(angle.y);
+        float c  = cosf(angle.y);
+        float dx = side.x * c - side.z * s;
+        float dz = side.x * s + side.z * c;
+        return max(dx * minX, dx * maxX) + max(dz * minZ, dz * maxZ);
+    }
+
+    // the same in the current animation and in the ones that may follow it, it has to be back before they start
+    float bodyReach(const vec3 &side) {
+        TR::Animation *anim = animation;
+        if (!animation.frameA || !anim)
+            return 0.0f;
+
+        float reach = animReach(anim, side);
+        for (int i = 0; i < anim->scCount; i++) {
+            const TR::AnimState &s = level->states[anim->scOffset + i];
+            for (int j = 0; j < s.rangesCount; j++) {
+                int next = level->ranges[s.rangesOffset + j].nextAnimation;
+                if (next >= 0 && next < level->animsCount)
+                    reach = max(reach, animReach(&level->anims[next], side));
+            }
+        }
+        return reach;
+    }
+
+    // a creature at a shut door keeps back by the reach of its body, not by its radius alone: the arms and the legs of a
+    // guard running on the spot, the head of a panther roaring there came out of the other side (not in the original, that
+    // has the radius only). It goes near the door as before for the one it is after on its own side
+    void keepOffDoors(const vec3 &old) {
+        if (velocity.x != 0.0f || velocity.z != 0.0f)
+            hasMoved = true;
+        if (health <= 0.0f || !hasMoved) // the ones that never left their place stay there
+            return;
+
+        float lo[2] = { -INF, -INF }; // where the doors want it, x and z
+        float hi[2] = { +INF, +INF };
+        float reach = 0.0f;
+
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            if (!e.isDoor() || !e.controller || !((Door*)e.controller)->shut)
+                continue;
+
+        // the door stands on the edge between its sector and the one in front of it
+            Door *door = (Door*)e.controller;
+            vec3 n     = door->getDir();
+            vec3 side  = door->pos;
+            vec3 edge  = door->pos - n * 512.0f;
+            if ((old - edge).dot(n) < 0.0f) {
+                side = side - n * 1024.0f;
+                n    = -n;
+            }
+
+        // it is in the sector at the door or in the next one behind it, with the way to the door open
+            vec3  d    = old - edge;
+            float dist = d.dot(n);
+            if (dist > 2048.0f || fabsf(d.x * n.z - d.z * n.x) > 512.0f)
+                continue;
+            if (pos.y < door->pos.y - 1024.0f || pos.y + getBoundingBoxLocal().min.y > door->pos.y)
+                continue;
+            if (target && Door::inSector(target->pos, side) && fabsf(target->pos.y - old.y) < 1024.0f)
+                continue;
+            if (dist > 1024.0f) {
+                TR::Level::FloorInfo info;
+                getFloorInfo(getRoomIndex(), vec3(side.x, pos.y, side.z), info);
+                if (info.boxIndex == TR::NO_BOX || getZones()[info.boxIndex] != zone)
+                    continue;
+            }
+
+            reach = max(reach, bodyReach(-n));
+            float keep = max(reach, doorReach) + DOOR_GAP;
+            int   axis = fabsf(n.x) > 0.5f ? 0 : 1;
+            if ((axis ? n.z : n.x) > 0.0f)
+                lo[axis] = max(lo[axis], (axis ? edge.z : edge.x) + keep);
+            else
+                hi[axis] = min(hi[axis], (axis ? edge.z : edge.x) - keep);
+        }
+
+    // the most of it while it stays there, or it would go to and fro with every change of the animation
+        doorReach = reach > 0.0f ? max(reach, doorReach) : 0.0f;
+
+        for (int axis = 0; axis < 2; axis++) {
+            float was = axis ? old.z : old.x;
+            float now = axis ? pos.z : pos.x;
+            float to  = lo[axis] > hi[axis] ? (lo[axis] + hi[axis]) * 0.5f : clamp(now, lo[axis], hi[axis]); // between two doors
+            if (to == now)
+                continue;
+
+        // no nearer at once, but back at a walk: the reach changes with the animation
+            float dir  = to > now ? 1.0f : -1.0f;
+            float step = DOOR_BACK_SPEED * Core::deltaTime;
+            float gap  = (to - now) * dir;
+            float back = (was - now) * dir;
+            if (!moveBack(axis, dir, min(gap, max(0.0f, back + step))) && back > 0.0f)
+                moveBack(axis, dir, min(gap, back));
+        }
+    }
+
+    // on the same ground and not into the wall behind it
+    bool moveBack(int axis, float dir, float dist) {
+        vec3 n = axis ? vec3(0.0f, 0.0f, dir) : vec3(dir, 0.0f, 0.0f);
+        vec3 p = pos + n * dist;
+        vec3 b = p + n * float(radius);
+        TR::Level::FloorInfo info;
+        getFloorInfo(getRoomIndex(), p, info);
+        if (!canEnter(info, p) || (stand == STAND_GROUND && !flying && fabsf(info.floor - pos.y) > 256.0f) || !checkPoint(int(b.x), int(b.z)))
+            return false;
+        pos = p;
+        return true;
+    }
+
     virtual void updatePosition() {
         if (!flags.active) return;
 
@@ -297,6 +430,7 @@ struct Enemy : Character {
             collideEnemies();
 
         clipByBox(pos);
+        keepOffDoors(p);
 
         TR::Level::FloorInfo info;
         getFloorInfo(getRoomIndex(), pos, info);
