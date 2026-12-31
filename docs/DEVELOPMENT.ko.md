@@ -2,7 +2,7 @@
 
 [English](DEVELOPMENT.md) | **한국어 (Korean)**
 
-OpenLara 포크(TR1·TR2는 `main`, TR3는 `tr3` 진행 중)를 고치고 확인할 때 필요한 정보입니다: 빌드와 배포, 실행 옵션, 테스트 위치, 테스트 하네스, 크래시 분석, 그동안의 시행착오, 최종 확정된 게임플레이·엔진 기술 명세. 사용자 기준 변경 요약은 [CHANGES.ko.md](CHANGES.ko.md)에 있습니다.
+OpenLara 포크(TR1·TR2·TR3 모두 `main`)를 고치고 확인할 때 필요한 정보입니다: 빌드와 배포, 실행 옵션, 테스트 위치, 테스트 하네스, 크래시 분석, 그동안의 시행착오, 최종 확정된 게임플레이·엔진 기술 명세. 사용자 기준 변경 요약은 [CHANGES.ko.md](CHANGES.ko.md)에 있습니다.
 
 | 장 | 내용 |
 |---|---|
@@ -25,8 +25,8 @@ OpenLara 포크(TR1·TR2는 `main`, TR3는 `tr3` 진행 중)를 고치고 확인
 
 ## 1. 작업 원칙
 
-- **브랜치**: `main`은 TR1·TR2 버그 수정용이고 릴리즈는 여기서 냅니다. TR3 전용 신규 기능은 `tr3` 브랜치에서 구현합니다.
-  TR3 작업 중 찾은 공용 버그는 `main`에 먼저 커밋한 뒤 `tr3`로 병합합니다. 병합은 `main` → `tr3` 한 방향입니다.
+- **브랜치**: TR1·TR2·TR3를 모두 `main`에서 개발하고 릴리즈도 여기서 냅니다. 이전의 `tr3` 브랜치는 `v2.0beta`에서 `main`에 병합했고 더는 새 작업을 넣지 않습니다.
+  공용 코드를 고치면 세 게임에서 모두 확인합니다.
 - **원작 동작이 기준**입니다. TR3는 [tomb3](https://github.com/Trxyebeep/tomb3), TR1·TR2는 [TRX](https://github.com/LostArtefacts/TRX)(GPLv3)를 동작을 확인하는 참고로만 보고 코드를 옮기지 않습니다. 커밋 메시지에 "as in the original"과 원작 함수명(`Object_Collision`, `ItemPushLara`, `GetHeight`, `CobraControl` 등)을 남겨 근거를 기록합니다.
 - **TR1과 TR2 규칙이 다르면 버전으로 분기**합니다 (`level->version & TR::VER_TR1`). TR1 원작과 다른 동작을 TR1에 퍼뜨리지 않습니다 (예: 매복 숨김은 TR2+만).
 - **공통 코드는 공통 헤더, 게임 전용은 전용 헤더**: `enemy.h`/`objects.h`는 공용, `enemy_tr1.h`/`objects_tr1.h`, `enemy_tr2.h`/`objects_tr2.h`, `enemy_tr3.h`/`objects_tr3.h`는 각 게임 전용.
@@ -55,7 +55,7 @@ cd "$WINTMP" && /mnt/c/Windows/System32/cmd.exe /c '%TEMP%\olbuild\src\platform\
 
 - `cmd.exe`는 전체 경로로 부릅니다(WSL의 PATH에 없을 수 있음).
 - 배치 파일은 `/Zi /DEBUG`로 빌드해 PDB를 만들고, 로컬 인증서(`"OpenLara Local Build"`)가 있으면 서명합니다.
-- **배포**: `OpenLara.exe`와 `OpenLara.pdb`, Linux 바이너리를 게임 폴더에 복사하고 `md5sum`으로 확인합니다. `main` 빌드는 TR1·TR2 폴더에, `tr3` 빌드는 TR3 폴더에 넣습니다. PDB가 실행 파일과 같은 빌드여야 크래시 로그에 함수 이름과 줄 번호가 나옵니다.
+- **배포**: `OpenLara.exe`와 `OpenLara.pdb`, Linux 바이너리를 게임 폴더에 복사하고 `md5sum`으로 확인합니다. 같은 빌드를 TR1·TR2·TR3 폴더에 넣습니다. PDB가 실행 파일과 같은 빌드여야 크래시 로그에 함수 이름과 줄 번호가 나옵니다.
 - 게임이 실행 중이면 복사가 `Permission denied`로 실패합니다. 게임을 닫고 다시 복사합니다.
 
 ### 릴리즈
@@ -547,7 +547,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 
 ### 8.10 성능·최적화 메커니즘
 
-`main` 브랜치에 적용되어 `tr3`로 병합된 공통 엔진 성능·프레임 최적화 구조입니다.
+공통 엔진 성능·프레임 최적화 구조입니다.
 
 | 영역 | 최적화 내용 | 주요 파일 | 유지해야 할 불변식 / 주의사항 |
 |---|---|---|---|
@@ -658,10 +658,10 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
   * `SaveEntity::lara.stand`에 물속/수면/도하 상태를 저장·복원합니다.
   * **물살 (`applyFlow`)**: TR1/TR2는 라라가 이미 포함된 경로 박스를 건너뛰고 다음 박스 안쪽(최대 256 인셋)으로 운반합니다. TR3는 `sink.speed * 4`를 틱당 `1/16` 보간(이탈 시 `15/16` 감쇠)하고 수면 수영자를 잠수시킵니다.
   * **수면 높이 (`Level::getWaterSurface`)**: 라라, 보트, 카약, 물속 생물이 모두 여기서 수면을 얻습니다. TR3에서는 나뉜 천장의 삼각형 높이를 포함합니다. 수면에서 헤엄치던 라라가 수면보다 100 이상 아래에 있으면 잠수합니다.
-* **TR3 기본 동작 (`main` 반영분, `VER_TR3` 전용)**:
+* **TR3 기본 동작 (`VER_TR3` 전용)**:
   * **웅크리기·기어가기**: `LARA_HEIGHT_DUCK = 400`, 5점 천장 여유 검사(`testKeepDucked`), `testCrawl`(오름 127 / 내림 255 / 회전 45°/s), 앞뒤 기어가기, 양손 무기 수납 후 전환, 웅크리기/기어가기 줍기.
   * **전력질주 (`STATE_DASH` / `STATE_DASH_DIVE`)**: 4.0초(120틱) 대시 바. 완충 시에만 `STATE_RUN`에서 시작, 질주 중 소모 및 정지/보행 시 회복.
-  * **몽키 스윙 (`tr3`, `onMonkey`, `inMonkey()`)**: `FloorData::MONKEY`가 있는 천장을 점프해 잡고(`testMonkeyGrab()`) 전진·좌우 이동·회전·180° 돌기를 하며, 액션을 놓으면 떨어집니다. 높이는 `ceiling + getMonkeyHangOffset()`에 맞춥니다. 매달린 동안(`isUnderCeiling()`) `Camera::getViewPoint()`가 시선을 256 올리지 않아 카메라가 원작 거리(1536)를 지킵니다(8.3절).
+  * **몽키 스윙 (`onMonkey`, `inMonkey()`)**: `FloorData::MONKEY`가 있는 천장을 점프해 잡고(`testMonkeyGrab()`) 전진·좌우 이동·회전·180° 돌기를 하며, 액션을 놓으면 떨어집니다. 높이는 `ceiling + getMonkeyHangOffset()`에 맞춥니다. 매달린 동안(`isUnderCeiling()`) `Camera::getViewPoint()`가 시선을 256 올리지 않아 카메라가 원작 거리(1536)를 지킵니다(8.3절).
   * **늪 (`inSwamp`)**: 무조건 `STAND_WADE`, 이동 속도 절반, 낙하 속도 감쇠(`0.75/틱`) 및 `max(2.0, swampFall)/틱` 침몰, 점프·옆걸음·빠른 회전·웅크리기 차단, 머리가 수면 아래 `775` 초과 시 산소 6배 소모 후 초당 300 피해.
 
 ### 12.2 충돌 판정, 방 판정 및 카메라
@@ -799,7 +799,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
   * 용암 바닥 방(`room.lava`)은 물 셰이더·코스틱·수중 색조에서 제외되며, 물 품질 `HIGH`(OpenGL·WebGL)에서 FBM 흐름·껍질·발광 균열·터지는 거품을 그립니다. 용암 분출기는 식어가는 방울·잔상·불티·깜빡이는 주황빛을 생성하고, 용암 안 카메라에는 짙은 붉은 오버레이(`renderLavaTint`)를 덮습니다.
   * 불타는 라라와 불꽃 함정은 절차적 FBM 빌보드 불꽃과 상승 불씨·연기를 렌더링합니다(하위 품질에서는 원본 스프라이트 폴백). TR2의 고정 불(`TRAP_FLAME_EMITTER`: 횃대와 불 함정)은 `Flame::scale`(`FLAME_FIXED_SCALE`, `0.5`)로 밑부분을 기준 삼아 절반 크기로 그립니다. 피해 거리(`FLAME_NEAR` 등)와 빛은 크기와 무관합니다.
   * 물 셰이더에 파도·보트 항적 거품(`calcFoam`)과 방 경계 파도 감쇠(`calcEdgeFade`)를 추가했습니다.
-* **TR3 그래픽 효과** (`tr3`; 시행착오와 수치는 8.3·8.6절):
+* **TR3 그래픽 효과** (시행착오와 수치는 8.3·8.6절):
   * **폭포와 카약의 물 (`water_fx.h`, `WaterFX`)**: 원작의 물안개·물살·착수 물보라. 양은 물 품질을 따릅니다(낮음은 절반 안팎, 중간은 원작, 높음은 피어오르는 물보라 추가).
   * **급류와 떨어지는 물 (`rapids_mist.h`, `WATER_MIST`)**: 물 품질 `HIGH`에서 *Madubu Gorge*의 물 텍스처를 셰이더 물살(`rapidsWater`)과 물줄기(`fallWater`)로 덮습니다. 웅덩이에 닿는 폭포는 `addPoolCrests`가 물보라를, `updateDrops`가 수면 시뮬레이션의 물결을 만듭니다.
   * **비와 눈 (`weather.h`)**: 야외 방에서만 내리고 *날씨*(`effects.weather`) 옵션으로 끕니다. 비는 *Jungle*, *The River Ganges*, *Madubu Gorge*, *Thames Wharf*, *City*, 눈은 *Antarctica*, *Meteorite Cavern*.

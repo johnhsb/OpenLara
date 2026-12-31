@@ -5,15 +5,15 @@
 [![License](https://img.shields.io/badge/License-BSD%202--Clause-orange.svg)](https://opensource.org/licenses/BSD-2-Clause)
 
 A fork of [XProger/OpenLara](https://github.com/XProger/OpenLara), the open-source classic Tomb Raider engine.
-Built on top of upstream commit `3b268ca` (2026-07-26) with **418 commits** on `main` (`v1.4.1`, 111 files changed, ~37,400 insertions / ~4,900 deletions), this fork makes **Tomb Raider II playable from start to ending**, brings core gameplay, physics, AI, collision, and trigger rules back in line with the original games, and adds graphical enhancements, quality-of-life features, and automated multi-platform desktop/web builds.
+Built on top of upstream commit `3b268ca` (2026-07-26) with **641 commits** on `main` (`v2.0beta`, 123 files changed, ~58,000 insertions / ~5,100 deletions), this fork makes **Tomb Raider II playable from start to ending**, adds **Tomb Raider III (beta)**, brings core gameplay, physics, AI, collision, and trigger rules back in line with the original games, and adds graphical enhancements, quality-of-life features, and automated multi-platform desktop/web builds.
 
-- **Downloads**: [Latest release](https://github.com/johnhsb/OpenLara/releases/latest) (Windows x64, Linux x64 / ARM64, macOS Universal, Web). Archives are named `OpenLara-johnhsb-<tag>-<platform>` to keep them apart from upstream OpenLara releases; the executables inside are still `OpenLara`.
+- **Downloads**: [Releases](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64 / ARM64, macOS Universal, Web). Archives are named `OpenLara-johnhsb-<tag>-<platform>` to keep them apart from upstream OpenLara releases; the executables inside are still `OpenLara`.
 - **Play in Browser**: <https://johnhsb.github.io/OpenLara/> (loads your local game files in-browser via IndexedDB)
 - **Korean Documentation**: [README.ko.md](README.ko.md)
 - **Additional Docs**: [docs/CHANGES.md](docs/CHANGES.md) (detailed change log) · [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (engine/gameplay technical specs, build, test harness, crash dumps, notes)
-- **Branches**: `main` tracks Tomb Raider I & II fixes and releases; [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) is where Tomb Raider III support is actively being developed (not yet playable).
+- **One source for three games**: Tomb Raider I, II and III are developed and released from `main` since `v2.0beta`. The same executable runs the game whose folder it is placed in.
 
-> Game assets are not included. Legally owned PC data files of Tomb Raider I and/or Tomb Raider II are required.
+> Game assets are not included. Legally owned PC data files of Tomb Raider I, II and/or III are required.
 
 ---
 
@@ -40,7 +40,7 @@ Compared to upstream `3b268ca`, this fork focuses on full **Tomb Raider II** pla
 | **Triggers & Objects** | Strict `HEAVY`/`ANTITRIGGER`/`COMBAT` rules, one-shot exhaustion, timed-switch return handling, deferred camera targets, portal-tracking darts/discs, re-arming springboards, post-flip falling boulders/bodies, and automatic key-in-keyhole alignment |
 | **Graphics & Audio** | Detail-blended HD texture packs, Sobel normal maps, distance fog, TR2 outdoor sky/clouds, dynamic lights across portals, procedural molten lava & shader flames, interactive object highlight, HD Lara face, PC music packs (`TrackNN.ogg`), and per-instance loop sound control |
 | **Saves, QoL & Platforms** | 16 save slots (`savegame_01..16.dat`) with level select & play time, `F` FPS / `F11` position overlay (`positions.txt`) / `F12` screenshots, `--pos`/`--give`/`--activate`/`--load`, per-game save folders, Korean subtitles & expanded glyphs, Windows x64 + PDB crash dumps, Linux x64/ARM64 (glibc 2.34 + GLES 2 fallback), macOS Universal, and Web (IndexedDB + `serve.py`) |
-| **Tomb Raider III** | Active development on `tr3` — all 20 levels and Lara's Home have their enemies, bosses, traps, puzzles and vehicles (quad bike, kayak, boat, mine cart, underwater propeller), with the moves of TR3 (duck/crawl/sprint, monkey swing), poison, swamps and rapids; the levels from London on are not played through yet |
+| **Tomb Raider III** | In beta — all 20 levels and Lara's Home have their enemies, bosses, traps, puzzles and vehicles (quad bike, kayak, boat, mine cart, underwater propeller), with the moves of TR3 (duck/crawl/sprint, monkey swing), poison, swamps and rapids; the levels from London on are not played through yet |
 
 For the full user-facing change summary and known minor differences, see [docs/CHANGES.md](docs/CHANGES.md). For detailed engine, physics, AI, trigger, shader, lighting, and performance specifications, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#12-finalized-gameplay--engine-specifications-vs-upstream-3b268ca).
 
@@ -56,21 +56,21 @@ For the full user-facing change summary and known minor differences, see [docs/C
 | ![Speedboat](docs/screenshots/tr2-venice-speedboat.jpg) Speedboat & wake (TR2) | ![FPS counter](docs/screenshots/tr2-venice-room-fps.jpg) Shadows & FPS counter (TR2) |
 | ![Tibetan Foothills cliffs](docs/screenshots/tr2-tibet-cliffs.jpg) Tibetan Foothills cliffs (TR2) | ![Snowmobile](docs/screenshots/tr2-tibet-snowmobile.jpg) Snowmobile (TR2) |
 | ![Molten lava](docs/screenshots/tr2-xian-lava.jpg) Flowing lava, bubbles & blobs (TR2 Temple of Xian) | ![Burning Lara](docs/screenshots/tr2-xian-lava-death.jpg) Sub-lava view & shader flames (TR2 Temple of Xian) |
-| ![Kayak in the rapids](docs/screenshots/tr3-madubu-rapids-kayak.jpg) Kayak in the rapids (TR3 Madubu Gorge, `tr3` branch) | ![Mounted gun](docs/screenshots/tr3-crash-site-gun.jpg) Rocket from the mounted gun (TR3 Crash Site, `tr3` branch) |
-| ![Waterfall of Madubu Gorge](docs/screenshots/tr3-madubu-waterfall.jpg) Falling water and its spray (TR3 Madubu Gorge, `tr3` branch) | ![Monkey swing](docs/screenshots/tr3-crash-site-monkey-swing.jpg) Lara swings along the ceiling (TR3 Crash Site, `tr3` branch) |
-| ![Lud's Gate](docs/screenshots/tr3-luds-gate-stains.jpg) HD textures with surface stains (TR3 Lud's Gate, `tr3` branch) | ![Temple Ruins](docs/screenshots/tr3-temple-ruins-stains.jpg) HD textures with surface stains (TR3 Temple Ruins, `tr3` branch) |
+| ![Kayak in the rapids](docs/screenshots/tr3-madubu-rapids-kayak.jpg) Kayak in the rapids (TR3 Madubu Gorge) | ![Mounted gun](docs/screenshots/tr3-crash-site-gun.jpg) Rocket from the mounted gun (TR3 Crash Site) |
+| ![Waterfall of Madubu Gorge](docs/screenshots/tr3-madubu-waterfall.jpg) Falling water and its spray (TR3 Madubu Gorge) | ![Monkey swing](docs/screenshots/tr3-crash-site-monkey-swing.jpg) Lara swings along the ceiling (TR3 Crash Site) |
+| ![Lud's Gate](docs/screenshots/tr3-luds-gate-stains.jpg) HD textures with surface stains (TR3 Lud's Gate) | ![Temple Ruins](docs/screenshots/tr3-temple-ruins-stains.jpg) HD textures with surface stains (TR3 Temple Ruins) |
 
 ---
 
 ## Tomb Raider III Progress
 
-Tomb Raider III is being developed on the [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) branch. The work below is there only, not in the releases.
+Tomb Raider III is part of the releases since `v2.0beta`. It is still a beta: all the levels are there, but not all of them have been played through.
 
 | Feature | State |
 |---|---|
 | **Rapids** (*Madubu Gorge*) | The current carries the kayak with the strength of the original, and Lara drowns if she falls in. At high water quality the rapids and falls are drawn as one running surface with waves, foam, mist and spray |
 | **Waterfalls and spray** | The water falls at the speed of the original, with mist and sound. At high water quality spray rises where a fall ends at a pool, and waves run out from there |
-| **Surface stains** | Stains, streaks and fine grain made of noise keep the upscaled HD textures from looking too smooth. Drawn at high filtering, the strength is an option. Also in the releases since `v1.4.1`, for TR1 and TR2 too |
+| **Surface stains** | Stains, streaks and fine grain made of noise keep the upscaled HD textures from looking too smooth. Drawn at high filtering, the strength is an option. For TR1 and TR2 too |
 | **Weather, sky and lights** | Rain and snow, clouds and sun over the outdoor levels, turning alarm lamps and flickering tubes |
 | **Kayak** | Paddling, steering, turning and getting off to either side; the hull stops at walls and slides along them. Traps and long drops take health, and a game saved in the kayak goes on in it |
 | **Mounted gun** (*Crash Site*) | Appears once the switch behind the door of the two keys is pulled. Action gets Lara on (with empty hands) and fires rockets, the direction keys aim, Roll gets her off. Only its rockets break the two walls at the exit |
@@ -79,13 +79,13 @@ Tomb Raider III is being developed on the [`tr3`](https://github.com/johnhsb/Ope
 | **Moves and hazards** | Duck, crawl, sprint and monkey swing (along the ceiling, with the camera kept back); poison, swamps, cold water and electric floors |
 | **Still open** | The levels from London on have not been played through from start to end |
 
-For the details, see the Tomb Raider III section of [docs/CHANGES.md on `tr3`](https://github.com/johnhsb/OpenLara/blob/tr3/docs/CHANGES.md).
+For the details, see the Tomb Raider III section of [docs/CHANGES.md](docs/CHANGES.md).
 
 ---
 
 ## Running
 
-1. Download the archive for your platform (e.g. `OpenLara-johnhsb-v1.4.1-windows-x64.zip`) from [Releases](https://github.com/johnhsb/OpenLara/releases/latest), extract it, and place the executable in your PC game folder containing `data/` (TR2) or `DATA/` (TR1), `audio/` or `music/`, and `fmv/`.
+1. Download the archive for your platform (e.g. `OpenLara-johnhsb-v2.0beta-windows-x64.zip`) from [Releases](https://github.com/johnhsb/OpenLara/releases), extract it, and place the executable in your PC game folder containing `data/` (TR2, TR3) or `DATA/` (TR1), `audio/` or `music/`, and `fmv/`.
 2. Launch the executable, optionally specifying a level and starting parameters:
 
 ```
@@ -115,9 +115,9 @@ DATA/EMPRTOMB.TR2 --pos=74,73610,32256,57115,90 --give=SHOTGUN:302,UZIS:1500,MED
 
 Saves, settings, `positions.txt`, and `F12` screenshots are stored per game:
 
-* **Windows**: `%APPDATA%\OpenLara\tr1`, `tr2`
-* **Linux**: `~/.openlara/tr1`, `tr2`
-* **macOS**: `~/Library/Application Support/OpenLara/tr1`, `tr2`
+* **Windows**: `%APPDATA%\OpenLara\tr1`, `tr2`, `tr3`
+* **Linux**: `~/.openlara/tr1`, `tr2`, `tr3`
+* **macOS**: `~/Library/Application Support/OpenLara/tr1`, `tr2`, `tr3`
 
 ### Linux
 
@@ -140,7 +140,7 @@ On older glibc or musl (Alpine) systems, build from source using `src/platform/s
 python3 serve.py --tr1 <Tomb Raider 1 folder> --tr2 <Tomb Raider 2 folder>
 ```
 
-Then open `http://127.0.0.1:8000/`. Texture packs are not applied in the web build.
+Then open `http://127.0.0.1:8000/`. Texture packs are not applied in the web build, and it runs Tomb Raider I and II only.
 
 ### Texture Packs
 

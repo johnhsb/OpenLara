@@ -2,8 +2,8 @@
 
 [English](CHANGES.md) | **한국어 (Korean)**
 
-기준: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v1.4.1`).
-2026-10-11부터 2026-12-30까지 커밋 418개, 파일 111개에서 약 37,400줄 추가 / 4,900줄 삭제 (TR3 초기 작업 포함).
+기준: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v2.0beta`).
+2026-10-11부터 2027-01-01까지 커밋 641개, 파일 123개에서 약 58,000줄 추가 / 5,100줄 삭제. `v2.0beta`부터 Tomb Raider I·II·III를 `main` 하나로 관리합니다.
 
 원작 동작이 기준입니다. 원작과 대조할 때는 원본 스크립트(`TOMBPC.DAT`)와 [tomb3](https://github.com/Trxyebeep/tomb3)(TR3)·[TRX](https://github.com/LostArtefacts/TRX)의
 동작을 참고했고, 코드는 옮기지 않았습니다. 구현 과정의 시행착오와 빌드·디버깅 방법은 [DEVELOPMENT.ko.md](DEVELOPMENT.ko.md)에 있습니다.
@@ -191,7 +191,7 @@
 ## 6. 한국어
 
 - TR2 컷신 1~3의 한국어·영어 자막과 음성 싱크
-- 브라우저 파형 기반 자막 싱크 편집기(`src/tools/subtitles/`), macOS·Linux·Windows에서 도는 Python 한글 글리프 생성기(`src/tools/glyphs/ko_glyphs.py`, `main` 584자, `tr3` 719자)
+- 브라우저 파형 기반 자막 싱크 편집기(`src/tools/subtitles/`), macOS·Linux·Windows에서 도는 Python 한글 글리프 생성기(`src/tools/glyphs/ko_glyphs.py`, 719자)
 
 ---
 
@@ -202,7 +202,7 @@
 
 ---
 
-## 8. Tomb Raider III (`tr3` 브랜치 진행 중)
+## 8. Tomb Raider III (베타)
 
 ### 그래픽
 
@@ -296,7 +296,7 @@
 
 ## 알려진 차이
 
-- Tomb Raider III는 `tr3` 브랜치에서 구현 중입니다(모든 레벨의 적·함정·탈것 구현, 처음부터 끝까지 이어서 플레이한 확인은 아직 없음). TR4 이후는 업스트림 그대로입니다.
+- Tomb Raider III는 베타입니다(모든 레벨의 적·함정·탈것 구현, 처음부터 끝까지 이어서 플레이한 확인은 아직 없음). TR4 이후는 업스트림 그대로입니다.
 - TR2에서 원작과 다르게 남겨 둔 것 (본편 진행에는 영향 없음):
   - 저택 어설트 코스의 기록 시계가 없습니다.
   - 맞은 방향에 따라 움찔하는 라라의 동작은 TR1에만 있습니다.

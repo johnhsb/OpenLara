@@ -5,15 +5,15 @@
 [![License](https://img.shields.io/badge/License-BSD%202--Clause-orange.svg)](https://opensource.org/licenses/BSD-2-Clause)
 
 클래식 Tomb Raider 오픈소스 엔진 [XProger/OpenLara](https://github.com/XProger/OpenLara)의 포크입니다.
-업스트림 커밋 `3b268ca`(2026-07-26) 위에 `main` 기준 **418개 커밋**(`v1.4.1`, 파일 111개 변경, 약 +37,400줄 / -4,900줄)을 더해 **Tomb Raider II를 처음부터 엔딩까지 플레이할 수 있게** 하고, 게임플레이·물리·AI·충돌·트리거 규칙을 원작 동작에 맞추었으며, 그래픽 옵션·편의 기능·멀티플랫폼 자동 빌드를 보강했습니다.
+업스트림 커밋 `3b268ca`(2026-07-26) 위에 `main` 기준 **641개 커밋**(`v2.0beta`, 파일 123개 변경, 약 +58,000줄 / -5,100줄)을 더해 **Tomb Raider II를 처음부터 엔딩까지 플레이할 수 있게** 하고, **Tomb Raider III(베타)**를 추가하고, 게임플레이·물리·AI·충돌·트리거 규칙을 원작 동작에 맞추었으며, 그래픽 옵션·편의 기능·멀티플랫폼 자동 빌드를 보강했습니다.
 
-- **다운로드**: [최신 릴리즈](https://github.com/johnhsb/OpenLara/releases/latest) (Windows x64, Linux x64·ARM64, macOS Universal, 웹). 업스트림 OpenLara 릴리즈와 구분되도록 묶음 이름은 `OpenLara-johnhsb-<태그>-<플랫폼>`이며, 안의 실행 파일 이름은 그대로 `OpenLara`입니다.
+- **다운로드**: [릴리즈](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64·ARM64, macOS Universal, 웹). 업스트림 OpenLara 릴리즈와 구분되도록 묶음 이름은 `OpenLara-johnhsb-<태그>-<플랫폼>`이며, 안의 실행 파일 이름은 그대로 `OpenLara`입니다.
 - **브라우저 실행**: <https://johnhsb.github.io/OpenLara/> (로컬 게임 파일을 브라우저 IndexedDB로 불러와 실행)
 - **영문 문서**: [README.md](README.md)
 - **추가 문서**: [docs/CHANGES.ko.md](docs/CHANGES.ko.md) (상세 변경 내역) · [docs/DEVELOPMENT.ko.md](docs/DEVELOPMENT.ko.md) (엔진·게임플레이 기술 명세, 빌드, 테스트 하네스, 크래시 분석, 개발 메모)
-- **브랜치**: `main`은 Tomb Raider I·II 버그 수정 및 릴리즈용이며, [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) 브랜치에서 Tomb Raider III를 구현 중입니다(아직 플레이 미지원).
+- **세 게임을 한 소스로**: `v2.0beta`부터 Tomb Raider I·II·III를 모두 `main`에서 개발하고 릴리즈합니다. 같은 실행 파일이 놓인 폴더의 게임을 실행합니다.
 
-> 게임 데이터는 포함되어 있지 않습니다. 정식으로 구입한 Tomb Raider I / II PC판 데이터가 필요합니다.
+> 게임 데이터는 포함되어 있지 않습니다. 정식으로 구입한 Tomb Raider I / II / III PC판 데이터가 필요합니다.
 
 ---
 
@@ -40,7 +40,7 @@
 | **트리거·오브젝트** | `HEAVY`/`ANTITRIGGER`/`COMBAT` 엄격 적용, 일회성 소진, 시간제 스위치 복귀 처리, 카메라 타깃 지연 적용, 포털 추적 다트·원반, 재무장 스프링보드, 플립 후 볼더·시체 낙하, 열쇠 구멍 자동 자세 정렬 |
 | **그래픽·오디오** | 디테일 합성 HD 텍스처 팩, Sobel 노멀 맵, 원경 안개, TR2 야외 하늘·구름, 포털 너머 동적 조명, 절차적 용암·불꽃 셰이더, 상호작용 오브젝트 강조, 라라 고해상도 얼굴, PC 음악 팩(`TrackNN.ogg`), 인스턴스별 반복음 정지 및 중복 디코딩 방지 |
 | **세이브·편의·플랫폼** | 저장 슬롯 16개(`savegame_01..16.dat`) 및 레벨 선택·플레이 시간, `F` FPS / `F11` 위치 표시(`positions.txt`) / `F12` 스크린샷, `--pos`/`--give`/`--activate`/`--load`, 게임별 세이브 폴더, 한국어 자막·글리프 확장, Windows x64·PDB 크래시 덤프, Linux x64·ARM64(glibc 2.34 + GLES 2 폴백), macOS Universal, 웹(IndexedDB·`serve.py`) |
-| **Tomb Raider III** | `tr3` 브랜치 개발 진행 중 — 20개 레벨과 라라의 저택에 적·보스·함정·퍼즐·탈것(쿼드바이크, 카약, 보트, 광산 수레, 수중 프로펠러)을 구현했고, TR3 동작(웅크리기·기어가기·전력질주·몽키 스윙)과 독·늪·급류도 지원. 런던 이후 레벨은 아직 끝까지 플레이해 보지 않음 |
+| **Tomb Raider III** | 베타 — 20개 레벨과 라라의 저택에 적·보스·함정·퍼즐·탈것(쿼드바이크, 카약, 보트, 광산 수레, 수중 프로펠러)을 구현했고, TR3 동작(웅크리기·기어가기·전력질주·몽키 스윙)과 독·늪·급류도 지원. 런던 이후 레벨은 아직 끝까지 플레이해 보지 않음 |
 
 사용자 기준 상세 변경 내역과 알려진 소소한 차이는 [docs/CHANGES.ko.md](docs/CHANGES.ko.md)를, 물리·AI·트리거·셰이더·조명·최적화 등 세부 기술 명세는 [docs/DEVELOPMENT.ko.md](docs/DEVELOPMENT.ko.md#12-최종-확정된-게임플레이-및-엔진-명세-업스트림-3b268ca-대비)를 참고하세요.
 
@@ -56,21 +56,21 @@
 | ![스피드보트](docs/screenshots/tr2-venice-speedboat.jpg) 스피드보트와 항적 (TR2) | ![FPS 표시](docs/screenshots/tr2-venice-room-fps.jpg) 그림자와 FPS 표시 (TR2) |
 | ![티베트 산기슭 절벽](docs/screenshots/tr2-tibet-cliffs.jpg) 티베트 산기슭의 절벽 (TR2) | ![티베트 산기슭 스노모빌](docs/screenshots/tr2-tibet-snowmobile.jpg) 티베트 산기슭의 스노모빌 (TR2) |
 | ![용암](docs/screenshots/tr2-xian-lava.jpg) 흐르는 용암, 거품과 분출 (TR2 Temple of Xian) | ![용암에 빠진 라라](docs/screenshots/tr2-xian-lava-death.jpg) 용암 내부 시야와 셰이더 불꽃 (TR2 Temple of Xian) |
-| ![급류의 카약](docs/screenshots/tr3-madubu-rapids-kayak.jpg) 급류를 타는 카약 (TR3 Madubu Gorge, `tr3` 브랜치) | ![고정 포탑](docs/screenshots/tr3-crash-site-gun.jpg) 고정 포탑의 로켓 발사 (TR3 Crash Site, `tr3` 브랜치) |
-| ![마두부 계곡의 폭포](docs/screenshots/tr3-madubu-waterfall.jpg) 떨어지는 물줄기와 물보라 (TR3 Madubu Gorge, `tr3` 브랜치) | ![몽키 스윙](docs/screenshots/tr3-crash-site-monkey-swing.jpg) 천장을 잡고 이동하는 라라 (TR3 Crash Site, `tr3` 브랜치) |
-| ![루드의 문](docs/screenshots/tr3-luds-gate-stains.jpg) 고해상도 텍스처와 표면 얼룩 (TR3 Lud's Gate, `tr3` 브랜치) | ![사원 유적](docs/screenshots/tr3-temple-ruins-stains.jpg) 고해상도 텍스처와 표면 얼룩 (TR3 Temple Ruins, `tr3` 브랜치) |
+| ![급류의 카약](docs/screenshots/tr3-madubu-rapids-kayak.jpg) 급류를 타는 카약 (TR3 Madubu Gorge) | ![고정 포탑](docs/screenshots/tr3-crash-site-gun.jpg) 고정 포탑의 로켓 발사 (TR3 Crash Site) |
+| ![마두부 계곡의 폭포](docs/screenshots/tr3-madubu-waterfall.jpg) 떨어지는 물줄기와 물보라 (TR3 Madubu Gorge) | ![몽키 스윙](docs/screenshots/tr3-crash-site-monkey-swing.jpg) 천장을 잡고 이동하는 라라 (TR3 Crash Site) |
+| ![루드의 문](docs/screenshots/tr3-luds-gate-stains.jpg) 고해상도 텍스처와 표면 얼룩 (TR3 Lud's Gate) | ![사원 유적](docs/screenshots/tr3-temple-ruins-stains.jpg) 고해상도 텍스처와 표면 얼룩 (TR3 Temple Ruins) |
 
 ---
 
 ## Tomb Raider III 개발 진행 현황
 
-Tomb Raider III는 [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) 브랜치에서 개발 중입니다. 아래 내용은 이 브랜치에만 있으며 릴리즈에는 들어 있지 않습니다.
+Tomb Raider III는 `v2.0beta`부터 릴리즈에 들어 있습니다. 아직 베타로, 모든 레벨이 들어 있지만 전부 끝까지 플레이해 본 것은 아닙니다.
 
 | 기능 | 구현 상태 |
 |---|---|
 | **급류** (*Madubu Gorge*) | 물살이 원작 세기로 카약을 실어 나르고, 라라가 빠지면 휘말려 익사함. 물 품질 높음에서는 급류와 폭포를 물결·거품·물안개·물보라가 있는 하나로 이어진 물살로 그림 |
 | **폭포와 물보라** | 물줄기가 원작 속도로 흐르고 물안개와 소리가 남. 물 품질 높음에서는 폭포가 웅덩이에 닿는 곳에 물보라가 피어오르고 물결이 퍼져 나감 |
-| **표면 얼룩** | 업스케일한 고해상도 텍스처가 너무 매끈해 보이지 않게 얼룩, 흘러내린 자국, 고운 입자를 노이즈로 입힘. 필터링 높음에서 나오며 옵션에서 강도를 정함. `v1.4.1`부터 릴리즈에도 있으며 TR1·TR2에도 적용됨 |
+| **표면 얼룩** | 업스케일한 고해상도 텍스처가 너무 매끈해 보이지 않게 얼룩, 흘러내린 자국, 고운 입자를 노이즈로 입힘. 필터링 높음에서 나오며 옵션에서 강도를 정함. TR1·TR2에도 적용됨 |
 | **날씨, 하늘, 조명** | 비와 눈, 야외 레벨의 구름과 해, 도는 비상등과 깜박이는 전등 |
 | **카약** | 노 젓기, 방향 잡기, 움직이는 카약 돌리기, 좌우로 내리기. 선체가 벽에서 멈추고 벽을 따라 돌아감. 함정과 높은 낙하에 체력이 줄고, 카약에서 저장한 게임은 탄 채로 이어짐 |
 | **고정 포탑** (*Crash Site*) | 열쇠 두 개로 여는 문 안쪽의 스위치를 당기면 나타남. 맨손으로 액션 키를 눌러 타고, 방향키로 조준, 액션 키로 로켓 발사, 구르기 키로 내림. 출구의 벽 두 개는 이 로켓으로만 부서짐 |
@@ -79,13 +79,13 @@ Tomb Raider III는 [`tr3`](https://github.com/johnhsb/OpenLara/tree/tr3) 브랜�
 | **동작과 위험 요소** | 웅크리기, 기어가기, 전력질주, 몽키 스윙(천장을 잡고 이동, 전용 카메라 거리), 독, 늪, 차가운 물, 전기 바닥 |
 | **남은 일** | 런던 이후 레벨은 아직 처음부터 끝까지 플레이해 보지 않음 |
 
-자세한 내용은 [`tr3` 브랜치의 docs/CHANGES.ko.md](https://github.com/johnhsb/OpenLara/blob/tr3/docs/CHANGES.ko.md)의 Tomb Raider III 절을 참고하세요.
+자세한 내용은 [docs/CHANGES.ko.md](docs/CHANGES.ko.md)의 Tomb Raider III 절을 참고하세요.
 
 ---
 
 ## 실행
 
-1. [Releases](https://github.com/johnhsb/OpenLara/releases/latest)에서 플랫폼에 맞는 묶음(예: `OpenLara-johnhsb-v1.4.1-windows-x64.zip`)을 받아 풀고, 실행 파일을 PC판 게임 폴더(`data/`(TR2) 또는 `DATA/`(TR1), `audio/` 또는 `music/`, `fmv/`가 있는 곳)에 둡니다.
+1. [Releases](https://github.com/johnhsb/OpenLara/releases)에서 플랫폼에 맞는 묶음(예: `OpenLara-johnhsb-v2.0beta-windows-x64.zip`)을 받아 풀고, 실행 파일을 PC판 게임 폴더(`data/`(TR2·TR3) 또는 `DATA/`(TR1), `audio/` 또는 `music/`, `fmv/`가 있는 곳)에 둡니다.
 2. 실행합니다. 필요 시 레벨과 시작 조건을 지정할 수 있습니다.
 
 ```
@@ -115,9 +115,9 @@ DATA/EMPRTOMB.TR2 --pos=74,73610,32256,57115,90 --give=SHOTGUN:302,UZIS:1500,MED
 
 세이브, 설정, `positions.txt`, `F12` 스크린샷은 게임별 폴더에 저장됩니다.
 
-* **Windows**: `%APPDATA%\OpenLara\tr1`, `tr2`
-* **Linux**: `~/.openlara/tr1`, `tr2`
-* **macOS**: `~/Library/Application Support/OpenLara/tr1`, `tr2`
+* **Windows**: `%APPDATA%\OpenLara\tr1`, `tr2`, `tr3`
+* **Linux**: `~/.openlara/tr1`, `tr2`, `tr3`
+* **macOS**: `~/Library/Application Support/OpenLara/tr1`, `tr2`, `tr3`
 
 ### Linux
 
@@ -140,7 +140,7 @@ DATA/EMPRTOMB.TR2 --pos=74,73610,32256,57115,90 --give=SHOTGUN:302,UZIS:1500,MED
 python3 serve.py --tr1 <Tomb Raider 1 폴더> --tr2 <Tomb Raider 2 폴더>
 ```
 
-이후 `http://127.0.0.1:8000/`을 브라우저로 엽니다. 웹 버전에는 텍스처 팩이 적용되지 않습니다.
+이후 `http://127.0.0.1:8000/`을 브라우저로 엽니다. 웹 버전에는 텍스처 팩이 적용되지 않으며, Tomb Raider I·II만 실행됩니다.
 
 ### 텍스처 팩
 

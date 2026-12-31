@@ -2,8 +2,8 @@
 
 **English** | [한국어 (Korean)](CHANGES.ko.md)
 
-Baseline: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v1.4.1`).
-418 commits between 2026-10-11 and 2026-12-30 across 111 files, ~37,400 insertions / ~4,900 deletions (including early Tomb Raider III foundation work).
+Baseline: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v2.0beta`).
+641 commits between 2026-10-11 and 2027-01-01 across 123 files, ~58,000 insertions / ~5,100 deletions. Since `v2.0beta` Tomb Raider I, II and III share `main`.
 
 Original gameplay behavior is the reference. When cross-checking original rules, the original script (`TOMBPC.DAT`), [tomb3](https://github.com/Trxyebeep/tomb3) (TR3), and [TRX](https://github.com/LostArtefacts/TRX) behavior were consulted without porting code. Build procedures, test harnesses, crash analysis, and lessons learned are documented in [DEVELOPMENT.md](DEVELOPMENT.md).
 
@@ -190,7 +190,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 ## 6. Korean Localization
 
 - Korean and English subtitles with audio sync for TR2 cutscenes 1–3
-- Browser-based waveform subtitle sync editor (`src/tools/subtitles/`) and cross-platform Python Korean glyph generator (`src/tools/glyphs/ko_glyphs.py`, 584 glyphs on `main`, 719 on `tr3`)
+- Browser-based waveform subtitle sync editor (`src/tools/subtitles/`) and cross-platform Python Korean glyph generator (`src/tools/glyphs/ko_glyphs.py`, 719 glyphs)
 
 ---
 
@@ -201,7 +201,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 
 ---
 
-## 8. Tomb Raider III (`tr3` branch, in progress)
+## 8. Tomb Raider III (beta)
 
 ### Graphics
 
@@ -295,7 +295,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 
 ## Known Differences
 
-- Tomb Raider III is under active development on the `tr3` branch (every level has its enemies, traps and vehicles; not played through from start to end yet). TR4+ remain as in upstream.
+- Tomb Raider III is a beta (every level has its enemies, traps and vehicles; not played through from start to end yet). TR4+ remain as in upstream.
 - Minor intentional/remaining differences in TR2 (no impact on completing the game):
   - No Assault Course timer clock in Lara's Home.
   - Directional hit-flinch animations remain TR1-only.

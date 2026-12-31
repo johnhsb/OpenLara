@@ -2,7 +2,7 @@
 
 **English** | [한국어 (Korean)](DEVELOPMENT.ko.md)
 
-Reference notes for developing, testing, and verifying this OpenLara fork (TR1 & TR2 on `main`, TR3 in progress on `tr3`): builds and releases, launch options, test coordinates, test harness, crash analysis, lessons learned, and finalized gameplay/engine technical specifications. For the user-facing change summary, see [CHANGES.md](CHANGES.md).
+Reference notes for developing, testing, and verifying this OpenLara fork (TR1, TR2 and TR3, all on `main`): builds and releases, launch options, test coordinates, test harness, crash analysis, lessons learned, and finalized gameplay/engine technical specifications. For the user-facing change summary, see [CHANGES.md](CHANGES.md).
 
 | Section | Contents |
 |---|---|
@@ -25,7 +25,7 @@ Reference notes for developing, testing, and verifying this OpenLara fork (TR1 &
 
 ## 1. Working Principles
 
-- **Branches**: `main` is for TR1 & TR2 bug fixes and releases. TR3-only new features are developed on the `tr3` branch. Shared bugs discovered during TR3 work are committed to `main` first and then merged into `tr3`. Merging is strictly one-way (`main` → `tr3`).
+- **Branches**: TR1, TR2 and TR3 are all developed on `main`, and releases are cut from it. The former `tr3` branch was merged into `main` for `v2.0beta` and takes no new work. A change to shared code is checked in all three games.
 - **Original behavior is the reference**: [tomb3](https://github.com/Trxyebeep/tomb3) (for TR3) and [TRX](https://github.com/LostArtefacts/TRX) (GPLv3, for TR1/TR2) are consulted only to verify original behavior — code is never copied. Commit messages note "as in the original" and cite original function names (`Object_Collision`, `ItemPushLara`, `GetHeight`, `CobraControl`, etc.) as rationale.
 - **Version gating**: When TR1 and TR2 rules differ, gate by version (`level->version & TR::VER_TR1`). Never leak TR2-specific behavior into TR1 (e.g., ambush hiding is TR2+ only).
 - **Header separation**: Shared code belongs in `enemy.h`/`objects.h`; game-specific code belongs in `enemy_tr1.h`/`objects_tr1.h`, `enemy_tr2.h`/`objects_tr2.h`, and `enemy_tr3.h`/`objects_tr3.h`.
@@ -54,7 +54,7 @@ cd "$WINTMP" && /mnt/c/Windows/System32/cmd.exe /c '%TEMP%\olbuild\src\platform\
 
 - Invoke `cmd.exe` by full path (it may not be in WSL `PATH`).
 - The batch script builds with `/Zi /DEBUG` to produce PDB symbols and signs the executable if the local `"OpenLara Local Build"` certificate is installed.
-- **Local deployment**: Copy `OpenLara.exe`, `OpenLara.pdb`, and the Linux binary into the game folders and verify with `md5sum`. Put `main` builds in the TR1/TR2 folders and `tr3` builds in the TR3 folder. The PDB must match the exact executable build so crash logs resolve function names and line numbers.
+- **Local deployment**: Copy `OpenLara.exe`, `OpenLara.pdb`, and the Linux binary into the game folders and verify with `md5sum`. The same build goes to the TR1, TR2 and TR3 folders. The PDB must match the exact executable build so crash logs resolve function names and line numbers.
 - If the game is currently running, copying fails with `Permission denied`; close the game first.
 
 ### Releases
@@ -546,7 +546,7 @@ Reference for OpenLara's unified lighting scale across rooms, static meshes, and
 
 ### 8.10 Performance & Optimization Mechanisms
 
-Engine-wide frame-rate, GPU pipeline, CPU simulation, and audio optimizations implemented on `main` (and merged into `tr3`):
+Engine-wide frame-rate, GPU pipeline, CPU simulation, and audio optimizations:
 
 | Area | Optimization | Files | Key Invariant / Caveat |
 |---|---|---|---|
@@ -657,10 +657,10 @@ This section documents the **finalized technical behavior currently present in t
   * Lara's `stand` state (`STAND_WADE`, `STAND_ONWATER`, `STAND_UNDERWATER`, etc.) is stored in `SaveEntity::lara.stand` for accurate save/load restoration.
   * **Water Currents (`applyFlow`)**: TR1/TR2 skip path boxes already containing Lara and steer toward the clamped interior (inset up to 256) of the next box. TR3 smoothly interpolates toward `sink.speed * 4` at `1/16` per tick (`15/16` decay outside currents) and submerges surface swimmers.
   * **Water Surface (`Level::getWaterSurface`)**: Lara, boats, the kayak and the water creatures take the surface from here. In TR3 it includes the triangle heights of a split ceiling. Lara swimming on the surface dives when she is 100 or more below it.
-* **TR3 Foundation Moves (`VER_TR3` on `main`)**:
+* **TR3 Foundation Moves (`VER_TR3`)**:
   * **Duck & Crawl**: `LARA_HEIGHT_DUCK = 400`, `testKeepDucked()` 5-point ceiling clearance check, `testCrawl()` (`ascent 127`, `descent 255`, `45°/s` turn), forward/backward crawl, holstering rifles on crouch/crawl, and duck/all-fours item pickup.
   * **Sprint (`STATE_DASH` / `STATE_DASH_DIVE`)**: 4.0 s (`120` ticks) dash bar; starts only at full bar from `STATE_RUN`, drains while sprinting, recharges when not sprinting.
-  * **Monkey swing (`tr3`, `onMonkey`, `inMonkey()`)**: Lara jumps up to a ceiling with `FloorData::MONKEY` and catches it (`testMonkeyGrab()`), swings forward, moves sideways, turns, turns round, and drops when Action is let go. Her height is `ceiling + getMonkeyHangOffset()`. While she hangs there (`isUnderCeiling()`), `Camera::getViewPoint()` does not raise the view by 256, so the camera keeps the distance of the original (1536), see Section 8.3.
+  * **Monkey swing (`onMonkey`, `inMonkey()`)**: Lara jumps up to a ceiling with `FloorData::MONKEY` and catches it (`testMonkeyGrab()`), swings forward, moves sideways, turns, turns round, and drops when Action is let go. Her height is `ceiling + getMonkeyHangOffset()`. While she hangs there (`isUnderCeiling()`), `Camera::getViewPoint()` does not raise the view by 256, so the camera keeps the distance of the original (1536), see Section 8.3.
   * **Swamp (`inSwamp`)**: Forces `STAND_WADE`, halves walk speed, damps fall speed (`0.75/tick`) and sinks at `max(2.0, swampFall)/tick` to the floor, blocks jumping/sidestepping/fast-turn/ducking, drains air at `6x` once head is `> 775` below surface, then deals `300 HP/s`.
 
 ### 12.2 Collision Detection, Room Resolution & Camera
@@ -798,7 +798,7 @@ See also Section 8.9 (Lighting & Shading Pipeline) and Section 8.10 (Performance
   * Rooms with lava floors (`room.lava`) are excluded from water shaders, caustics, and underwater tint; when water quality is `HIGH` (OpenGL/WebGL), procedural FBM flowing lava with floating crust, glowing veins, and bursting bubbles renders on top, while lava emitters spawn cooling blobs + sparks + flickering light. Submerging the camera in lava applies a dark red overlay (`renderLavaTint`).
   * Burning Lara and flame traps render procedural FBM billboard flames and rising embers/smoke (falling back to original sprites on lower quality). The fixed fires of TR2 (`TRAP_FLAME_EMITTER`: torches and fire traps) are drawn at half the size about their foot (`Flame::scale`, `FLAME_FIXED_SCALE` = `0.5`); the damage distances (`FLAME_NEAR` etc.) and the light do not depend on it.
   * Water shader adds crest/wake foam (`calcFoam`) and half-sector room-edge wave fade (`calcEdgeFade`).
-* **Graphics of TR3** (`tr3`; the lessons and figures are in Sections 8.3 and 8.6):
+* **Graphics of TR3** (the lessons and figures are in Sections 8.3 and 8.6):
   * **Water of the falls and the kayak (`water_fx.h`, `WaterFX`)**: The mist, the wake and the splashes of the original. The amount goes by the water quality (about half at low, the original at medium, rising spray besides at high).
   * **Rapids and falling water (`rapids_mist.h`, `WATER_MIST`)**: At water quality `HIGH` the water textures of *Madubu Gorge* are covered by running water (`rapidsWater`) and threads of falling water (`fallWater`). Where a fall ends at a pool, `addPoolCrests` makes the spray and `updateDrops` the waves in the water simulation.
   * **Rain and snow (`weather.h`)**: Fall in outdoor rooms only, the *Weather* option (`effects.weather`) turns them off. Rain in *Jungle*, *The River Ganges*, *Madubu Gorge*, *Thames Wharf* and *City*, snow in *Antarctica* and *Meteorite Cavern*.

@@ -1,7 +1,7 @@
 OpenLara (web) - https://github.com/johnhsb/OpenLara
 
 The game data is not included. You need the data of the PC version of Tomb Raider 1 and/or 2,
-and Python 3.
+and Python 3. Tomb Raider 3 does not run in the web version yet.
 
     python3 serve.py --tr1 <Tomb Raider 1 folder> --tr2 <Tomb Raider 2 folder>
 
