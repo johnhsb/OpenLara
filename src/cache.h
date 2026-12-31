@@ -580,15 +580,41 @@ struct WaterCache {
             
             int caustY = posY;
             
+            auto hasDryShoreWater = [&](int wx, int wz) -> bool {
+                if (from == TR::NO_ROOM || level->rooms[from].flags.water)
+                    return false;
+                const TR::Room &dr = level->rooms[from];
+                int sx = (wx - dr.info.x) / 1024;
+                int sz = (wz - dr.info.z) / 1024;
+                if (sx < 0 || sx >= dr.xSectors || sz < 0 || sz >= dr.zSectors)
+                    return false;
+                for (int i = 0; i < dr.data.fCount; i++) {
+                    const TR::Face &f = dr.data.faces[i];
+                    if (!f.water || !f.triangle)
+                        continue;
+                    const short3 &a = dr.data.vertices[f.vertices[0]].pos;
+                    const short3 &b = dr.data.vertices[f.vertices[1]].pos;
+                    const short3 &c = dr.data.vertices[f.vertices[2]].pos;
+                    if (a.y != posY || b.y != posY || c.y != posY)
+                        continue;
+                    int fx = (int(a.x) + int(b.x) + int(c.x)) / 3 / 1024;
+                    int fz = (int(a.z) + int(b.z) + int(c.z)) / 3 / 1024;
+                    if (fx == sx && fz == sz)
+                        return true;
+                }
+                return false;
+            };
+
             for (int z = 0; z < r.zSectors; z++)
                 for (int x = 0; x < r.xSectors; x++) {
                     TR::Room::Sector &s = r.sectors[x * r.zSectors + z];
-                    if (s.roomAbove != TR::NO_ROOM && !level->rooms[s.roomAbove].flags.water && !level->isLavaFloor(to, r.info.x + x * 1024 + 512, r.info.z + z * 1024 + 512)) {
+                    bool portalWater = s.roomAbove != TR::NO_ROOM && !level->rooms[s.roomAbove].flags.water && !level->isLavaFloor(to, r.info.x + x * 1024 + 512, r.info.z + z * 1024 + 512);
+                    if (portalWater || hasDryShoreWater(r.info.x + x * 1024 + 512, r.info.z + z * 1024 + 512)) {
                         minX = min(minX, x);
                         minZ = min(minZ, z);
                         maxX = max(maxX, x);
                         maxZ = max(maxZ, z);
-                        if (s.roomBelow != TR::NO_ROOM) {
+                        if (portalWater && s.roomBelow != TR::NO_ROOM) {
                             int16 caustRoom = s.roomBelow;
                             int floor = int(level->getFloor(&s, vec3(float(r.info.x + x * 1024), float(posY), float(r.info.z + z * 1024)), &caustRoom));
                             if (floor > caustY) {
@@ -628,6 +654,8 @@ struct WaterCache {
                             vec3 p = vec3(float(r.info.x + x * 1024 + 512), float(posY), float(r.info.z + z * 1024 + 512));
                             hasWater = (s.ceiling * 256 - level->getCeiling(&st, p)) > 8.0f;
                         }
+                    } else if (s.roomAbove == TR::NO_ROOM) {
+                        hasWater = hasDryShoreWater(r.info.x + x * 1024 + 512, r.info.z + z * 1024 + 512);
                     }
 
                     m[(x - minX) + w * (z - minZ)] = hasWater ? 0xFF : 0x00; // TODO: flow map

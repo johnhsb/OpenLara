@@ -167,8 +167,8 @@ vec3 calcNormal(vec2 tc, float base) {
 	vec4 caustics() {
 		float rOldArea = length(dFdx(vOldPos)) * length(dFdy(vOldPos));
 		float rNewArea = length(dFdx(vNewPos)) * length(dFdy(vNewPos));
-		rNewArea = max(rNewArea, 0.00002); // WebGL NVIDIA workaround >_<
-		float value = clamp(rOldArea / rNewArea * 0.2, 0.0, 1.0);
+		rNewArea = max(rNewArea, 0.00015);
+		float value = clamp(rOldArea / rNewArea * 0.12, 0.0, 0.45);
 		return vec4(value, 0.0, 0.0, 0.0);
 	}
 #endif
@@ -299,10 +299,15 @@ vec3 calcNormal(vec2 tc, float base) {
 		vec4 refr  = vec4(mix(refrA.xyz, refrB.xyz, refrA.w), 1.0);
 		vec4 refl  = texture2D(sReflect, vec2(tc.x, 1.0 - tc.y) + dudv * uParam.w);
 
+		// Water turbidity when viewed from above (Y-down: uViewPos.y < vCoord.y), zero glint
+		float above = step(uViewPos.y, vCoord.y);
+		float refrLuma = dot(refr.xyz, vec3(0.299, 0.587, 0.114));
+		vec3 waterTint = vec3(0.14, 0.24, 0.25) * (0.25 + 0.75 * refrLuma);
+		refr.xyz = mix(refr.xyz, mix(refr.xyz * vec3(0.75, 0.90, 0.92), waterTint, 0.48), above);
+
 		float fresnel = calcFresnel(abs(dot(normal, viewVec)), 0.12);
 
 		vec4 color = mix(refr, refl, fresnel);
-		color.xyz += spec * 1.5;
 		float luma = dot(color.xyz, vec3(0.299, 0.587, 0.114));
 		color.xyz = mix(color.xyz, vec3(0.8, 0.85, 0.85) * (0.6 + 0.4 * luma), calcFoam(normal, value.y) * 0.6);
 		color.w = texture2D(sMask, vMaskCoord).x;
