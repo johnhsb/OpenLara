@@ -474,8 +474,8 @@ struct Enemy : Character {
 
         updateRoom();
 
-        // Non-water creatures drown when their head (pos.y - 512) enters a water room (tomb3 box.cpp CreatureAnimation)
-        if (health > 0.0f && !isWaterCreature()) {
+        // Non-water creatures drown when their head (pos.y - 512) enters a water room (tomb3 box.cpp CreatureAnimation), never in TR1
+        if (!(level->version & TR::VER_TR1) && health > 0.0f && !isWaterCreature()) {
             int16 headRoom = getRoomIndex();
             level->getSector(headRoom, vec3(pos.x, pos.y - 512.0f, pos.z));
             if (level->rooms[headRoom].flags.water) {
