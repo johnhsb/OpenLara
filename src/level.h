@@ -17,6 +17,7 @@
 #include "extension.h"
 #include "weather.h"
 #include "rapids_mist.h"
+#include "pool_falls.h"
 
 #ifdef _WIN32
     #include <direct.h> // _mkdir
@@ -83,6 +84,7 @@ struct Level : IGame {
     Weather      weather;      // the rain and the snow of the TR3 levels
     WaterFX      waterFX;      // the mist of the waterfalls and the kayak of TR3
     RapidsMist   rapidsMist;   // the white water and the mist of the rapids of TR3
+    PoolFalls    poolFalls;    // the mist and the waves of the falls of TR3 with no item
     Array<vec4>  lavaSurfaces; // the middle of each sector of the surface over a pit of lava, w - the room under it
 
     Sound::Sample *sndTrack, *sndWater;
@@ -604,8 +606,10 @@ struct Level : IGame {
         mesh->flipMap();
         level.flipMap();
         initLava();
-        if (water) // it's slow, and the ambient probes that flip the map for a moment (water is false) don't draw it
+        if (water) { // it's slow, and the ambient probes that flip the map for a moment (water is false) don't draw it
             rapidsMist.init(level, mesh->animTexNext);
+            poolFalls.init(level, mesh->animTexNext);
+        }
         updateBlocks(true);
         bodiesFall = true;
     }
@@ -1392,6 +1396,7 @@ struct Level : IGame {
 
         initLava();
         rapidsMist.init(level, mesh->animTexNext);
+        poolFalls.init(level, mesh->animTexNext);
         weather.init(&level);
         waterFX.init(&level);
 
@@ -3782,6 +3787,7 @@ struct Level : IGame {
                 waterFX.update();
                 if (waterCache && hasRapidsMist())
                     rapidsMist.updateDrops(this, camera->eye.pos);
+                poolFalls.update(this, waterFX, camera->eye.pos);
 
                 Controller *c = Controller::first;
                 while (c) {
