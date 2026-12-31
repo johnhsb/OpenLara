@@ -3,6 +3,7 @@ R"====(
 #define MAX_CONTACTS		15
 #define WATER_FOG_DIST		(1.0 / (6.0 * 1024.0))
 #define WATER_COLOR_DIST	(1.0 / (2.0 * 1024.0))
+#define WATER_CAUSTICS_DIST	(1.0 / (2.0 * 1024.0))
 #define UNDERWATER_COLOR	vec3(0.6, 0.9, 0.9)
 
 #define SHADOW_NORMAL_BIAS	16.0
@@ -544,7 +545,19 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 				#endif
 
 				#ifdef OPT_CAUSTICS
-					light += calcCaustics(normal) * 0.45 * uwSign;
+				// murky water: the light of the caustics fades with the depth, and only as much of it gets there as the place is lit
+					#ifdef OPT_SHADOW
+						#ifdef TYPE_ROOM
+							vec3 rLit = vLightMap;
+						#else
+							vec3 rLit = vAmbient;
+						#endif
+					#else
+						vec3 rLit = light;
+					#endif
+					float rCaustics = min(1.0, dot(rLit, vec3(0.299, 0.587, 0.114)) * 2.0);
+					rCaustics *= exp(-max(0.0, vCoord.y - uParam.y) * WATER_CAUSTICS_DIST);
+					light += calcCaustics(normal) * rCaustics * uwSign;
 				#endif
 			#endif
 
