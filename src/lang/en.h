@@ -83,6 +83,7 @@ const char *STR_EN[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Set Volumes"
     , "Reverberation"
@@ -136,6 +137,7 @@ const char *STR_EN[] = { ""
     , "Scarab"
     , "Pyramid Key"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -299,6 +301,7 @@ const char *STR_EN[] = { ""
     /* 56 */ , "You firin' at me?@You firin' at me, huh?@Ain't nobody else here, you must be firin' at me!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Lara's Home"
     , "Caves"

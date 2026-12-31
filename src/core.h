@@ -366,7 +366,7 @@ namespace Core {
     #endif
     } support;
 
-#define SETTINGS_VERSION 10
+#define SETTINGS_VERSION 11
 #define SETTINGS_READING 0xFF
 
 #define BUMP_STRENGTH 0.8f // of the normal maps
@@ -460,7 +460,7 @@ namespace Core {
             uint8 bump;     // not used any more (the normal maps have a fixed strength, BUMP_STRENGTH), keeps its place in the file
             uint8 fog;      // the range of the haze in 3 blocks, 0 for none
             uint8 fogColor;
-            uint8 weather;  // of the TR3 branch, not used here
+            uint8 weather;  // the rain and the snow of the TR3 levels out in the open
             uint8 grime;    // the strength of the stains on the surfaces in tenths, 0 for none
             uint8 grimeSet; // the scale of it: 0 in the settings saved before the stains, 1..3 in those of older scales, 4 now
             uint8 reserved[10];
@@ -471,6 +471,7 @@ namespace Core {
                 fog      = 5;
                 fogColor = FOG_COLOR_GRAY;
                 setGrimeDefault();
+                setWeather(true);
             }
 
             void setGrimeDefault() {
@@ -489,6 +490,18 @@ namespace Core {
                 }
                 grime    = min(value, 10);
                 grimeSet = 4;
+            }
+
+            // off on the software and handheld renderers and on the graphics cards too weak for the water of the
+            // medium quality (no float textures), the drops are many small polygons blended over the scene
+            void setWeather(bool value) {
+            #if defined(_GAPI_SW) || defined(_GAPI_GU) || defined(_GAPI_C3D)
+                value = false;
+            #else
+                if (value && !(support.texFloat || support.texHalf))
+                    value = false;
+            #endif
+                weather = value;
             }
         } effects;
 
@@ -713,6 +726,7 @@ struct MeshRange {
     E( WATER_COMPOSE  ) \
     E( WATER_LAVA     ) \
     E( WATER_FLAME    ) \
+    E( WATER_MIST     ) \
     /* filter types */ \
     E( FILTER_UPSCALE          ) \
     E( FILTER_DOWNSAMPLE       ) \

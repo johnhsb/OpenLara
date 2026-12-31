@@ -239,6 +239,7 @@ namespace TR {
         TRACK_TR3_CUT_9     = 69,
         TRACK_TR3_CUT_11    = 71,
         TRACK_TR3_CUT_12    = 66,
+        TRACK_TR3_SECRET    = 122,
     // TR4
         TRACK_TR4_BOSS      = 97,
         TRACK_TR4_JEEP      = 98,
@@ -313,29 +314,29 @@ namespace TR {
         { "HOUSE"     , STR_TR2_HOUSE     , NO_TRACK            , 0 }, // no secrets (the Secrets command of the script)
     // TR3
         { "TITLE"     , STR_EMPTY         , TRACK_TR3_TITLE     , 0 },
-        { "HOUSE"     , STR_TR3_HOUSE     , NO_TRACK            , 3 },
-        { "JUNGLE"    , STR_TR3_JUNGLE    , TRACK_TR3_INDIA_1   , 3 },
+        { "HOUSE"     , STR_TR3_HOUSE     , NO_TRACK            , 0 },
+        { "JUNGLE"    , STR_TR3_JUNGLE    , TRACK_TR3_INDIA_1   , 6 },
         { "CUT6"      , STR_EMPTY         , TRACK_TR3_CUT_6     , 0 },
-        { "TEMPLE"    , STR_TR3_TEMPLE    , TRACK_TR3_INDIA_1   , 3 },
+        { "TEMPLE"    , STR_TR3_TEMPLE    , TRACK_TR3_INDIA_1   , 4 },
         { "CUT9"      , STR_EMPTY         , TRACK_TR3_CUT_9     , 0 },
-        { "QUADCHAS"  , STR_TR3_QUADCHAS  , TRACK_TR3_INDIA_1   , 3 },
-        { "TONYBOSS"  , STR_TR3_TONYBOSS  , TRACK_TR3_INDIA_2   , 3 },
-        { "SHORE"     , STR_TR3_SHORE     , TRACK_TR3_SOUTH_1   , 3 },
+        { "QUADCHAS"  , STR_TR3_QUADCHAS  , TRACK_TR3_INDIA_1   , 5 },
+        { "TONYBOSS"  , STR_TR3_TONYBOSS  , TRACK_TR3_INDIA_2   , 0 },
+        { "SHORE"     , STR_TR3_SHORE     , TRACK_TR3_SOUTH_1   , 4 },
         { "CUT1"      , STR_EMPTY         , TRACK_TR3_CUT_1     , 0 },
         { "CRASH"     , STR_TR3_CRASH     , TRACK_TR3_SOUTH_2   , 3 },
         { "CUT4"      , STR_EMPTY         , TRACK_TR3_CUT_4     , 0 },
         { "RAPIDS"    , STR_TR3_RAPIDS    , TRACK_TR3_SOUTH_3   , 3 },
-        { "TRIBOSS"   , STR_TR3_TRIBOSS   , TRACK_TR3_CAVES     , 3 },
-        { "ROOFS"     , STR_TR3_ROOFS     , TRACK_TR3_LONDON_1  , 3 },
+        { "TRIBOSS"   , STR_TR3_TRIBOSS   , TRACK_TR3_CAVES     , 1 },
+        { "ROOFS"     , STR_TR3_ROOFS     , TRACK_TR3_LONDON_1  , 5 },
         { "CUT2"      , STR_EMPTY         , TRACK_TR3_CUT_2     , 0 },
-        { "SEWER"     , STR_TR3_SEWER     , TRACK_TR3_LONDON_2  , 3 },
+        { "SEWER"     , STR_TR3_SEWER     , TRACK_TR3_LONDON_2  , 5 },
         { "CUT5"      , STR_EMPTY         , TRACK_TR3_CUT_5     , 0 },
-        { "TOWER"     , STR_TR3_TOWER     , TRACK_TR3_LONDON_3  , 3 },
+        { "TOWER"     , STR_TR3_TOWER     , TRACK_TR3_LONDON_3  , 6 },
         { "CUT11"     , STR_EMPTY         , TRACK_TR3_CUT_11    , 0 },
-        { "OFFICE"    , STR_TR3_OFFICE    , TRACK_TR3_LONDON_4  , 3 },
+        { "OFFICE"    , STR_TR3_OFFICE    , TRACK_TR3_LONDON_4  , 1 },
         { "NEVADA"    , STR_TR3_NEVADA    , TRACK_TR3_NEVADA_1  , 3 },
         { "CUT7"      , STR_EMPTY         , TRACK_TR3_CUT_7     , 0 },
-        { "COMPOUND"  , STR_TR3_COMPOUND  , TRACK_TR3_NEVADA_2  , 3 },
+        { "COMPOUND"  , STR_TR3_COMPOUND  , TRACK_TR3_NEVADA_2  , 2 },
         { "CUT8"      , STR_EMPTY         , TRACK_TR3_CUT_8     , 0 },
         { "AREA51"    , STR_TR3_AREA51    , TRACK_TR3_NEVADA_2  , 3 },
         { "ANTARC"    , STR_TR3_ANTARC    , TRACK_TR3_ANTARC_1  , 3 },
@@ -343,8 +344,8 @@ namespace TR {
         { "MINES"     , STR_TR3_MINES     , TRACK_TR3_ANTARC_2  , 3 },
         { "CITY"      , STR_TR3_CITY      , TRACK_TR3_ANTARC_3  , 3 },
         { "CUT12"     , STR_EMPTY         , TRACK_TR3_CUT_12    , 0 },
-        { "CHAMBER"   , STR_TR3_CHAMBER   , TRACK_TR3_ANTARC_3  , 3 },
-        { "STPAUL"    , STR_TR3_STPAUL    , TRACK_TR3_CAVES     , 3 },
+        { "CHAMBER"   , STR_TR3_CHAMBER   , TRACK_TR3_ANTARC_3  , 0 },
+        { "STPAUL"    , STR_TR3_STPAUL    , TRACK_TR3_CAVES     , 0 },
     // TR4
         { "title"     , STR_UNKNOWN       , TRACK_TR4_TITLE     , 0 },
         { "angkor1"   , STR_UNKNOWN       , TRACK_TR4_OUT_DAY   , 0 },
@@ -1235,7 +1236,11 @@ namespace TR {
             case LVL_TR1_4     : return STR_TR1_SUB_LIFT;
             case LVL_TR1_10A   : return STR_TR1_SUB_CANYON;
             case LVL_TR1_CUT_4 : return STR_TR1_SUB_PRISON;
-            default            : return STR_EMPTY;
+        // TR3
+            case LVL_TR3_TITLE  : return isGameEnded ? STR_EMPTY : STR_TR3_SUB_INTRO;
+            case LVL_TR3_SHORE  : return STR_TR3_SUB_SAIL;
+            case LVL_TR3_ANTARC : return STR_TR3_SUB_CRASH;
+            default             : return STR_EMPTY;
         }
     }
 
@@ -1270,7 +1275,9 @@ namespace TR {
         if ((version & VER_TR2) && (track >= TRACK_TR2_CUT_1 && track <= TRACK_TR2_CUT_3)) {
             return StringID(STR_TR2_SUB_CUT1 + (track - TRACK_TR2_CUT_1));
         }
-        // TR3 TODO
+        if ((version & VER_TR3) && (track >= TRACK_TR3_CUT_3 && track <= TRACK_TR3_CUT_7)) { // the tracks 62..72 of the cutscenes
+            return StringID(STR_TR3_SUB_CUT3 + (track - TRACK_TR3_CUT_3));
+        }
         return STR_EMPTY;
     }
 
@@ -1815,13 +1822,89 @@ namespace TR {
                 params.cloudUpColor    = vec4(0.7f, 0.75f, 0.75f, 1.0f);
                 params.wind            = vec3(0.01f, -0.005f, 0.005f);
                 break;
-            case LVL_TR3_HOUSE : // test
-                params.skyDownColor    = vec4(0.8f, 0.8f, 0.7f, 1.0f);
-                params.skyUpColor      = vec4(0.3f, 0.4f, 0.5f, 1.0f);
+            // TR3, the clouds and the sun over the original sky (after horizon alignment in MeshBuilder, seam = 0.532)
+            case LVL_TR3_HOUSE : // dusk/overcast
+                params.skyDownColor    = vec4(41.0f / 255.0f, 49.0f / 255.0f, 65.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.10f, 0.13f, 0.20f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.0015f);
+                params.sunColorGlare   = vec4(0.25f, 0.25f, 0.28f, 4.0f);
+                params.cloudDownColor  = vec4(0.20f, 0.23f, 0.30f, 1.0f);
+                params.cloudUpColor    = vec4(0.65f, 0.70f, 0.78f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_JUNGLE   :
+            case LVL_TR3_TEMPLE   :
+            case LVL_TR3_QUADCHAS :
+            case LVL_TR3_TONYBOSS : // India tropical day
+                params.skyDownColor    = vec4(156.0f / 255.0f, 197.0f / 255.0f, 222.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.36f, 0.58f, 0.78f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.002f);
+                params.sunColorGlare   = vec4(0.60f, 0.50f, 0.32f, 6.0f);
+                params.cloudDownColor  = vec4(0.45f, 0.52f, 0.60f, 1.0f);
+                params.cloudUpColor    = vec4(1.08f, 1.05f, 0.96f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_SHORE : // South Pacific blue sky
+                params.skyDownColor    = vec4(90.0f / 255.0f, 106.0f / 255.0f, 172.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.18f, 0.28f, 0.55f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.002f);
+                params.sunColorGlare   = vec4(0.60f, 0.50f, 0.35f, 6.0f);
+                params.cloudDownColor  = vec4(0.35f, 0.40f, 0.55f, 1.0f);
+                params.cloudUpColor    = vec4(1.05f, 1.02f, 0.95f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_CRASH : // South Pacific overcast jungle
+                params.skyDownColor    = vec4(49.0f / 255.0f, 90.0f / 255.0f, 106.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.12f, 0.22f, 0.30f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.001f);
+                params.sunColorGlare   = vec4(0.25f, 0.30f, 0.28f, 4.0f);
+                params.cloudDownColor  = vec4(0.22f, 0.30f, 0.35f, 1.0f);
+                params.cloudUpColor    = vec4(0.65f, 0.75f, 0.78f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_RAPIDS : // Madubu Gorge bright misty sky
+                params.skyDownColor    = vec4(131.0f / 255.0f, 148.0f / 255.0f, 171.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.32f, 0.42f, 0.56f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.002f);
+                params.sunColorGlare   = vec4(0.50f, 0.45f, 0.35f, 6.0f);
+                params.cloudDownColor  = vec4(0.40f, 0.46f, 0.54f, 1.0f);
+                params.cloudUpColor    = vec4(1.0f, 0.98f, 0.94f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_NEVADA : // Nevada desert sky
+                params.skyDownColor    = vec4(49.0f / 255.0f, 74.0f / 255.0f, 98.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.10f, 0.18f, 0.28f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.002f);
+                params.sunColorGlare   = vec4(0.75f, 0.45f, 0.20f, 6.0f);
+                params.cloudDownColor  = vec4(0.30f, 0.32f, 0.38f, 1.0f);
+                params.cloudUpColor    = vec4(0.95f, 0.80f, 0.65f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_COMPOUND :
+            case LVL_TR3_AREA51   : // Nevada sunset
+                params.skyDownColor    = vec4(197.0f / 255.0f, 115.0f / 255.0f, 74.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.35f, 0.22f, 0.24f, 1.0f);
+                params.seam            = 0.532f;
                 params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.0025f);
-                params.sunColorGlare   = vec4(0.8f, 0.4f, 0.1f, 4.0f);
-                params.cloudDownColor  = vec4(0.35f, 0.4f, 0.45f, 1.0f);
-                params.cloudUpColor    = vec4(1.1f, 1.045f, 0.88f, 1.0f);
+                params.sunColorGlare   = vec4(0.85f, 0.45f, 0.18f, 6.0f);
+                params.cloudDownColor  = vec4(0.45f, 0.25f, 0.20f, 1.0f);
+                params.cloudUpColor    = vec4(1.10f, 0.78f, 0.52f, 1.0f);
+                params.wind            = vec3(0.01f, -0.005f, 0.005f);
+                break;
+            case LVL_TR3_ANTARC : // Antarctica cold overcast
+                params.skyDownColor    = vec4(82.0f / 255.0f, 91.0f / 255.0f, 123.0f / 255.0f, 1.0f);
+                params.skyUpColor      = vec4(0.20f, 0.24f, 0.36f, 1.0f);
+                params.seam            = 0.532f;
+                params.sunDirSize      = vec4(vec3(1.0f, 0.75f, -1.0f).normal(), 0.001f);
+                params.sunColorGlare   = vec4(0.25f, 0.28f, 0.32f, 4.0f);
+                params.cloudDownColor  = vec4(0.28f, 0.32f, 0.42f, 1.0f);
+                params.cloudUpColor    = vec4(0.78f, 0.82f, 0.90f, 1.0f);
                 params.wind            = vec3(0.01f, -0.005f, 0.005f);
                 break;
             default : return false;

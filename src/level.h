@@ -8,11 +8,16 @@
 #include "enemy.h"
 #include "camera.h"
 #include "lara.h"
+#include "rides_tr3.h"
+#include "traps_tr3.h"
 #include "objects.h"
 #include "inventory.h"
 #include "savegame.h"
 #include "network.h"
 #include "extension.h"
+#include "weather.h"
+#include "rapids_mist.h"
+#include "pool_falls.h"
 
 #ifdef _WIN32
     #include <direct.h> // _mkdir
@@ -76,9 +81,14 @@ struct Level : IGame {
     ZoneCache    *zoneCache;
     AmbientCache *ambientCache;
     WaterCache   *waterCache;
+    Weather      weather;      // the rain and the snow of the TR3 levels
+    WaterFX      waterFX;      // the mist of the waterfalls and the kayak of TR3
+    RapidsMist   rapidsMist;   // the white water and the mist of the rapids of TR3
+    PoolFalls    poolFalls;    // the mist and the waves of the falls of TR3 with no item
     Array<vec4>  lavaSurfaces; // the middle of each sector of the surface over a pit of lava, w - the room under it
 
     Sound::Sample *sndTrack, *sndWater;
+    float volWaterBase;
     bool waitTrack;
 
     bool lastTitle;
@@ -89,6 +99,7 @@ struct Level : IGame {
     bool needRenderGame;
     bool needRenderInventory;
     bool showStats;
+    bool showGlobe;
     bool skyIsVisible;
     bool paused;
 
@@ -96,6 +107,7 @@ struct Level : IGame {
 
     TR::Effect::Type effect;
     float      effectTimer;
+    GymTR3     gym;         // Lara's home of TR3
     vec3       effectPos;   // where the looped sound of an effect (TR2 flood, chandelier) plays, its sample known by it
     int        effectIdx;
     float      cutsceneWaitTimer;
@@ -105,6 +117,7 @@ struct Level : IGame {
     vec3 underwaterColor;
     vec4 underwaterFogParams;
     vec4 levelFogParams;
+    bool submergedOnly; // draws the blood in the water before its surface, nothing else
 
     mat4 mLightProj[2];
     bool hasAnyDynLight;
@@ -112,6 +125,7 @@ struct Level : IGame {
 // IGame implementation ========
     virtual void loadLevel(TR::LevelID id) {
         sndWater = sndTrack = NULL;
+        volWaterBase = 1.0f;
         Sound::stopAll();
         nextLevel = id;
     }
@@ -125,9 +139,30 @@ struct Level : IGame {
     //        id = TR::LVL_TR1_TITLE;
     //    else
     //#endif
-        id = (level.isEnd() || level.isHome()) ? level.getTitleId() : TR::LevelID(level.id + 1);
+        id = (level.isEnd() || level.isHome() || level.id == TR::LVL_TR3_STPAUL) ? level.getTitleId() : TR::LevelID(level.id + 1);
 
-        TR::isGameEnded = level.isEnd();
+        if (level.id == TR::LVL_TR3_CHAMBER && isBonusLevelOpen())
+            id = TR::LVL_TR3_STPAUL;
+
+        // TR3 globe chapter select after India, South Pacific, London, or Nevada
+        if ((level.version & TR::VER_TR3) &&
+            (level.id == TR::LVL_TR3_TONYBOSS || level.id == TR::LVL_TR3_TRIBOSS ||
+             level.id == TR::LVL_TR3_OFFICE   || level.id == TR::LVL_TR3_AREA51)) {
+            inventory->initGlobeOptions(level.id);
+            if (inventory->optGlobeCount > 0) {
+                TR::isGameEnded = false;
+                if (!level.isTitle() && loadSlot == -1) {
+                    saveGame(level.id, false, true);
+                    showStats = true;
+                    showGlobe = true;
+                }
+                loadLevel(inventory->optGlobeLevels[0]);
+                return;
+            }
+            id = TR::LVL_TR3_ANTARC;
+        }
+
+        TR::isGameEnded = level.isEnd() && TR::isTitleLevel(id); // the bonus level plays the ending video before it starts
 
         if (!level.isTitle() && loadSlot == -1) {
         // update statistics info for current level
@@ -295,6 +330,9 @@ struct Level : IGame {
                 level.state.flags.flipped = true;
             }
 
+            if (players[0]) // the vehicle and the rooms are in place now
+                ((Lara*)players[0])->restoreKayak();
+
             uint8 track = level.state.flags.track;
             level.state.flags.track = 0;
             playTrack(track);
@@ -343,6 +381,8 @@ struct Level : IGame {
             } else
                 slot = saveSlots[index];
             SaveStats *stats = (SaveStats*)slot.data;
+            if (level.version & TR::VER_TR3) // for the bonus level, a level start doesn't take them back
+                stats->secrets = saveStats.secrets;
             stats->level      = level.id;
             stats->checkpoint = checkpoint;
         } else {
@@ -566,6 +606,10 @@ struct Level : IGame {
         mesh->flipMap();
         level.flipMap();
         initLava();
+        if (water) { // it's slow, and the ambient probes that flip the map for a moment (water is false) don't draw it
+            rapidsMist.init(level, mesh->animTexNext);
+            poolFalls.init(level, mesh->animTexNext);
+        }
         updateBlocks(true);
         bodiesFall = true;
     }
@@ -599,6 +643,10 @@ struct Level : IGame {
     virtual void waterDrop(const vec3 &pos, float radius, float strength) {
         if (waterCache)
             waterCache->addDrop(pos, radius, strength);
+    }
+
+    virtual WaterFX* getWaterFX() {
+        return &waterFX;
     }
 
     virtual void setShader(Core::Pass pass, Shader::Type type, bool underwater = false, bool alphaTest = false) {
@@ -891,6 +939,11 @@ struct Level : IGame {
     }
 
     virtual void setEffect(Controller *controller, TR::Effect::Type effect) {
+        if (level.id == TR::LVL_TR3_HOUSE && GymTR3::hasEffect(effect)) {
+            gym.setEffect(this, player, effect);
+            return;
+        }
+
         if (isTimedEffect(effect) && this->effect == effect)
             return; // still going (the trigger is stood on)
 
@@ -916,7 +969,7 @@ struct Level : IGame {
                 playSound(TR::SND_STAIRS2SLOPE);
                 break;
             case TR::Effect::EXPLOSION :
-                playSound((level.version & TR::VER_TR2) ? SND_TR2_EXPLOSION_1 : TR::SND_TNT);
+                playSound((level.version & (TR::VER_TR2 | TR::VER_TR3)) ? SND_TR2_EXPLOSION_1 : TR::SND_TNT);
                 shakeCamera(1.0f);
                 break;
         // TR2
@@ -938,6 +991,13 @@ struct Level : IGame {
                 break;
             case TR::Effect::BOILER_FX :
                 playSound(SND_TR2_BOILER);
+                break;
+        // TR3
+            case TR::Effect::TR3_TUBE_TRAIN : // a train goes by
+                shakeCamera(0.35f);
+                break;
+            case TR::Effect::TR3_RUMBLE :
+                playSound(SND_TR3_RUMBLE);
                 break;
             default :
                 if (isTR1Effect(effect, TR::Effect::UNK1)) // a block rising
@@ -1131,7 +1191,13 @@ struct Level : IGame {
         if (b.chance == 0 || randf() <= b.chance) {
             int   index  = b.index + rand() % b.flags.count;
             float volume = b.volume;
-            float pitch  = 1.0f + (b.flags.pitch ? ((randf() - 0.5f) * b.pitch) : 0.0f);
+            float pitch;
+            if (level.version & (TR::VER_TR1 | TR::VER_TR2)) {
+                pitch = 1.0f + (b.flags.pitch ? ((randf() - 0.5f) * b.pitch) : 0.0f);
+            } else {
+                pitch = 1.0f + b.pitch + (b.flags.pitch ? ((randf() - 0.5f) * 0.18f) : 0.0f);
+                pitch = clamp(pitch, 0.15f, 2.0f);
+            }
 
             if (level.version == TR::VER_TR2_PSX) // fix for 8 kHz VAG in PSX TR2
                 pitch *= 8000.0f / 11025.0f;
@@ -1144,13 +1210,19 @@ struct Level : IGame {
                     case 3 : if (!(level.version & TR::VER_TR1)) flags |= Sound::LOOP | Sound::UNIQUE; break;
                 }
             }
-            if (b.flags.gain) volume = max(0.0f, volume - randf() * 0.25f);
+            float range = SND_FADEOFF_DIST;
+            if (level.version & TR::VER_TR3) {
+                flags |= Sound::TR3;
+                range  = b.range;
+                if (b.flags.gain) volume -= randf() * 0.125f;
+            } else
+                if (b.flags.gain) volume *= (1.0f - randf() * 0.25f);
             //if (b.flags.camera) flags &= ~Sound::PAN;
             bool rejected;
-            Sound::Sample *ch = Sound::playAgain(&pos, volume, pitch, flags, id, rejected);
+            Sound::Sample *ch = Sound::playAgain(&pos, volume, pitch, flags, id, range, rejected);
             if (ch || rejected)
                 return ch; // still going (a looped sound played every frame) or not to play at all, no sample made
-            return Sound::play(level.getSampleStream(index), &pos, volume, pitch, flags, id);
+            return Sound::play(level.getSampleStream(index), &pos, volume, pitch, flags, id, range);
         }
         return NULL;
     }
@@ -1237,7 +1309,7 @@ struct Level : IGame {
     }
 //==============================
 
-    Level(Stream &stream) : level(stream), waitTrack(false), isEnded(false), bodiesFall(false), cutsceneWaitTimer(0.0f), animTexTimer(0.0f), statsTimeDelta(0.0f), normalRooms(NULL), normalObjects(NULL), hdTiles(NULL), hdScale(1), headRectsCount(0) {
+    Level(Stream &stream) : level(stream), waitTrack(false), isEnded(false), bodiesFall(false), cutsceneWaitTimer(0.0f), animTexTimer(0.0f), statsTimeDelta(0.0f), normalRooms(NULL), normalObjects(NULL), hdTiles(NULL), hdScale(1), submergedOnly(false), headRectsCount(0) {
         headTex[0] = headTex[1] = NULL;
         paused = false;
 
@@ -1249,6 +1321,7 @@ struct Level : IGame {
     #endif
         nextLevel = TR::LVL_MAX;
         showStats = false;
+        showGlobe = false;
 
         params = (Params*)&Core::params;
         params->time = 0.0f;
@@ -1257,6 +1330,38 @@ struct Level : IGame {
         player = NULL;
 
         underwaterColor     = vec3(0.6f, 0.9f, 0.9f);
+        if (level.version & TR::VER_TR3) {
+            // TR3 per-level underwater tint (tomb3 water_color[24])
+            switch (level.id) {
+                case TR::LVL_TR3_HOUSE    :
+                case TR::LVL_TR3_JUNGLE   :
+                case TR::LVL_TR3_TEMPLE   :
+                case TR::LVL_TR3_QUADCHAS :
+                case TR::LVL_TR3_TONYBOSS :
+                case TR::LVL_TR3_SEWER    :
+                case TR::LVL_TR3_TOWER    :
+                case TR::LVL_TR3_OFFICE   :
+                    underwaterColor = vec3(0.72f, 0.90f, 0.45f); // murky green India / London
+                    break;
+                case TR::LVL_TR3_SHORE    :
+                case TR::LVL_TR3_ANTARC   :
+                    underwaterColor = vec3(0.45f, 0.90f, 0.90f); // bright cyan South Pacific / Antarctica
+                    break;
+                case TR::LVL_TR3_MINES    :
+                    underwaterColor = vec3(0.72f, 0.90f, 0.72f); // icy pale green
+                    break;
+                case TR::LVL_TR3_CRASH    :
+                case TR::LVL_TR3_RAPIDS   :
+                case TR::LVL_TR3_ROOFS    :
+                case TR::LVL_TR3_NEVADA   :
+                case TR::LVL_TR3_COMPOUND :
+                case TR::LVL_TR3_AREA51   :
+                    underwaterColor = vec3(0.85f, 0.92f, 0.92f); // clear water
+                    break;
+                default:
+                    break;
+            }
+        }
         underwaterFogParams = vec4(underwaterColor * 0.2f, 1.0f / (6 * 1024));
         levelFogParams      = TR::getFogParams(level.id);
         setupHaze();
@@ -1290,6 +1395,10 @@ struct Level : IGame {
         initShadow();
 
         initLava();
+        rapidsMist.init(level, mesh->animTexNext);
+        poolFalls.init(level, mesh->animTexNext);
+        weather.init(&level);
+        waterFX.init(&level);
 
         if (!(lastTitle = level.isTitle())) {
             ASSERT(players[0] != NULL);
@@ -1318,6 +1427,7 @@ struct Level : IGame {
         effect  = TR::Effect::NONE;
 
         sndWater = sndTrack = NULL;
+        volWaterBase = 1.0f;
         UI::init(this);
 
         /*
@@ -1354,6 +1464,8 @@ struct Level : IGame {
             parseSaveSlot(slot);
             if (!slot.isCheckpoint()) // a level start: give again what the script gives, the load took it away
                 inventory->addStartItems();
+            else
+                inventory->addLevelItems();
             loadSlot = -1;
         }
 
@@ -1497,8 +1609,8 @@ struct Level : IGame {
             case TR::Entity::ENEMY_LION_FEMALE     : return new Lion(this, index);
             case TR::Entity::ENEMY_RAT_LAND        :
             case TR::Entity::ENEMY_RAT_WATER       : return new Rat(this, index);
-            case TR::Entity::ENEMY_REX             : return new Rex(this, index);
-            case TR::Entity::ENEMY_RAPTOR          : return new Raptor(this, index);
+            case TR::Entity::ENEMY_REX             : return (level.version & TR::VER_TR3) ? (Controller*)new TRexTR3(this, index) : (Controller*)new Rex(this, index);
+            case TR::Entity::ENEMY_RAPTOR          : return (level.version & TR::VER_TR3) ? (Controller*)new RaptorTR3(this, index) : (Controller*)new Raptor(this, index);
             case TR::Entity::ENEMY_MUTANT_1        :
             case TR::Entity::ENEMY_MUTANT_2        :
             case TR::Entity::ENEMY_MUTANT_3        : return new Mutant(this, index);
@@ -1539,8 +1651,9 @@ struct Level : IGame {
             case TR::Entity::CRYSTAL               : return new Crystal(this, index);
             case TR::Entity::TRAP_SWING_BLADE      : return new TrapSwingBlade(this, index);
             case TR::Entity::TRAP_SPIKES           : return new TrapSpikes(this, index);
-            case TR::Entity::TRAP_BOULDER          : 
+            case TR::Entity::TRAP_BOULDER          :
             case TR::Entity::TRAP_BOULDERS         :
+            case TR::Entity::TRAP_BOULDER_GIANT    :
             case TR::Entity::ROLLING_DRUMS         : return new TrapBoulder(this, index);
             case TR::Entity::DART                  : return new Dart(this, index);
             case TR::Entity::TRAP_DART_EMITTER     : return new TrapDartEmitter(this, index);
@@ -1585,12 +1698,14 @@ struct Level : IGame {
             case TR::Entity::BUBBLE                : return new Bubble(this, index);
             case TR::Entity::EXPLOSION             : return new Explosion(this, index);
             case TR::Entity::GRENADE_BULLET        :
-            case TR::Entity::HARPOON_BULLET        : return new Projectile(this, index);
+            case TR::Entity::HARPOON_BULLET        :
+            case TR::Entity::BULLET_ROCKET         : return new Projectile(this, index);
             case TR::Entity::BLOOD                 : if (level.version & TR::VER_TR3) return new BloodSpray(this, index); // fall through
             case TR::Entity::WATER_SPLASH          :
             case TR::Entity::SMOKE                 :
             case TR::Entity::SPARKLES              : return new Sprite(this, index, true, Sprite::FRAME_ANIMATED);
-            case TR::Entity::RICOCHET              : return new Sprite(this, index, true, Sprite::FRAME_RANDOM);
+            case TR::Entity::RICOCHET              : if (level.version & TR::VER_TR3) return new RicochetSpark(this, index); // fall through
+                                                      return new Sprite(this, index, true, Sprite::FRAME_RANDOM);
             case TR::Entity::CENTAUR_STATUE        : return new CentaurStatue(this, index);
             case TR::Entity::CABIN                 : return new Cabin(this, index);
             case TR::Entity::MUZZLE_FLASH          : return new MuzzleFlash(this, index);
@@ -1598,18 +1713,47 @@ struct Level : IGame {
             case TR::Entity::TRAP_LAVA_EMITTER     : return new TrapLavaEmitter(this, index);
             case TR::Entity::FLAME                 : return new Flame(this, index);
             case TR::Entity::TRAP_FLAME_EMITTER    : return new TrapFlameEmitter(this, index);
+            case TR::Entity::PARTICLE_FIRE_1       :
+                if (Punk::isTorch(&level, level.entities[index])) return new DummyController(this, index); // fall through
+            case TR::Entity::PARTICLE_FIRE_3       : return new FireEmitter(this, index);
             case TR::Entity::PARTICLE_FIRE_2       : return new TorchFlame(this, index);
-            case TR::Entity::ENEMY_PIRANHAS        : return new PiranhaShoal(this, index);
+            case TR::Entity::PARTICLE_FIRE_4       : return new SideFlame(this, index);
+            case TR::Entity::PARTICLE_SMOKE_1      :
+            case TR::Entity::PARTICLE_SMOKE_2      :
+            case TR::Entity::PARTICLE_SMOKE_3      :
+            case TR::Entity::PARTICLE_SMOKE_4      : return new SmokeEmitter(this, index);
+            case TR::Entity::LIGHT_1               :
+            case TR::Entity::LIGHT_2               :
+            case TR::Entity::LIGHT_3               :
+            case TR::Entity::LIGHT_4               :
+            case TR::Entity::LIGHT_5               :
+            case TR::Entity::LIGHT_6               :
+            case TR::Entity::LIGHT_7               :
+            case TR::Entity::LIGHT_8               :
+            case TR::Entity::LIGHT_9               :
+            case TR::Entity::LIGHT_10              :
+            case TR::Entity::LIGHT_11              : return new DynamicLight(this, index);
+            case TR::Entity::ANIMATING_1           :
+            case TR::Entity::ANIMATING_2           :
+            case TR::Entity::ANIMATING_3           :
+            case TR::Entity::ANIMATING_4           :
+            case TR::Entity::ANIMATING_5           :
+            case TR::Entity::ANIMATING_6           : return new AnimatingObject(this, index);
+            case TR::Entity::ENEMY_PIRANHAS        :
+            case TR::Entity::ENEMY_FISH            : return new PiranhaShoal(this, index);
             case TR::Entity::BOAT                  : return new Boat(this, index);
-            case TR::Entity::EARTHQUAKE            : return new Earthquake(this, index);
+            case TR::Entity::EARTHQUAKE            : if (level.version & TR::VER_TR3) return new EarthquakeTR3(this, index);
+                                                     return new Earthquake(this, index);
             case TR::Entity::MUTANT_EGG_SMALL      :
             case TR::Entity::MUTANT_EGG_BIG        : return new MutantEgg(this, index);
 
-            case TR::Entity::ENEMY_DOG              : return new Dog(this, index);
+            case TR::Entity::ENEMY_DOG              : if (level.version & TR::VER_TR3) return new DogTR3(this, index);
+                                                      return new Dog(this, index);
             case TR::Entity::ENEMY_TIGER            : return new Tiger(this, index);
             case TR::Entity::ENEMY_SPIDER           : return new Spider(this, index);
             case TR::Entity::ENEMY_CROW             :
-            case TR::Entity::ENEMY_EAGLE            : return new Crow(this, index); // as in the original
+            case TR::Entity::ENEMY_EAGLE            :
+            case TR::Entity::ENEMY_VULTURE          : return new Crow(this, index); // as in the original
             case TR::Entity::ENEMY_RAT              : return new Mouse(this, index);
             case TR::Entity::ENEMY_GOON_MASK_1      :
             case TR::Entity::ENEMY_GOON_MASK_2      :
@@ -1644,7 +1788,57 @@ struct Level : IGame {
             case TR::Entity::ENEMY_MONK_1           :
             case TR::Entity::ENEMY_MONK_2           : return new Monk(this, index);
             case TR::Entity::ENEMY_WINSTON          : return new Winston(this, index);
+            case TR::Entity::ENEMY_WINSTON_CAMO     : return new WinstonCamo(this, index);
+            case TR::Entity::ASSAULT_TARGET         : return new TargetTR3(this, index);
             case TR::Entity::ENEMY_MONKEY           : return new Monkey(this, index);
+            case TR::Entity::ENEMY_COBRA            : return new Cobra(this, index);
+            case TR::Entity::ENEMY_SHIVA            : return new Shiva(this, index);
+            case TR::Entity::ENEMY_TONY             : return new Tony(this, index);
+            case TR::Entity::ENEMY_TRIBESMAN_AXE    : return new TribesmanAxe(this, index);
+            case TR::Entity::ENEMY_TRIBESMAN_DART   : return new TribesmanDart(this, index);
+            case TR::Entity::ENEMY_ALLIGATOR        : return new Alligator(this, index);
+            case TR::Entity::ENEMY_WHALE            : return new Orca(this, index);
+            case TR::Entity::ENEMY_COMPSOGNATHUS    : return new Compy(this, index);
+            case TR::Entity::ENEMY_MERCENARY        : return new ArmySMG(this, index);
+            case TR::Entity::ENEMY_LIZARD_MAN       : return new LizardMan(this, index);
+            case TR::Entity::ENEMY_PUNA             : return new Puna(this, index);
+            case TR::Entity::ENEMY_RAPTOR_HUNG      : return new Carcass(this, index);
+            case TR::Entity::ENEMY_SOPHIA           : return new Sophia(this, index);
+            case TR::Entity::ENEMY_WILLARD_SPIDER   : return new Willard(this, index);
+            case TR::Entity::ENEMY_ANTARC_DOG       : return new DogTR3(this, index);
+            case TR::Entity::ENEMY_CRAWLER_MUTANT_1 : return new GasMutant(this, index);
+            case TR::Entity::ENEMY_CRAWLER_MUTANT_2 : return new CrawlerMutant(this, index);
+            case TR::Entity::ENEMY_BRUTE_MUTANT     : return new BruteMutant(this, index);
+            case TR::Entity::ENEMY_TINNOS_WASP      : return new TinnosWasp(this, index);
+            case TR::Entity::ENEMY_TINNOS_MONSTER   : return new TinnosMonster(this, index);
+            case TR::Entity::RESPAWN_TINNOS_WASP    : return new WaspNest(this, index);
+            case TR::Entity::CLEANER_ROBOT          : return new CleanerRobot(this, index);
+            case TR::Entity::ELECTRIC_SWITCH        : return new FuseBox(this, index);
+            case TR::Entity::RESPAWN_RAPTOR         : return new RaptorEmitter(this, index);
+            case TR::Entity::ENEMY_BAT_SWARM        : return new BatSwarm(this, index);
+            case TR::Entity::ENEMY_DAM_GUARD        : return new DamGuard(this, index);
+            case TR::Entity::ENEMY_MILITARY_1       : return new MilitaryBaton(this, index);
+            case TR::Entity::ENEMY_MILITARY_2       : return new MilitaryGun(this, index);
+            case TR::Entity::ENEMY_MILITARY_3       :
+            case TR::Entity::ENEMY_RX_TECH_GUY_2    :
+            case TR::Entity::ENEMY_LONDON_MERCENARY : return new SwatGun(this, index);
+            case TR::Entity::ENEMY_RX_TECH_GUY_1    : return new OilWorker(this, index);
+            case TR::Entity::ENEMY_RX_TECH_FLAME_GUY : return new Flamethrower(this, index);
+            case TR::Entity::ENEMY_LONDON_GUARD     : return new LondonGuard(this, index);
+            case TR::Entity::ENEMY_PUNK             : return new Punk(this, index);
+            case TR::Entity::PRISONER               : return new Prisoner(this, index);
+            case TR::Entity::GUN_TURRET             : return new GunTurret(this, index);
+            case TR::Entity::ELECTRIC_FILER         : return new ElectricFence(this, index);
+            case TR::Entity::TRIPWIRE               :
+            case TR::Entity::ELECTRIC_WIRE          :
+            case TR::Entity::KILLER_TRIPWIRE        : return new SecurityLaser(this, index);
+            case TR::Entity::LASER_SWEEPER          : return new LaserSweeper(this, index);
+            case TR::Entity::AREA51_SWINGER         : return new SwingingHook(this, index);
+            case TR::Entity::TR3_FAN                :
+            case TR::Entity::TR3_SMALL_FAN          : return new TR3Fan(this, index);
+            case TR::Entity::BIG_MISSILE            :
+            case TR::Entity::TR3_SPECIAL_FX2        : return new Area51Rocket(this, index);
+            case TR::Entity::MOVABLE_BOOM           : return new Area51Struts(this, index);
 
             case TR::Entity::CRYSTAL_PICKUP         : return new CrystalPickup(this, index);
             case TR::Entity::STONE_ITEM_1           :
@@ -1658,16 +1852,25 @@ struct Level : IGame {
             case TR::Entity::HELICOPTER_FLYING      : return new HelicopterFlying(this, index);
 
             case TR::Entity::FISH_EMITTER           : return new DummyController(this, index);
+            case TR::Entity::KILL_ALL_TRIGGERS       : return new KillAllTriggers(this, index);
 
             case TR::Entity::TRAP_SPINDLE           : return new TrapSpindle(this, index);
+            case TR::Entity::TRAP_WALL_KNIFE_BLADE :
             case TR::Entity::TRAP_BLADE_WALL        : return new TrapBladeWall(this, index);
             case TR::Entity::TRAP_SPIKES_WALL       : return new TrapSpikeWall(this, index);
+            case TR::Entity::TRAP_SPIKES_VERT       :
             case TR::Entity::TRAP_SPIKES_CEILING    : return new TrapSpikeCeiling(this, index);
+            case TR::Entity::TRAP_SKELETON          : return new TrapSkeleton(this, index);
             case TR::Entity::TRAP_ICICLES           : return new TrapIcicle(this, index);
             case TR::Entity::ZIPLINE_HANDLE         : return new Zipline(this, index);
             case TR::Entity::VEHICLE_BOAT           : return new SpeedBoat(this, index);
             case TR::Entity::VEHICLE_SNOWMOBILE_RED : return new Snowmobile(this, index);
             case TR::Entity::VEHICLE_SNOWMOBILE_BLACK : return new Snowmobile(this, index);
+            case TR::Entity::VEHICLE_QUADBIKE       : return new Quadbike(this, index);
+            case TR::Entity::VEHICLE_KAYAK          : return new Kayak(this, index);
+            case TR::Entity::VEHICLE_MINECART      : return new MineCart(this, index);
+            case TR::Entity::HYDRO_PROPELLER       : return new Propeller(this, index);
+            case TR::Entity::BIG_GUN                : return new BigGun(this, index);
             case TR::Entity::GONDOLA                : return new Gondola(this, index);
             case TR::Entity::TRAP_MINE              : return new TrapMine(this, index);
             case TR::Entity::SOUND_BIRD             :
@@ -1681,8 +1884,13 @@ struct Level : IGame {
             case TR::Entity::GONG                   : return new Gong(this, index);
             case TR::Entity::GONG_STICK             : return new GongBonger(this, index);
             case TR::Entity::TRAP_BLADE_STATUE      : return new TrapBladeStatue(this, index);
+            case TR::Entity::TRAP_SWING_THING       : return new PendulumTR3(this, index);
+            case TR::Entity::SUBWAY_TRAIN           : return new SubwayTrain(this, index);
+            case TR::Entity::DRAGON_STATUE          : return new FireHead(this, index);
+            case TR::Entity::TINNOS_LIGHT_SHAFT     : return new LightShaft(this, index);
+            case TR::Entity::TRAP_SWING_BOX         : if (level.version & TR::VER_TR3) return new PendulumTR3(this, index);
+            // fall through
             case TR::Entity::TRAP_SWING_BAG         :
-            case TR::Entity::TRAP_SWING_BOX         :
             case TR::Entity::HOOK                   : return new TrapPendulum(this, index);
             case TR::Entity::SOUND_ALARM            : return new SoundAlarm(this, index);
             case TR::Entity::PROPELLER_PLANE        :
@@ -3195,19 +3403,55 @@ struct Level : IGame {
         if (controller->flags.invisible)
             return;
 
-        if (!entity.isLara() && !entity.isActor() && !room.flags.visible)
+        if (TR::Entity::isDummy(level.version, entity.type))
+            return;
+
+        bool roomVisible = room.flags.visible;
+        if (!roomVisible && entity.type == TR::Entity::ENEMY_PIRANHAS) {
+            for (int i = 0; i < room.portalsCount; i++) {
+                const TR::Room &adj = level.rooms[room.portals[i].roomIndex];
+                if (adj.flags.water && adj.flags.visible) {
+                    roomVisible = true;
+                    break;
+                }
+            }
+        }
+        if (!entity.isLara() && !entity.isActor() && !roomVisible)
+            return;
+
+        // the blood in the water seen from over it is drawn before the surface, that would hide it
+        if ((level.version & TR::VER_TR3) && entity.type == TR::Entity::BLOOD && mesh->transparent == 2 &&
+            submergedOnly != (room.flags.water && !camera->isUnderwater()))
+            return;
+        if (submergedOnly && entity.type != TR::Entity::BLOOD)
             return;
 
         bool isModel;
+
+        if ((entity.type == TR::Entity::ENEMY_TONY || ((level.version & TR::VER_TR3) && (entity.type == TR::Entity::BULLET_ROCKET || entity.type == TR::Entity::GRENADE_BULLET))) && mesh->transparent == 2) {
+            if (Core::pass == Core::passCompose)
+                controller->render(camera->frustum, mesh, Shader::SPRITE, room.flags.water);
+            return;
+        }
+
+        if (mesh->transparent == 2 && Core::pass == Core::passCompose && controller->hasPuffs())
+            controller->render(camera->frustum, mesh, Shader::SPRITE, room.flags.water);
 
         if (entity.type == TR::Entity::ENEMY_PIRANHAS) { // drawn by itself, blended
             if (mesh->transparent != 1)
                 return;
             isModel = false;
-        } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER && entity.type != TR::Entity::PARTICLE_FIRE_2) {
+        } else if ((level.version & TR::VER_TR3) && entity.type == TR::Entity::DART) { // TR3 S_DrawDarts: procedural needle, skip placeholder disc mesh
+            if (mesh->transparent != 0 || Core::pass != Core::passCompose)
+                return;
+            isModel = false;
+        } else if (entity.type != TR::Entity::TRAP_LAVA_EMITTER &&
+                   !(entity.type >= TR::Entity::PARTICLE_FIRE_1 && entity.type <= TR::Entity::PARTICLE_SMOKE_4) &&
+                   !((level.version & TR::VER_TR3) && (entity.type == TR::Entity::RICOCHET || entity.type == TR::Entity::BLOOD || entity.type == TR::Entity::FLAME || entity.type == TR::Entity::EXPLOSION || entity.type == TR::Entity::BUBBLE))) {
             isModel = entity.modelIndex > 0;
             if (isModel) {
-                if (!controller->hasGeometry(mesh)) return;
+                if (!controller->hasGeometry(mesh) &&
+                    !(entity.type == TR::Entity::CRYSTAL_PICKUP && mesh->transparent == 2)) return;
             } else {
                 if (level.spriteSequences[-(entity.modelIndex + 1)].transp != mesh->transparent) return;
             }
@@ -3240,7 +3484,21 @@ struct Level : IGame {
 
             vec3 pos = controller->getPos();
             if (ambientCache) {
-                if (!entity.isDoor() && !entity.isBlock() && !entity.isPickup()) { // no advanced ambient lighting for secret (all) doors and blocks
+                if (controller->fixedColor.x >= 0.0f) {
+                    // TR3 fixed-light entity: preserve BGR555 RGB tint directly
+                    vec4 fc(controller->fixedColor, 1.0f);
+                    if (entity.isPickup()) {
+                        controller->ambient[0] =
+                        controller->ambient[1] =
+                        controller->ambient[5] =
+                        controller->ambient[4] = fc * 0.8f;
+                        controller->ambient[2] = fc * 0.1f;
+                        controller->ambient[3] = fc;
+                    } else {
+                        for (int i = 0; i < 6; i++)
+                            controller->ambient[i] = fc;
+                    }
+                } else if (!entity.isDoor() && !entity.isBlock() && !entity.isPickup()) { // no advanced ambient lighting for secret (all) doors and blocks
                     AmbientCache::Cube cube;
                     ambientCache->getAmbient(roomIndex, pos, cube);
                     if (cube.status == AmbientCache::Cube::READY) {
@@ -3432,6 +3690,20 @@ struct Level : IGame {
                 showStats = false;
                 return;
             }
+            if (showGlobe) {
+                inventory->toggle(0, Inventory::PAGE_GLOBE);
+                showGlobe = false;
+                return;
+            }
+            if ((level.version & TR::VER_TR3) && inventory->nextLevel != TR::LVL_MAX) {
+                TR::LevelID chosen = inventory->nextLevel;
+                inventory->nextLevel = TR::LVL_MAX;
+                if (!level.isTitle() && loadSlot == -1 && !TR::isCutsceneLevel(chosen) && !TR::isTitleLevel(chosen)) {
+                    saveGame(chosen, false, false);
+                    loadSlot = getSaveSlot(chosen, false);
+                }
+                nextLevel = chosen;
+            }
             loadNextLevelData();
             return;
         }
@@ -3497,6 +3769,8 @@ struct Level : IGame {
                 float timeStep = ANIM_TEX_TIMESTEP;
                 if (level.version & (TR::VER_TR1 | TR::VER_TR2))
                     timeStep *= 0.5f; // every 5 ticks, as in the original
+                if (level.version & TR::VER_TR3)
+                    timeStep *= 0.25f; // 12 times a second (every 5 of the 60 ticks of AnimateTextures)
 
                 if (animTexTimer > timeStep) {
                     level.shiftAnimTex();
@@ -3506,7 +3780,14 @@ struct Level : IGame {
                     mesh->animTexFrac = clamp(animTexTimer / timeStep, 0.0f, 1.0f);
 
                 updateEffect();
+                if (level.id == TR::LVL_TR3_HOUSE)
+                    gym.update(player->quad != NULL);
                 updateBodies();
+
+                waterFX.update();
+                if (waterCache && hasRapidsMist())
+                    rapidsMist.updateDrops(this, camera->eye.pos);
+                poolFalls.update(this, waterFX, camera->eye.pos);
 
                 Controller *c = Controller::first;
                 while (c) {
@@ -3514,6 +3795,9 @@ struct Level : IGame {
                     c->update();
                     c = next;
                 }
+
+                updateWaterfallSound();
+                updateWeather();
             } else {
                 if (camera->spectator) {
                     camera->update();
@@ -3528,16 +3812,19 @@ struct Level : IGame {
         // underwater ambient sound volume control
             if (camera->isUnderwater()) {
                 if (!sndWater && !level.isCutsceneLevel()) {
-                    sndWater = playSound(TR::SND_UNDERWATER, vec3(0.0f), Sound::LOOP | Sound::MUSIC);
-                    if (sndWater)
+                    int waterFlags = (level.version & (TR::VER_TR1 | TR::VER_TR2)) ? (Sound::LOOP | Sound::MUSIC) : Sound::LOOP;
+                    sndWater = playSound(TR::SND_UNDERWATER, vec3(0.0f), waterFlags);
+                    if (sndWater) {
+                        volWaterBase = (level.version & (TR::VER_TR1 | TR::VER_TR2)) ? 1.0f : sndWater->volume;
                         sndWater->volume = sndWater->volumeTarget = 0.0f;
+                    }
                 }
-                volWater = 1.0f;
+                volWater = volWaterBase;
             } else {
                 volWater = 0.0f;
             }
 
-            Sound::listener[0].underwater = (volWater == 1.0f);
+            Sound::listener[0].underwater = (volWater > 0.0f);
 
             volTrack = 1.0f;
         }
@@ -3669,6 +3956,31 @@ struct Level : IGame {
         setupBinding();
     }
 
+    // one sound of the waterfalls (the nearest), as in the original where a looped sound plays once at its loudest
+    void updateWaterfallSound() {
+        if (waterFX.sndDist >= 0.0f && playSound(SND_TR3_WATERFALL, waterFX.sndPos, Sound::PAN))
+            waterFX.sndPlaying = true;
+        else
+            waterFX.stopSound();
+    }
+
+    // the snow falls around a block over Lara, around the camera where it's fixed, the rain in the view of the camera
+    void updateWeather() {
+        if (!player || !camera)
+            return;
+        vec3 base = (camera->mode == Camera::MODE_STATIC || camera->mode == Camera::MODE_CUTSCENE) ? camera->eye.pos : player->pos - vec3(0.0f, 512.0f, 0.0f);
+
+        Weather::View view;
+        view.eye   = camera->mViewInv.getPos();
+        view.dir   = -camera->mViewInv.dir().xyz();
+        view.tan.y = tanf(camera->fov * 0.5f * DEG2RAD);
+        view.tan.x = view.tan.y * max(1.0f, camera->aspect);
+        view.tan.y = view.tan.x / max(0.1f, camera->aspect);
+        view.all   = players[1] || Core::settings.detail.stereo == Core::Settings::STEREO_VR;
+
+        weather.update(base - vec3(0.0f, 1024.0f, 0.0f), view, waterCache);
+    }
+
     void renderEntitiesTransp(int transp) {
         mesh->dynBegin();
         mesh->transparent = transp;
@@ -3683,25 +3995,96 @@ struct Level : IGame {
         {
             PROFILE_MARKER("ENTITY_SPRITES");
 
-            if (mesh->dynICount) {
-                atlasSprites->bind(sDiffuse);
-                Core::lightPos[0]   = vec4(0, 0, 0, 0);
-                Core::lightColor[0] = vec4(0, 0, 0, 1);
-                setRoomParams(getLara()->getRoomIndex(), Shader::SPRITE, 1.0f, 1.0f, 0.0f, 1.0f, mesh->transparent == 1);
-
-                Basis b;
-                b.w   = 1.0f;
-                b.pos = Core::viewPos.xyz();
-                #ifdef MERGE_SPRITES
-                    b.rot = Core::mViewInv.getRot();
-                #else
-                    b.rot = quat(0, 0, 0, 1);
-                #endif
-                Core::setBasis(&b, 1);
-            }
+            if (mesh->dynICount)
+                setupDynSprites(atlasSprites);
 
             mesh->dynEnd();
         }
+
+        if (transp == 1 && !submergedOnly && Core::pass == Core::passCompose && !Core::isReflection && (level.version & TR::VER_TR3)) {
+            bool ready = false;
+            for (int i = 0; i < level.entitiesBaseCount; i++) {
+                TR::Entity &e = level.entities[i];
+                if (e.type != TR::Entity::ENEMY_BAT_SWARM || !e.controller || !((BatSwarm*)e.controller)->spawned)
+                    continue;
+                if (!ready) {
+                    setupDynSprites(atlasSprites);
+                    mesh->dynBegin();
+                    ready = true;
+                }
+                ((BatSwarm*)e.controller)->renderBats(mesh, Core::viewPos.xyz());
+            }
+            if (ready)
+                mesh->dynEnd();
+        }
+
+        if (transp == 2 && !submergedOnly && Core::pass == Core::passCompose && !Core::isReflection) {
+            PROFILE_MARKER("WATER_FX");
+            for (int i = 0; i < COUNT(players); i++) {
+                Lara *lara = players[i];
+                if (!lara || !lara->electricFX.isActive() || !lara->getModel() || lara->getModel()->mCount < 15)
+                    continue;
+                setupDynSprites(Core::whiteTex);
+                mesh->dynBegin();
+                lara->updateJoints();
+                lara->electricFX.render(mesh, lara->joints, Core::viewPos.xyz());
+                mesh->dynEnd();
+            }
+            if (level.version & TR::VER_TR3) { // the beams of the security lasers
+                setupDynSprites(Core::whiteTex);
+                mesh->dynBegin();
+                for (int i = 0; i < level.entitiesBaseCount; i++) {
+                    TR::Entity &e = level.entities[i];
+                    if (e.controller && (e.type == TR::Entity::TRIPWIRE || e.type == TR::Entity::ELECTRIC_WIRE || e.type == TR::Entity::KILLER_TRIPWIRE))
+                        ((SecurityLaser*)e.controller)->renderBeams(mesh, Core::viewPos.xyz());
+                }
+                mesh->dynEnd();
+            }
+            if (waterFX.hasWake()) {
+                setupDynSprites(Core::whiteTex);
+                mesh->dynBegin();
+                waterFX.renderWake(mesh, Core::viewPos.xyz());
+                mesh->dynEnd();
+            }
+            if (waterFX.hasSprites()) {
+                setupDynSprites(atlasSprites);
+                mesh->dynBegin();
+                waterFX.renderSprites(mesh, Core::viewPos.xyz());
+                mesh->dynEnd();
+            }
+        }
+
+    // the rain and the snow, the textures of their own (the small white spot of the atlas bleeds in its mipmaps)
+        if (transp == 2 && !submergedOnly && Core::pass == Core::passCompose && weather.isActive()) {
+            PROFILE_MARKER("WEATHER");
+            setupDynSprites(Core::whiteTex); // before, the buffer is drawn each time it's full
+            mesh->dynBegin();
+            weather.renderStreaks(mesh, Core::viewPos.xyz());
+            mesh->dynEnd();
+
+            setupDynSprites(weather.flakeTex);
+            mesh->dynBegin();
+            weather.renderFlakes(mesh, Core::viewPos.xyz());
+            mesh->dynEnd();
+        }
+    }
+
+    // the shader and the basis of the sprites batched relative to the view position
+    void setupDynSprites(Texture *tex) {
+        tex->bind(sDiffuse);
+        Core::lightPos[0]   = vec4(0, 0, 0, 0);
+        Core::lightColor[0] = vec4(0, 0, 0, 1);
+        setRoomParams(getLara()->getRoomIndex(), Shader::SPRITE, submergedOnly ? 0.4f : 1.0f, 1.0f, 0.0f, 1.0f, mesh->transparent == 1); // the water dims the blood in it
+
+        Basis b;
+        b.w   = 1.0f;
+        b.pos = Core::viewPos.xyz();
+        #ifdef MERGE_SPRITES
+            b.rot = Core::mViewInv.getRot();
+        #else
+            b.rot = quat(0, 0, 0, 1);
+        #endif
+        Core::setBasis(&b, 1);
     }
 
     void renderEntities(int transp) {
@@ -3727,6 +4110,8 @@ struct Level : IGame {
                 for (int i = 0; i < level.entitiesCount; i++) {
                     TR::Entity &entity = level.entities[i];
                     Controller *controller = (Controller*)entity.controller;
+                    if (entity.isLara() && controller && ((Lara*)controller)->isRapidsDrowning())
+                        continue; // no shadow on the water she is in
                     if (controller && controller->flags.rendered && controller->getEntity().castShadow())
                         controller->renderShadow(mesh);
                 }
@@ -3948,6 +4333,23 @@ struct Level : IGame {
         renderEntities(1);
     }
 
+    void renderSubmergedBlood() {
+        vec4 oldLevelFogParams = levelFogParams;
+        vec4 oldUnderwaterFogParams = underwaterFogParams;
+        levelFogParams = FOG_NONE;
+        underwaterFogParams = FOG_NONE;
+
+        submergedOnly = true;
+        Core::setDepthWrite(false);
+        Core::setBlendMode(bmAdd);
+        renderEntitiesTransp(2);
+        Core::setDepthWrite(true);
+        submergedOnly = false;
+
+        levelFogParams = oldLevelFogParams;
+        underwaterFogParams = oldUnderwaterFogParams;
+    }
+
     void renderAdditive(RoomDesc *roomsList, int roomsCount) {
         // don't apply fog for additive geometry
         vec4 oldLevelFogParams = levelFogParams;
@@ -3955,7 +4357,12 @@ struct Level : IGame {
         levelFogParams = FOG_NONE;
         underwaterFogParams = FOG_NONE;
 
+        // the falls that renderRapidsMist draws in their place
+        if (Core::pass == Core::passCompose && hasRapidsMist() && !camera->isUnderwater())
+            mesh->hiddenTextures = rapidsMist.additive.items;
+
         renderRooms(roomsList, roomsCount, 2);
+        mesh->hiddenTextures = NULL;
         renderEntities(2);
 
         if (Core::pass == Core::passCompose && Core::lavaShader())
@@ -4027,8 +4434,17 @@ struct Level : IGame {
             if ((flame->pos - camera->eye.pos).length2() > SQR(20.0f * 1024.0f)) continue;
             if (camera->frustum && !camera->frustum->isVisible(flame->pos, 512.0f)) continue;
 
-            TR::SpriteSequence &seq = flame->getSequence();
-            const TR::TextureInfo &sprite = level.spriteTextures[seq.sStart + clamp(flame->frame, 0, seq.sCount - 1)];
+            vec4 posScale[2];
+            if (level.version & TR::VER_TR3) {
+                // TR3 has no FLAME sprite sequence (remapped to MISC_SPRITES); use fixed body-sized flame bounds
+                posScale[0] = vec4(flame->pos + vec3(0.0f, -280.0f, 0.0f), 0.0f);
+                posScale[1] = vec4(240.0f, 380.0f, float(flame->entity) * 0.731f, 0.0f);
+            } else {
+                TR::SpriteSequence &seq = flame->getSequence();
+                const TR::TextureInfo &sprite = level.spriteTextures[seq.sStart + clamp(flame->frame, 0, seq.sCount - 1)];
+                posScale[0] = vec4(flame->pos + vec3(0.0f, (sprite.t + sprite.b) * 0.5f, 0.0f), 0.0f);
+                posScale[1] = vec4((sprite.r - sprite.l) * 0.55f, (sprite.b - sprite.t) * 0.62f, float(flame->entity) * 0.731f, 0.0f);
+            }
 
             if (!bound) {
                 setShader(Core::passWater, Shader::WATER_FLAME);
@@ -4037,10 +4453,6 @@ struct Level : IGame {
                 Core::setCullMode(cmNone);
                 bound = true;
             }
-            vec4 posScale[2] = {
-                vec4(flame->pos + vec3(0.0f, (sprite.t + sprite.b) * 0.5f, 0.0f), 0.0f),
-                vec4((sprite.r - sprite.l) * 0.55f, (sprite.b - sprite.t) * 0.62f, float(flame->entity) * 0.731f, 0.0f)
-            };
             posScale[0].y  = flame->pos.y + (posScale[0].y - flame->pos.y) * flame->scale; // the foot of it stays in place
             posScale[1].x *= flame->scale;
             posScale[1].y *= flame->scale;
@@ -4089,6 +4501,35 @@ struct Level : IGame {
             Core::setCullMode(cmFront);
             Core::pass = pass;
         }
+    }
+
+    bool hasRapidsMist() const {
+        return rapidsMist.faces.length && !Core::isReflection && Core::lavaShader();
+    }
+
+    void renderRapidsMist() {
+        if (!hasRapidsMist())
+            return;
+        PROFILE_MARKER("RAPIDS_MIST");
+
+        Core::Pass pass = Core::pass;
+        setShader(Core::passWater, Shader::WATER_MIST);
+        Core::noiseTex->bind(sDiffuse);
+        Core::setFog(levelFogParams);
+        Core::setBlendMode(bmPremult);
+        Core::setDepthWrite(false);
+        Core::setCullMode(cmNone);
+
+        vec3 viewPos = Core::viewPos.xyz();
+        vec4 posScale[2] = { vec4(floorf(viewPos.x), floorf(viewPos.y), floorf(viewPos.z), 0.0f), vec4(1.0f) };
+        Core::active.shader->setParam(uPosScale, posScale[0], 2);
+        rapidsMist.render(mesh, level, camera->frustum, viewPos, posScale[0].xyz(), Core::params.x);
+
+        Core::setCullMode(cmFront);
+        Core::setDepthWrite(true);
+        Core::setBlendMode(bmNone);
+        Core::pass = pass;
+        setupBinding();
     }
 
     virtual void renderView(int roomIndex, bool water, bool showUI, int roomsCount = 0, RoomDesc *roomsList = NULL) {
@@ -4186,6 +4627,8 @@ struct Level : IGame {
 
         if (camera->isUnderwater())
             renderAdditive(roomsList, roomsCount);
+        else if (Core::pass == Core::passCompose && (level.version & TR::VER_TR3))
+            renderSubmergedBlood();
 
         Core::setFog(FOG_NONE);
 
@@ -4206,6 +4649,9 @@ struct Level : IGame {
             Core::pass = pass;
             setupBinding();
         }
+
+        if (Core::pass == Core::passCompose && !camera->isUnderwater())
+            renderRapidsMist();
 
         if (water) {
             GPU_PART(EFFECTS);
@@ -4957,6 +5403,15 @@ struct Level : IGame {
         bindAtlas(atlasObjects);
         UI::renderPickups();
 
+        int timerGlyphs = gym.isShown() && !camera->spectator ? level.getModelIndex(TR::Entity::GLYPHS_TIMER) : 0;
+        if (timerGlyphs < 0) {
+            atlasSprites->bind(sDiffuse);
+            mesh->dynBegin();
+            gym.render(mesh, level.spriteSequences[-(timerGlyphs + 1)], UI::width);
+            mesh->dynEnd();
+            mesh->dynBegin();
+        }
+
         atlasGlyphs->bind(sDiffuse);
 
         Core::resetLights();
@@ -4979,8 +5434,13 @@ struct Level : IGame {
             else
                 pos = vec2(UI::width - 32 - size.x, 32);
 
-            if (!player->dozy && (player->stand == Lara::STAND_ONWATER || player->stand == Character::STAND_UNDERWATER || (player->stand == Character::STAND_WADE && player->oxygen < LARA_MAX_OXYGEN && player->inSwamp()))) {
+            if (!player->dozy && (player->stand == Lara::STAND_ONWATER || player->stand == Character::STAND_UNDERWATER || (player->ride && player->ride->getEntity().type == TR::Entity::HYDRO_PROPELLER) || (player->stand == Character::STAND_WADE && player->oxygen < LARA_MAX_OXYGEN && player->inSwamp()))) {
                 UI::renderBar(CTEX_OXYGEN, pos, size, oxygen);
+                pos.y += 16.0f;
+            }
+
+            if (!player->dozy && (level.id == TR::LVL_TR3_ANTARC || level.id == TR::LVL_TR3_MINES) && player->exposure < LARA_MAX_EXPOSURE && player->health > 0.0f) { // TR3 cold exposure
+                UI::renderBar(CTEX_WHITE_SPRITE, pos, size, player->exposure / LARA_MAX_EXPOSURE, 0xFFFFD080, 0x80000000, 0xFF4C504C, 0xFF748474, 0xFFC06020);
                 pos.y += 16.0f;
             }
 
@@ -4989,8 +5449,14 @@ struct Level : IGame {
                 pos.y += 16.0f;
             }
 
-            if ((!inventory->active && ((player->wpnReady() && !player->emptyHands()) || player->damageTime > 0.0f || health <= 0.2f))) {
-                UI::renderBar(CTEX_HEALTH, pos, size, health);
+            if ((!inventory->active && ((player->wpnReady() && !player->emptyHands()) || player->damageTime > 0.0f || player->poison > 0.0f || health <= 0.2f))) {
+                if (player->poison > 0.0f) { // TR3 poisoned health bar pulses yellow-green
+                    float pulse = 0.5f + 0.5f * sinf(Core::getTime() * 0.008f);
+                    Color32 top(uint8(140 + 115 * pulse), uint8(220 + 35 * pulse), 20, 255);
+                    Color32 bot(uint8( 70 +  70 * pulse), uint8(130 + 30 * pulse), 10, 255);
+                    UI::renderBar(CTEX_WHITE_SPRITE, pos, size, health, top.value, 0x80000000, 0xFF4C504C, 0xFF748474, bot.value);
+                } else
+                    UI::renderBar(CTEX_HEALTH, pos, size, health);
                 pos.y += 32.0f;
 
                 if (!inventory->active && !player->emptyHands()) { // ammo

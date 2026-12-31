@@ -83,6 +83,7 @@ const char *STR_ES[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Fijar volumen"
     , "Reverberaci)on"
@@ -136,6 +137,7 @@ const char *STR_ES[] = { ""
     , "Escarabajo"
     , "Llave de la pir)amide"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -299,6 +301,7 @@ const char *STR_ES[] = { ""
     /* 56 */ , "\xBFMe disparas a mi, eh?@\xBFMe disparas a mi, \xBF""eh?@\xA1""Aqu)io hay nadie m)as, as)i que debes estar dispar)andome a mi!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Hogar de Lara"
     , "Cuevas"

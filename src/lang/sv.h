@@ -83,6 +83,7 @@ const char *STR_SV[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "St~all in Volym"
     , "Eko"
@@ -136,6 +137,7 @@ const char *STR_SV[] = { ""
     , "Scarab"
     , "Pyramid-Nyckeln"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -299,6 +301,7 @@ const char *STR_SV[] = { ""
     /* 56 */ , "Du skjuter p^a mig?@Du skjuter p^a mig?@Det finns ingen annan h~ar, s^a du m^aste skjuta p^a mig!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Lara's Hem"
     , "Grottan"

@@ -71,7 +71,8 @@ struct Mesh : GAPI::Mesh {
             for (int k = 0; k < (f.triangle ? 3 : 4); k++) {\
                 TR::Room::Data::Vertex &v = d.vertices[f.vertices[k]];\
                 Vertex &rv = _vertices[vCount++];\
-                rv.coord  = short4( v.pos.x,    v.pos.y,    v.pos.z,    0 );\
+                int16 vAttr = (level->version & TR::VER_TR3) ? int16(((v.attributes & 0x2000) ? 1 : 0) | ((v.attributes & 0x4000) ? 2 : 0)) : 0;\
+                rv.coord  = short4( v.pos.x,    v.pos.y,    v.pos.z,    vAttr );\
                 rv.normal = short4( f.normal.x, f.normal.y, f.normal.z, f.triangle ? 1 : 0 );\
                 rv.color  = ubyte4( 255, 255, 255, 255 );\
                 rv.light  = ubyte4( v.color.r, v.color.g, v.color.b, 255 );\
@@ -101,6 +102,7 @@ struct MeshBuilder {
     TR::Level *level;
 
     uint16    *animTexNext; // the next frame of an animated texture, 0xFFFF for the others
+    const uint8 *hiddenTextures; // the additive animated faces with them aren't drawn (NULL - all are)
     float     animTexFrac;  // how far the animated textures are to their next frame, 0..1
 
 // level
@@ -193,7 +195,7 @@ struct MeshBuilder {
         BLEND_ADD   = 4,
     };
 
-    MeshBuilder(TR::Level *level, Texture *atlas) : atlas(atlas), level(level), animTexNext(NULL), animTexFrac(0.0f), hasMidasHand(false) {
+    MeshBuilder(TR::Level *level, Texture *atlas) : atlas(atlas), level(level), animTexNext(NULL), hiddenTextures(NULL), animTexFrac(0.0f), hasMidasHand(false) {
         for (int i = 0; i < level->entitiesBaseCount; i++) {
             if (level->entities[i].type == TR::Entity::MIDAS_HAND) {
                 hasMidasHand = true;
@@ -469,6 +471,45 @@ struct MeshBuilder {
                     for (int j = vCountStart; j < vCount; j++) {
                         short4 &c = vertices[j].coord;
                         c = short4(c.x, -c.z, c.y, c.w);
+                    }
+                }
+            // align TR3 skybox horizon and black out untextured bottom cone
+                if ((level->version & TR::VER_TR3) && model.mCount > 0) {
+                    int skyMeshIdx = level->meshOffsets[model.mStart];
+                    if (skyMeshIdx || model.mStart <= 0) {
+                        TR::Mesh &skyMesh = level->meshes[skyMeshIdx];
+                        int maxTexY = -32768;
+                        bool hasTex = false;
+                        for (int j = 0; j < skyMesh.fCount; j++) {
+                            const TR::Face &f = skyMesh.faces[j];
+                            if (f.colored) continue;
+                            hasTex = true;
+                            for (int k = 0; k < (f.triangle ? 3 : 4); k++)
+                                maxTexY = max(maxTexY, int(skyMesh.vertices[f.vertices[k]].coord.y));
+                        }
+                        if (hasTex) {
+                            // TR3 outdoor sky domes in India, Crash Site, Madubu Gorge, Antarctica, and
+                            // Meteorite Cavern place the textured mountain band well above y = 0 (-315..-488),
+                            // exposing a sky-colored bottom cone beneath the black base of the mountains.
+                            // Shift the dome down to match Coastal Village / Nevada / Home (maxTexY = +5)
+                            // and set the untextured bottom cone to black so it blends seamlessly with the horizon.
+                            int shiftY = (maxTexY < 5) ? (5 - maxTexY) : 0;
+                            short minU = min(whiteObject.texCoordAtlas[0].x, whiteObject.texCoordAtlas[2].x);
+                            short maxU = max(whiteObject.texCoordAtlas[0].x, whiteObject.texCoordAtlas[2].x);
+                            short minV = min(whiteObject.texCoordAtlas[0].y, whiteObject.texCoordAtlas[2].y);
+                            short maxV = max(whiteObject.texCoordAtlas[0].y, whiteObject.texCoordAtlas[2].y);
+                            for (int j = vCountStart; j < vCount; j++) {
+                                Vertex &v = vertices[j];
+                                if (v.coord.y >= maxTexY &&
+                                    v.texCoord.x >= minU && v.texCoord.x <= maxU &&
+                                    v.texCoord.y >= minV && v.texCoord.y <= maxV) {
+                                    v.color = ubyte4(0, 0, 0, 255);
+                                }
+                                if (shiftY) {
+                                    v.coord.y = int16(clamp(int(v.coord.y) + shiftY, -32768, 32767));
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -870,7 +911,10 @@ struct MeshBuilder {
 
             if (yt > 0 && yb > 0) continue;
 
-            bool surface = isWaterSurface(yt, s.roomAbove, room.flags.water, flipMode) || isWaterSurface(yb, s.roomBelow, room.flags.water, flipMode);
+            // A water surface always has air above and water below: ceiling portal for a water room, floor portal for a dry room.
+            // Checking the opposite side (e.g. a dry room below a flooded room in JUNGLE R12->R9) removes floor faces and overwrites waterLevelSurface with the floor Y.
+            bool surface = room.flags.water ? isWaterSurface(yt, s.roomAbove, true, flipMode)
+                                            : isWaterSurface(yb, s.roomBelow, false, flipMode);
             if (!surface) continue;
 
             if (level->isLavaFloor(int(&room - level->rooms), room.info.x + (int(a.x) + int(b.x) + int(c.x)) / 3, room.info.z + (int(a.z) + int(b.z) + int(c.z)) / 3)) {
@@ -1605,12 +1649,19 @@ struct MeshBuilder {
 
         Dynamic &dyn = rooms[roomIndex].dynamic[transparent];
         if (dyn.count) {
+        // the relief of the surfaces would make a stone with cracks of the rapids and the falls of TR3, the bumps of the
+        // normal map stand out at the edges of the faces too
+            vec4 material = Core::active.material;
+            if ((level->version & TR::VER_TR3) && material.z > 0.0f)
+                Core::setMaterial(material.x, material.y, 0.0f, material.w);
+
             renderDynamic(roomIndex, dyn, false);
 
         // the frames of the animated textures (waterfalls, lava) shift a few times a second, the next one over this
         // one more and more till it shifts, so they flow instead of stepping (not the additive ones, as they would add
-        // up both)
-            if (animTexNext && animTexFrac > 0.0f && transparent != 2) {
+        // up both). TR3 goes without it at the low water quality, its frames shift fast enough and much of the screen may be rapids
+            bool blend = !((level->version & TR::VER_TR3) && Core::settings.detail.water == Core::Settings::LOW);
+            if (blend && animTexNext && animTexFrac > 0.0f && transparent != 2) {
                 vec4 m = Core::active.material;
                 int32 state = Core::renderState;
                 Core::setBlendMode(bmPremult);
@@ -1620,6 +1671,8 @@ struct MeshBuilder {
                 Core::setMaterial(m.x, m.y, m.z, m.w);
                 Core::renderState = state;
             }
+
+            Core::setMaterial(material.x, material.y, material.z, material.w);
         }
     }
 
@@ -1634,6 +1687,8 @@ struct MeshBuilder {
             for (int i = 0; i < dyn.count; i++) {
                 TR::Face        &f = d.faces[dyn.faces[i]];
                 int texture = f.flags.texture;
+                if (transparent == 2 && hiddenTextures && hiddenTextures[texture] && !level->rooms[roomIndex].flags.water)
+                    continue;
                 if (next) {
                     texture = animTexNext[texture];
                     if (texture == 0xFFFF) continue;
@@ -1750,7 +1805,13 @@ struct MeshBuilder {
         addSprite(dynIndices, dynVertices, dynICount, dynVCount, 0, center.x, center.y, center.z, false, false, sprite, color, color);
     }
 
-    void addDynSpriteTri(int spriteIndex, const short3 &a, const short3 &b, const short3 &c, const Color32 &color) { // a triangle in the world with the sprite on it: a at the middle of its left side, b and c at its right corners
+    void addDynSpriteTri(int spriteIndex, const short3 &a, const short3 &b, const short3 &c, bool upper, const Color32 &color) { // a triangle in the world with a half of the sprite cut by its diagonal: a at the corner of the half, the upper left or the lower right one
+        static const uint8 upperCorners[] = { 0, 1, 3 }, lowerCorners[] = { 2, 3, 1 };
+        const short3 v[] = { a, b, c };
+        addDynSpriteTri(spriteIndex, v, upper ? upperCorners : lowerCorners, color);
+    }
+
+    void addDynSpriteTri(int spriteIndex, const short3 *v, const uint8 *corners, const Color32 &color) { // corners - of the sprite, from its upper left one clockwise
         dynCheck(2 * 6);
 
         const TR::TextureInfo &sprite = level->spriteTextures[spriteIndex];
@@ -1758,20 +1819,85 @@ struct MeshBuilder {
         addQuad(dynIndices, dynICount, dynVCount, 0, NULL, NULL, true, false);
 
         Vertex *quad = &dynVertices[dynVCount];
-        quad[0].coord = short4(a.x, a.y, a.z, 0);
-        quad[1].coord = short4(b.x, b.y, b.z, 0);
-        quad[2].coord = quad[3].coord = short4(c.x, c.y, c.z, 0);
-
-        int16 u0 = sprite.texCoordAtlas[0].x, u1 = sprite.texCoordAtlas[1].x;
-        int16 v0 = sprite.texCoordAtlas[0].y, v1 = sprite.texCoordAtlas[1].y;
-        quad[0].texCoord = short4(u0, int16((int(v0) + int(v1)) / 2), 0, 0);
-        quad[1].texCoord = short4(u1, v0, 0, 0);
-        quad[2].texCoord = quad[3].texCoord = short4(u1, v1, 0, 0);
 
         for (int i = 0; i < 4; i++) {
-            quad[i].normal = short4(0, 0, 0, 0);
-            quad[i].color  = ubyte4(255, 255, 255, 255);
-            quad[i].light  = ubyte4(color.r, color.g, color.b, color.a);
+            int k = min(i, 2);
+            int c = corners[k];
+            quad[i].coord    = short4(v[k].x, v[k].y, v[k].z, 0);
+            quad[i].texCoord = short4(sprite.texCoordAtlas[(c == 1 || c == 2) ? 1 : 0].x, sprite.texCoordAtlas[c >= 2 ? 1 : 0].y, 0, 0);
+            quad[i].normal   = short4(0, 0, 0, 0);
+            quad[i].color    = ubyte4(255, 255, 255, 255);
+            quad[i].light    = ubyte4(color.r, color.g, color.b, color.a);
+        }
+
+        dynVCount += 4;
+    }
+
+    void addDynSpriteFlat(int spriteIndex, const short3 &center, int16 size, const Color32 &color) { // the sprite lying level in the world, both sides
+        dynCheck(2 * 6);
+
+        const TR::TextureInfo &sprite = level->spriteTextures[spriteIndex];
+
+        addQuad(dynIndices, dynICount, dynVCount, 0, NULL, NULL, true, false);
+
+        Vertex *quad = &dynVertices[dynVCount];
+        for (int i = 0; i < 4; i++) {
+            bool right = i == 1 || i == 2, deep = i >= 2;
+            quad[i].coord    = short4(center.x + (right ? size : -size), center.y, center.z + (deep ? size : -size), 0);
+            quad[i].texCoord = short4(sprite.texCoordAtlas[right].x, sprite.texCoordAtlas[deep].y, 0, 0);
+            quad[i].normal   = short4(0, 0, 0, 0);
+            quad[i].color    = ubyte4(255, 255, 255, 255);
+            quad[i].light    = ubyte4(color.r, color.g, color.b, color.a);
+        }
+
+        dynVCount += 4;
+    }
+
+    void addDynSpriteTex(const short3 &center, int16 size, const Color32 &color) { // a square billboard of the whole of the texture bound
+        dynCheck(1 * 6);
+
+        TR::TextureInfo sprite = whiteFX;
+        sprite.texCoordAtlas[0] = short2(0, 0);
+        sprite.texCoordAtlas[1] = short2(32767, 32767);
+        sprite.l = sprite.t = -size;
+        sprite.r = sprite.b = size;
+
+        addSprite(dynIndices, dynVertices, dynICount, dynVCount, 0, center.x, center.y, center.z, false, false, sprite, color, color);
+    }
+
+    void addDynSpriteQuad(int spriteIndex, const short3 *v, const Color32 *c) { // the sprite over a quad in the world, both sides: v - from its upper left corner clockwise
+        dynCheck(2 * 6);
+
+        const TR::TextureInfo &sprite = level->spriteTextures[spriteIndex];
+
+        addQuad(dynIndices, dynICount, dynVCount, 0, NULL, NULL, true, false);
+
+        Vertex *quad = &dynVertices[dynVCount];
+        for (int i = 0; i < 4; i++) {
+            bool right = i == 1 || i == 2, bottom = i >= 2;
+            quad[i].coord    = short4(v[i].x, v[i].y, v[i].z, 0);
+            quad[i].texCoord = short4(sprite.texCoordAtlas[right].x, sprite.texCoordAtlas[bottom].y, 0, 0);
+            quad[i].normal   = short4(0, 0, 0, 0);
+            quad[i].color    = ubyte4(255, 255, 255, 255);
+            quad[i].light    = ubyte4(c[i].r, c[i].g, c[i].b, c[i].a);
+        }
+
+        dynVCount += 4;
+    }
+
+    void addDynQuadFX(const short3 *v, const Color32 *c) { // a quad in the world of the flat color (a drop of the rain), both sides
+        dynCheck(2 * 6);
+
+        addQuad(dynIndices, dynICount, dynVCount, 0, NULL, NULL, true, false);
+
+        Vertex *quad = &dynVertices[dynVCount];
+        short4 uv = short4(whiteFX.texCoordAtlas[0].x, whiteFX.texCoordAtlas[0].y, 0, 0);
+        for (int i = 0; i < 4; i++) {
+            quad[i].coord    = short4(v[i].x, v[i].y, v[i].z, 0);
+            quad[i].normal   = short4(0, 0, 0, 0);
+            quad[i].color    = ubyte4(255, 255, 255, 255);
+            quad[i].light    = ubyte4(c[i].r, c[i].g, c[i].b, c[i].a);
+            quad[i].texCoord = uv;
         }
 
         dynVCount += 4;

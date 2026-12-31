@@ -33,6 +33,13 @@ struct Animation {
     }
     
     void setModel(const TR::Model *model) {
+        if (this->model == model) {
+            overrideMask = 0;
+            if (anims && index < 0)
+                setAnim(0);
+            return;
+        }
+
         time = 0;
         delta = 0;
         dir = 1.0f;
@@ -40,9 +47,6 @@ struct Animation {
         prev = 0;
         next = 0;
         overrideMask = 0;
-
-        if (this->model == model)
-            return;
 
         this->model = model;
         anims = (model && model->animation < level->animsCount) ? &level->anims[model->animation] : NULL; // some models (TR2 flare flame) have no animations
@@ -92,6 +96,11 @@ struct Animation {
     int setAnim(int animIndex, int animFrame = 0, bool lerpToNext = true) {
         ASSERT(model);
         if (!anims) return state = 0;
+        if (animIndex < 0 || int(model->animation) + animIndex >= level->animsCount) {
+            LOG("! animation out of bounds: model %d anim %d (base %d / %d)\n", int(model->type), animIndex, int(model->animation), int(level->animsCount));
+            ASSERT(false);
+            return state;
+        }
         TR::Animation *anim = anims + animIndex;
         isEnded     = isPrepareToNext = false;
         offset      = jump = vec3(0.0f);
@@ -99,9 +108,10 @@ struct Animation {
         index       = animIndex;
         next        = anims[index].nextAnimation - model->animation;
         dir         = 1.0f;
-        time        = (animFrame <= 0 ? -animFrame : (animFrame - anim->frameStart)) / 30.0f;
-        timeMax     = (anim->frameEnd - anim->frameStart + lerpToNext) / 30.0f;
-        framesCount = anim->frameEnd - anim->frameStart + 1;
+        int span    = max(0, anim->frameEnd - anim->frameStart);
+        time        = clamp((animFrame <= 0 ? -animFrame : (animFrame - anim->frameStart)) / 30.0f, 0.0f, span / 30.0f);
+        timeMax     = (span + lerpToNext) / 30.0f;
+        framesCount = span + 1;
         updateInfo();
         framePrev   = frameIndex - 1;
         getCommand(anim, frameIndex, &offset, &jump, NULL);
@@ -119,7 +129,10 @@ struct Animation {
             ASSERT(level->version & TR::VER_TR1);
             frameSize = sizeof(TR::AnimFrame) / 2 + model->mCount * 2;
         }
-        return (TR::AnimFrame*)&level->frameData[anim->frameOffset / 2 + index * frameSize]; // >> 1 (div 2) because frameData is array of shorts
+        uint32 offset = anim->frameOffset / 2 + uint32(max(index, 0)) * uint32(frameSize);
+        if (offset >= uint32(level->frameDataSize))
+            return NULL;
+        return (TR::AnimFrame*)&level->frameData[offset]; // >> 1 (div 2) because frameData is array of shorts
     }
 
     void goEnd(bool lerpToNext = true) {
@@ -129,16 +142,21 @@ struct Animation {
     void updateInfo() {
         ASSERT(model);
         if (!anims) return;
+        if (index < 0 || int(model->animation) + index >= level->animsCount) {
+            LOG("! updateInfo out of bounds: model %d anim %d (base %d / %d)\n", int(model->type), index, int(model->animation), int(level->animsCount));
+            ASSERT(false);
+            return;
+        }
         TR::Animation *anim = anims + index;
 
     //    framePrev  = frameIndex;
-        frameIndex = int(time * 30.0f);
+        frameIndex = max(0, int(time * 30.0f));
 
-        int rate =  max((int)anim->frameRate, 1);
+        int rate = max((int)anim->frameRate, 1);
     // get count of real frames
-        int fCount = (anim->frameEnd - anim->frameStart) / rate + 1;
+        int fCount = max((anim->frameEnd - anim->frameStart) / rate + 1, 1);
     // real frame index & lerp delta
-        int fIndex = int(time * 30.0f) / rate;
+        int fIndex = frameIndex / rate;
         int k = fIndex * anim->frameRate;
         delta = (time * 30.0f - k) / max(1, min((int)anim->frameRate, framesCount - k)); // min is because in some cases framesCount > realFramesCount / frameRate * frameRate
 
@@ -150,10 +168,16 @@ struct Animation {
         int frameNext = frameIndex + 1;
         isPrepareToNext = !fIndexB;
         if (isPrepareToNext) {
-            frameNext  = anim->nextFrame;
-            anim       = &level->anims[anim->nextAnimation];
-            frameNext -= anim->frameStart;
-            fIndexB    = frameNext / max((int)anim->frameRate, 1);
+            if (anim->nextAnimation < level->animsCount) {
+                frameNext  = anim->nextFrame;
+                anim       = &level->anims[anim->nextAnimation];
+                int nRate  = max((int)anim->frameRate, 1);
+                int nCount = max((anim->frameEnd - anim->frameStart) / nRate + 1, 1);
+                frameNext -= anim->frameStart;
+                fIndexB    = clamp(frameNext / nRate, 0, nCount - 1);
+            } else {
+                isPrepareToNext = false;
+            }
         }
 
         getCommand(anim, frameNext, NULL, NULL, &rot);
@@ -161,6 +185,8 @@ struct Animation {
         if (smooth)
             frameB = getFrame(anim, fIndexB);
         else
+            frameB = frameA;
+        if (!frameB)
             frameB = frameA;
     }
 

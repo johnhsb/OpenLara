@@ -86,6 +86,7 @@ const char *STR_JA[] = { "日本語"
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "音量設定"
     , "リバーブレーション"
@@ -139,6 +140,7 @@ const char *STR_JA[] = { "日本語"
     , "スカラベ"
     , "ピラミッドの鍵"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -230,6 +232,7 @@ const char *STR_JA[] = { "日本語"
     /* 56 */ , ""
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "ララの家"
     , "洞窟"
@@ -419,6 +422,7 @@ const char *STR_JA[] = { "\x11\x02\x70\x01\x97\x01\xD6\xFF\xFF"
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "\x11\x02\x77\x02\x7C\x01\x9B\x01\x7A\xFF\xFF"
     , "\x11\x01\x2E\x01\x48\x01\x03\x01\x54\x01\x41\x01\x03\x01\x1C\x01\x38\x01\x02\xFF\xFF"
@@ -472,6 +476,7 @@ const char *STR_JA[] = { "\x11\x02\x70\x01\x97\x01\xD6\xFF\xFF"
     , "\x11\x01\x17\x01\x49\x01\x18\x01\x71\xFF\xFF"
     , "\x11\x01\x57\x01\x18\x01\x52\x01\x2F\x01\x31\x01\x01\x01\x44\xFF\xFF"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -563,6 +568,7 @@ const char *STR_JA[] = { "\x11\x02\x70\x01\x97\x01\xD6\xFF\xFF"
     /* 56 */ , ""
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "\x11\x01\x18\x01\x18\x01\x01\x01\x4C\xFF\xFF"
     , "\x11\x02\x15\x02\x13\xFF\xFF"

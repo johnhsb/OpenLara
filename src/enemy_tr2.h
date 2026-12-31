@@ -2389,13 +2389,18 @@ struct Crow : Enemy {
         dropHeight = -20 * 1024;
         jointHead  = -1;
 
-        eagle = getEntity().type == TR::Entity::ENEMY_EAGLE;
-        if (eagle)
+        bool vulture = getEntity().type == TR::Entity::ENEMY_VULTURE;
+        eagle = getEntity().type == TR::Entity::ENEMY_EAGLE || vulture;
+        if (vulture)
+            health = 18;
+        else if (eagle)
             health = 20;
+        else if (level->version & TR::VER_TR3)
+            health = 8; // tomb3 setup.cpp:1114: TR3 Crow HP is 8
 
         TR::Level::FloorInfo info;
         getFloorInfo(getRoomIndex(), pos, info);
-        if (info.boxIndex != TR::NO_BOX) { // sits on the floor
+        if (info.boxIndex != TR::NO_BOX && (!vulture || pos.y >= info.floor - 256.0f)) { // sits on the floor
             pos.y = info.floor;
             animation.setAnim(eagle ? ANIM_EAGLE_STOP : ANIM_STOP);
         } else
@@ -2863,7 +2868,7 @@ struct Tiger : Enemy {
 
     float maxTurn; // kept from the state that leads to an attack, as in the original
 
-    Tiger(IGame *game, int entity) : Enemy(game, entity, 20, 341, 200.0f, 1.0f), maxTurn(0.0f) {
+    Tiger(IGame *game, int entity) : Enemy(game, entity, (game->getLevel()->version & TR::VER_TR3) ? 24 : 20, 341, 200.0f, 1.0f), maxTurn(0.0f) {
         dropHeight = -1024;
         jointChest = -1;//21;
         jointHead  = -1;//22;
@@ -2901,8 +2906,10 @@ struct Tiger : Enemy {
                 if (mood != MOOD_ATTACK && randControl() < TIGER_ROAR)
                     return STATE_ROAR;
                 return STATE_RUN;
-            case STATE_WALK     : 
+            case STATE_WALK     :
                 maxTurn = TIGER_TURN_SLOW;
+                if (mood == MOOD_ESCAPE || mood == MOOD_ATTACK)
+                    return STATE_RUN;
                 if (roarAsked || randControl() < TIGER_ROAR) {
                     nextState = STATE_ROAR;
                     return STATE_STOP;
@@ -2933,7 +2940,7 @@ struct Tiger : Enemy {
             case STATE_ATTACK_2 :
             case STATE_ATTACK_3 :
                 if (flags.unused == 0 && (touching() & HIT_MASK)) {
-                    bite(26, vec3(19.0f, -13.0f, 3.0f), TIGER_DAMAGE);
+                    bite(26, vec3(19.0f, -13.0f, 3.0f), (level->version & TR::VER_TR3) ? 90 : TIGER_DAMAGE);
                     flags.unused = 1;
                 }
         }

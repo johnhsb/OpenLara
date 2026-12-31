@@ -83,6 +83,7 @@ const char *STR_HU[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Hanger\"o be)all)it)asa"
     , "Visszaver\"od)es"
@@ -136,6 +137,7 @@ const char *STR_HU[] = { ""
     , "Szkarabeusz"
     , "Piramis kulcs"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -299,6 +301,7 @@ const char *STR_HU[] = { ""
     /* 56 */ , "R)am l\"osz?@R)am l\"osz, mi?@Nincs senki m)as itt, csak r)am l\"ohetsz!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Lara otthona"
     , "Barlangok"

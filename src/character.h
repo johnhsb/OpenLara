@@ -72,13 +72,21 @@ struct Character : Controller {
         rotHead  = rotChest = quat(0, 0, 0, 1);
 
         burn   = false;
-        flying = getEntity().type == TR::Entity::ENEMY_BAT || getEntity().type == TR::Entity::ENEMY_CROW || getEntity().type == TR::Entity::ENEMY_EAGLE;
+        flying = getEntity().type == TR::Entity::ENEMY_BAT || getEntity().type == TR::Entity::ENEMY_CROW || getEntity().type == TR::Entity::ENEMY_EAGLE || getEntity().type == TR::Entity::ENEMY_VULTURE;
         fullChestRotation = false;
         updateZone();
     }
 
     virtual bool isActiveTarget() {
         return flags.state == TR::Entity::asActive && !flags.invisible && health > 0.0f;
+    }
+
+    virtual bool inVehicle() const {
+        return false;
+    }
+
+    virtual bool inKayak() const {
+        return false;
     }
 
     virtual int getRoomIndex() const {
@@ -132,6 +140,26 @@ struct Character : Controller {
         angle.x = clamp(angle.x + delta, -PI * 0.49f, PI * 0.49f);
     }
 
+    virtual void onAlert(bool hurtByLaraFlag = false) {}
+
+    // tomb3 box.cpp:1513-1533 (AlertAllGuards): alerts all active creatures of the same type
+    static void alertAllGuards(TR::Entity::Type type, bool hurtByLaraFlag = false) {
+        for (Controller *c = Controller::first; c; c = c->next) {
+            if (c->getEntity().type == type && c->flags.state == TR::Entity::asActive)
+                ((Character*)c)->onAlert(hurtByLaraFlag);
+        }
+    }
+
+    // tomb3 box.cpp:22-51 (AlertNearbyGuards): alerts all active creatures in the same room or within ~3600 units
+    static void alertNearbyGuards(const vec3 &origin, int roomIndex) {
+        for (Controller *c = Controller::first; c; c = c->next) {
+            if (!c->getEntity().isEnemy() || c->flags.state != TR::Entity::asActive)
+                continue;
+            if (c->getRoomIndex() == roomIndex || (c->pos - origin).length2() < SQR(3600.0f))
+                ((Character*)c)->onAlert(false);
+        }
+    }
+
     virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
         if (getEntity().isEnemy() && health > 0.0f && health <= damage)
             saveStats.kills++;
@@ -140,6 +168,14 @@ struct Character : Controller {
 
     // a springboard under her feet throws her up, false if she can't be (as on the boat)
     virtual bool spring() { return false; }
+    virtual void addPoison(float amount) {}
+    virtual float getPoison() const { return 0.0f; }
+    virtual void curePoison() {}
+    virtual bool hasWeaponDrawn() { return false; }
+    virtual bool deflectsShot(Controller *attacker, TR::HitType hitType = TR::HIT_DEFAULT) { return false; }
+
+    // a bullet it has deflected, false for the usual ricochet
+    virtual bool onDeflect(const vec3 &point, TR::Entity::Type weapon) { return false; }
 
     virtual void  updateVelocity()      {}
     virtual void  updatePosition()      {}
@@ -155,6 +191,7 @@ struct Character : Controller {
     virtual int   getStateDeath()       { return state; }
     virtual int   getStateDefault()     { return state; }
     virtual void  blastAway(const vec3 &center, float radius) {} // thrown off by a sphere of doom
+    virtual void  knockBack(const vec3 &center) {}               // by a ring of Sophia
     virtual void  endHouse(Controller *place) {}                // the last fight of the game is over, she goes to the shower
     virtual int   getInput()            { return health <= 0 ? DEATH : 0; }
     virtual bool  useHeadAnimation()    { return false; }
@@ -261,6 +298,9 @@ struct Character : Controller {
         velocity.z = cosf(angleExt) * vel.z;
         stand = STAND_AIR;
     }
+
+    // hangs by the hands right under a ceiling (the monkey bars of TR3)
+    virtual bool isUnderCeiling() const { return false; }
 
     vec3 getViewPoint() { // TOOD: remove this
         return getJoint(jointChest).pos;

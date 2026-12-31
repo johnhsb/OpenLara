@@ -83,6 +83,7 @@ const char *STR_FI[] = { "Suomi"
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "~A~anenvoimakkus"
     , "Kaikueffekti"
@@ -136,6 +137,7 @@ const char *STR_FI[] = { "Suomi"
     , "Pillerinpy~oritt~aj~a"
     , "Pyramidiavain"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -299,6 +301,7 @@ const char *STR_FI[] = { "Suomi"
     /* 56 */ , "Ammutko minua?@Sin~a ammut minua?@T~a~all~a ei ole muita, Joten sen t~aytyy olla sin~a!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Laran Koti"
     , "Luolasto"

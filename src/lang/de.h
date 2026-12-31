@@ -83,6 +83,7 @@ const char *STR_DE[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Lautst~arke einstellen"
     , "Nachhall"
@@ -136,6 +137,7 @@ const char *STR_DE[] = { ""
     , "Skarab~aus"
     , "Schl~ussel der Pyramide"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -298,6 +300,7 @@ const char *STR_DE[] = { ""
     /* 56 */ , "Du schie=t auf mich? Du schie=t auf mich, Puppe, he?@Hier ist kein anderer. Du musst auf mich schie=en!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Laras Haus"
     , "Die Kavernen"

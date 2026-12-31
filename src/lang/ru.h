@@ -87,6 +87,7 @@ const char *STR_RU[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Настро{ика звука"
     , "Реверберация"
@@ -140,6 +141,7 @@ const char *STR_RU[] = { ""
     , "Скарабе{и"
     , "Ключ пирамиды"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -303,6 +305,7 @@ const char *STR_RU[] = { ""
     /* 56 */ , "Ты в меня стреляешь? Ты в меня стреляешь?! Тут больше никого, значит ты в меня стреляешь!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Особняк Лары"
     , "Пещеры"

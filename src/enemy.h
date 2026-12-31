@@ -77,6 +77,18 @@ struct Enemy : Character {
     float  flyHeight;   // the height a flyer in the air heads for
 
     float thinkTime;
+
+    // a detour when the way to Lara is blocked (not in the original, which runs on against the obstacle for ever):
+    // running for her and getting no nearer to the point it heads for for a few seconds, it goes to another box near by
+    // and tries again from there
+    bool   detours;
+    float  stuckCheck;   // time since the last check of the progress
+    float  stuckTime;    // seconds of running without getting nearer
+    vec3   stuckPoint;   // the point it heads for
+    float  stuckDist;    // the nearest it got to it
+    float  detourTime;   // left of the detour
+    uint16 detourBox;
+
     bool  hasMoved;     // since the level has started, some wait on their spot
     float doorReach;    // the reach of its body while it is at a shut door
     int   touchBits;    // the meshes Lara touched since the last think
@@ -100,12 +112,13 @@ struct Enemy : Character {
     bool  targetFromView;   // enemy in target view zone
     bool  targetCanAttack;
 
-    Enemy(IGame *game, int entity, float health, int radius, float length, float aggression) : Character(game, entity, health), ai(AI_RANDOM), mood(MOOD_SLEEP), wound(false), nextState(0), targetBox(TR::NO_BOX), failBox(TR::NO_BOX), failTimer(0.0f), thinkTime(1.0f / 30.0f), hasMoved(false), doorReach(0.0f), touchBits(0), touchNow(0), length(length), aggression(aggression), radius(radius), hitSound(-1), target(NULL), path(NULL), carriedCount(0) {
+    Enemy(IGame *game, int entity, float health, int radius, float length, float aggression) : Character(game, entity, health), ai(AI_RANDOM), mood(MOOD_SLEEP), wound(false), nextState(0), targetBox(TR::NO_BOX), failBox(TR::NO_BOX), failTimer(0.0f), thinkTime(1.0f / 30.0f), detours(false), stuckCheck(0.0f), stuckTime(0.0f), stuckDist(+INF), detourTime(0.0f), detourBox(TR::NO_BOX), hasMoved(false), doorReach(0.0f), touchBits(0), touchNow(0), length(length), aggression(aggression), radius(radius), hitSound(-1), target(NULL), path(NULL), carriedCount(0) {
         targetDist   = +INF;
         wadeRoom     = TR::NO_ROOM;
         targetInView = targetFromView = targetCanAttack = false;
         waypoint     = pos;
         flyHeight    = pos.y;
+        stuckPoint   = pos;
     }
 
     virtual ~Enemy() {
@@ -166,6 +179,10 @@ struct Enemy : Character {
         return getWadeFloor(vec3(float(x), pos.y, float(z)), info) && checkSector(wadeRoom, x, z);
     }
 
+    // it goes on over the corner of two sectors, too, their boxes don't overlap there (as in the original, that tests
+    // the sector alone)
+    virtual bool crossesCorners() { return false; }
+
     bool checkSector(int room, int x, int z) {
         TR::Box &a = level->boxes[box];
 
@@ -175,6 +192,12 @@ struct Enemy : Character {
         getFloorInfo(room, vec3(float(x), pos.y, float(z)), info);
         if (info.boxIndex == TR::NO_BOX)
             return false;
+
+        if (crossesCorners()) {
+            TR::Box &b = level->boxes[info.boxIndex];
+            int d = a.floor - b.floor;
+            return getZones()[info.boxIndex] == zone && !b.overlap.block && d <= stepHeight && d >= dropHeight;
+        }
 
         bool big = getEntity().isBigEnemy();
         TR::Overlap *o = &level->overlaps[a.overlap.index];
@@ -584,10 +607,12 @@ struct Enemy : Character {
         return false;
     }
 
+    // the box of a sector split on its diagonal covers its open half too: a creature that walks on there sinks into the pit,
+    // where there are no boxes, and never gets out (the lizard man of Puna ran on the spot there, and Puna waits for its death)
     bool canEnter(const TR::Level::FloorInfo &info, const vec3 &p) {
         if (info.floor == TR::NO_FLOOR * 256.0f) // a block up to the ceiling is a wall, its sector still has a box
             return false;
-        if (info.boxIndex == TR::NO_BOX)
+        if (info.boxIndex == TR::NO_BOX || (info.hole && stand == STAND_GROUND && !flying))
             return false;
         uint16 b = bodyBox(p, info.boxIndex);
         return zone == getZones()[b] && !level->boxes[b].overlap.block;
@@ -774,7 +799,7 @@ struct Enemy : Character {
         return getZones()[b];
     }
 
-    Mood getMoodFixed() {
+    virtual Mood getMoodFixed() {
         bool inZone = zone == targetZone();
 
         if (mood == MOOD_SLEEP || mood == MOOD_STALK)
@@ -832,7 +857,7 @@ struct Enemy : Character {
         targetDead      = target->health <= 0;
         targetInView    = targetVec.dot(getDir()) > 0;
         targetFromView  = targetVec.dot(target->getDir()) < 0;
-        targetCanAttack = targetInView && fabsf(targetVec.y) <= 256.0f;
+        targetCanAttack = targetInView && target->health > 0.0f && fabsf(targetVec.y) <= ((level->version & TR::VER_TR3) ? 512.0f : 256.0f);
 
         int targetBoxOld = targetBox;
 
@@ -895,6 +920,9 @@ struct Enemy : Character {
                 }
                 break;
         }
+
+        if (detours)
+            updateDetour();
 
         if (targetBox == TR::NO_BOX)
             gotoBox(goalBox());
@@ -1003,6 +1031,73 @@ struct Enemy : Character {
     void nextWaypoint() {
         if (!path->getNextPoint(level, waypoint))
             waypoint = goalPos();
+    }
+
+    void updateDetour() {
+        const float STEP = 1.0f / 30.0f;
+
+        if (detourTime > 0.0f) {
+            detourTime -= STEP;
+            if (detourTime <= 0.0f || box == detourBox || mood != MOOD_ATTACK) {
+                detourTime = 0.0f;           // there, or the time is up: for Lara again
+                targetBox  = TR::NO_BOX;
+            } else
+                targetBox  = detourBox;
+            stuckTime  = 0.0f;
+            stuckCheck = 0.0f;
+            stuckDist  = +INF;
+            return;
+        }
+
+        stuckCheck += STEP;
+        if (stuckCheck < 1.0f)
+            return;
+        stuckCheck = 0.0f;
+
+        float dist = sqrtf(SQR(waypoint.x - pos.x) + SQR(waypoint.z - pos.z));
+        bool running = mood == MOOD_ATTACK && target && target->health > 0.0f && velocity.length2() > 0.0f && targetDist > 1024.0f;
+        if (!running || waypoint != stuckPoint || dist < stuckDist - 256.0f) {
+            stuckPoint = waypoint;
+            stuckDist  = dist;
+            stuckTime  = 0.0f;
+            return;
+        }
+
+        stuckTime += 1.0f;
+        if (stuckTime < 3.0f)
+            return;
+        stuckTime = 0.0f;
+
+    // a box of its zone two to eight blocks away, farther from Lara than it is (it backs off), with a way to it that
+    // doesn't go through the box it fails to get into (that way would only bring it back there)
+        uint16 blocked = (path && path->index < path->count) ? path->boxes[path->index] : TR::NO_BOX;
+        float toTarget = sqrtf(SQR(target->pos.x - pos.x) + SQR(target->pos.z - pos.z));
+        for (int i = 0; i < 64; i++) {
+            uint16 b = getRandomZoneBox();
+            if (b == TR::NO_BOX || b == box || !checkBox(b))
+                continue;
+            const TR::Box &bb = level->boxes[b];
+            float cx = (bb.minX + bb.maxX) * 0.5f;
+            float cz = (bb.minZ + bb.maxZ) * 0.5f;
+            float d = sqrtf(SQR(cx - pos.x) + SQR(cz - pos.z));
+            if (d < 2048.0f || d > 8192.0f)
+                continue;
+            if (sqrtf(SQR(target->pos.x - cx) + SQR(target->pos.z - cz)) <= toTarget)
+                continue;
+            uint16 *boxes;
+            int count = game->findPath(stepHeight, dropHeight, getEntity().isBigEnemy(), box, b, getZones(), &boxes);
+            if (!count)
+                continue;
+            bool through = false;
+            for (int j = 0; j < count && !through; j++)
+                through = boxes[j] == blocked;
+            if (through)
+                continue;
+            detourBox  = b;
+            detourTime = 5.0f;
+            targetBox  = b;
+            return;
+        }
     }
 
     uint16 getRandomZoneBox() {

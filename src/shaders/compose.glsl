@@ -112,6 +112,14 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 			mulBasis(rBasisRot, rBasisPos.xyz, aCoord.xyz);
 		#endif
 
+		#ifdef TYPE_ROOM
+			if (aCoord.w > 0.5) {
+				if (mod(aCoord.w, 2.0) > 0.5) {
+					coord.y += sin(uParam.x * 3.0 + (coord.x + coord.z) * 0.006) * 20.0;
+				}
+			}
+		#endif
+
 		vViewVec = vec4((uViewPos.xyz - coord) * uFogParams.w, 0.0);
 
 		#ifndef TYPE_FLASH
@@ -231,6 +239,17 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 					vLight.xyz += aLight.xyz * light.x;
 				#endif
 
+			#endif
+
+			#ifdef TYPE_ROOM
+				if (aCoord.w > 1.5) {
+					float shimmer = sin(uParam.x * 4.0 + (coord.x * 0.008 - coord.z * 0.008)) * 0.08;
+					#ifdef OPT_SHADOW
+						vLightMap = clamp(vLightMap + vec3(shimmer), 0.0, 1.0);
+					#else
+						vLight.xyz = clamp(vLight.xyz + vec3(shimmer), 0.0, 1.0);
+					#endif
+				}
 			#endif
 		#endif
 	}
@@ -561,6 +580,10 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 			#endif
 
 			#ifdef UNDERWATER
+				vec3 haze = UNDERWATER_COLOR * 0.2 * color.w;
+				#ifdef TYPE_SPRITE
+					haze *= step(0.000001, uFogParams.w); // no fog set, an additive sprite: it would add the haze over all of it
+				#endif
 				#ifdef OPT_UNDERWATER_FOG
 					float dist;
 					if (uViewPos.y < uParam.y)
@@ -570,10 +593,10 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 					float fog = clamp(exp(-dist * WATER_FOG_DIST * uwSign), 0.0, 1.0);
 					dist += vCoord.y - uParam.y;
 					color.xyz *= mix(vec3(1.0), UNDERWATER_COLOR, clamp(dist * WATER_COLOR_DIST * uwSign, 0.0, 2.0));
-					color.xyz = mix(UNDERWATER_COLOR * 0.2 * color.w, color.xyz, fog);
+					color.xyz = mix(haze, color.xyz, fog);
 				#else
 					color.xyz = mix(color.xyz, color.xyz * UNDERWATER_COLOR, uwSign);
-					color.xyz = mix(UNDERWATER_COLOR * 0.2 * color.w, color.xyz, vNormal.w);
+					color.xyz = mix(haze, color.xyz, vNormal.w);
 				#endif
 			#else
 				color.xyz = mix(uFogParams.xyz * color.w, color.xyz, vNormal.w); // premultiplied as the color

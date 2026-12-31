@@ -27,7 +27,7 @@ OpenLara 포크(TR1·TR2는 `main`, TR3는 `tr3` 진행 중)를 고치고 확인
 
 - **브랜치**: `main`은 TR1·TR2 버그 수정용이고 릴리즈는 여기서 냅니다. TR3 전용 신규 기능은 `tr3` 브랜치에서 구현합니다.
   TR3 작업 중 찾은 공용 버그는 `main`에 먼저 커밋한 뒤 `tr3`로 병합합니다. 병합은 `main` → `tr3` 한 방향입니다.
-- **원작 동작이 기준**입니다. [TRX](https://github.com/LostArtefacts/TRX)(GPLv3)는 동작을 확인하는 참고로만 보고 코드를 옮기지 않습니다. 커밋 메시지에 "as in the original"과 원작 함수명(`Object_Collision`, `ItemPushLara`, `GetHeight` 등)을 남겨 근거를 기록합니다.
+- **원작 동작이 기준**입니다. TR3는 [tomb3](https://github.com/Trxyebeep/tomb3), TR1·TR2는 [TRX](https://github.com/LostArtefacts/TRX)(GPLv3)를 동작을 확인하는 참고로만 보고 코드를 옮기지 않습니다. 커밋 메시지에 "as in the original"과 원작 함수명(`Object_Collision`, `ItemPushLara`, `GetHeight`, `CobraControl` 등)을 남겨 근거를 기록합니다.
 - **TR1과 TR2 규칙이 다르면 버전으로 분기**합니다 (`level->version & TR::VER_TR1`). TR1 원작과 다른 동작을 TR1에 퍼뜨리지 않습니다 (예: 매복 숨김은 TR2+만).
 - **공통 코드는 공통 헤더, 게임 전용은 전용 헤더**: `enemy.h`/`objects.h`는 공용, `enemy_tr1.h`/`objects_tr1.h`, `enemy_tr2.h`/`objects_tr2.h`, `enemy_tr3.h`/`objects_tr3.h`는 각 게임 전용.
 - **커밋은 논리 단위로 나눕니다.** 한 커밋은 한 가지 동작 변화와 그 원인을 설명합니다. 메시지는 영어입니다.
@@ -98,14 +98,14 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 | `OL_BUMP=<강도>` | `0.8` 대신 쓸 노멀 맵 강도 (`0`이면 얼룩도 꺼짐) |
 | `OL_FOG=<시작>,<범위>` | 원경 안개(블록 단위), `OL_FOG=0`은 끔 |
 | `OL_FOG_COLOR=<r>,<g>,<b>` | 안개 색 (`0..1`) |
-| `OL_TEXTURE_PACK_MIX=0..1` | 텍스처 팩에서 업스케일 디테일이 원본 위에 보이는 정도 |
+| `OL_TEXTURE_PACK_MIX=0..1` | 텍스처 팩의 그림이 원본 대신 보이는 정도 (`0`은 원본) |
 | `OL_DUMP_TEXTURES=1` | 레벨의 원본 타일을 `texture/original/`에 저장하고 종료 |
 | `GALLIUM_DRIVER=llvmpipe` | (WSL, Mesa) 소프트웨어 렌더링 — **자동 테스트는 반드시 이것으로 돌립니다(5장)** |
 
 - **`--give`와 세이브**: 아이템은 라라가 처음 업데이트될 때 들어갑니다(`Lara::update`, [lara.h](../src/lara.h)). 타이틀 레벨에는 라라가 없으므로, 레벨 없이 실행해 메뉴에서 세이브(체크포인트 포함)를 불러오면 세이브가 인벤토리를 복원한 뒤 아이템이 들어옵니다. 사용자의 세이브에 퀘스트 아이템이 빠져 진행이 막혔을 때는 세이브 파일을 고치지 말고 이 방법을 먼저 안내합니다(예: 바르캉 수도원의 세라프 `OpenLara.exe --give=PUZZLE_4`).
 - Linux(SDL2) 릴리즈 빌드에는 `--pos`, `--give`, `--activate`가 없습니다(`--load`/`-s`는 있음). 디버그 빌드(`build_debug.sh`)에는 있습니다. 자동 테스트는 임시 환경 변수 훅으로 시작 위치를 줍니다(5장).
 - **사용자의 세이브 위치에서 재현**: 세이브를 스크래치 폴더에 복사하고 `HOME`을 그 폴더로 바꿔 `--load`로 실행합니다. 메뉴 조작이나 `LOADCP` 훅 없이 세이브 위치에서 바로 시작합니다.
-- 세이브와 설정, 스크린샷: Windows `%APPDATA%\OpenLara\tr1`, `tr2`; Linux `~/.openlara/tr1`, `tr2`; macOS `~/Library/Application Support/OpenLara/tr1`, `tr2`.
+- 세이브와 설정, 스크린샷: Windows `%APPDATA%\OpenLara\tr1`, `tr2`, `tr3`; Linux `~/.openlara/tr1`, `tr2`, `tr3`; macOS `~/Library/Application Support/OpenLara/tr1`, `tr2`, `tr3`.
 - 키: `F` FPS 표시(조작 키 미바인딩 시; 디버그 플립맵은 `Shift+F`), `F12` 스크린샷(세이브 폴더에 `screenshot_NNNN.jpg`, 저장한 경로는 로그에 남음).
 - **`F11` 위치·아이템 표시**(토글, 모든 빌드): 레벨 파일, 방·좌표·각도·체력, 인벤토리(권총 제외)를 화면 왼쪽 위에 매 프레임 표시합니다(`Level::stateInfo`, `UI::renderHelp`). 켤 때마다 그 자리에서 시작하는 실행 줄(`<레벨> --pos=… --give=이름:N,…`)을 로그(`info: …`)와 세이브 폴더의 `positions.txt`에 덧붙입니다(영상·컷신 중 무시). 문·적·플립맵 같은 레벨 상태와 매달림·수영 같은 자세는 담지 않으므로, 그것까지 필요하면 세이브와 `--load`를 씁니다. 글꼴에 밑줄이 없어 화면에서는 `KEY ITEM 2`처럼 공백으로 보입니다.
 - `F11`은 그래픽 상태도 표시합니다: 창 크기, 해상도 배율과 실제 렌더링 크기, 품질 4종, 얼룩, 안개, 수직 동기화. 그 아래는 **GPU 시간**(ms)으로, 합계와 부분별(Scene, Water, Effects, Shadow, Reflection, Ambient, UI) 30프레임 평균입니다. `Level::renderPrepare`와 `Level::renderView`의 `GPU_PART(...)`가 부분의 시작을 표시하고, `GAPI::GpuTimer`(`gapi/gl.h`)가 `GL_TIME_ELAPSED` 쿼리로 잽니다. 결과는 몇 프레임 뒤에 읽으므로 게임이 기다리지 않습니다. `F11`이 켜져 있을 때만, 데스크톱 OpenGL 빌드(Windows, SDL2 `gl` 디버그)에서만 재며 다른 빌드에는 이 줄이 나오지 않습니다. 부하가 낮으면 GPU가 클럭을 낮추므로, 두 설정은 바뀌지 않은 부분(Shadow, Reflection)의 시간이 같을 때만 비교합니다.
@@ -132,6 +132,8 @@ OpenLara.exe data/venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2
 | 난파선 갑판의 경사 구덩이 (미끄러져 턱 위로 빠져나옴) | `deck.tr2 --pos=84,30619,1905,29595,90` |
 | 부유섬 원반 발사기 60 (방 73의 1회성 트리거 칸, 발사기 60·82를 켬) | `floating.tr2 --pos=73,38400,-2560,64000,0` (세이브에서는 `--load --activate=60`) |
 | 베니스 (README 예시) | `venice.tr2 --pos=73,37376,3840,18944,0 --give=KEY_ITEM_2` |
+| TR3 사원 유적 (시바, 함정) | `data/TEMPLE.TR2` (macOS/Windows CLI는 `--level=` 없이 `.tr2` 경로를 위치 인자로 전달) |
+| TR3 갠지스 강 (쿼드바이크·독수리) | `data/QUADCHAS.TR2` |
 
 - 해상 플랫폼(`rig.tr2`)의 점프 후 잡기 확인 위치: 방 22의 `(28772, -5376, 73393)`에서 서쪽을 보고 선 자리. 방 23의 턱(`y = -6912`)까지 한 칸짜리 해치를 건너뛰며, 점프 정점에서 손이 턱보다 `5`만큼만 높아 점프 수치가 조금만 달라도 실패합니다.
 - 저택 엔딩은 숨어 있는 적도 남은 적으로 세므로 레벨을 끝까지 진행해야 합니다. 하네스에서는 적을 모두 죽이는 임시 훅으로 확인했습니다.
@@ -328,6 +330,49 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 
 | 사례 | 원인 | 유의사항 | 커밋 |
 |---|---|---|---|
+| TR3 집라인: 손잡이가 먼저 내려가고 라라는 허공에 몇 초 매달렸다가 출발 | TR2 번호(잡기 215, 놓기 217)를 그대로 써서, TR3에서는 215가 타는 동작(상태 70)이라 잡기 없이 매달린 채 손잡이의 잡기(65프레임)가 끝나길 기다림. 217은 웅크리기 | TR3 집라인 묶음은 TR2보다 하나 앞(잡기 214·타기 215·놓기 216, `animZiplineGrab`·`animZiplineFall`). 다른 TR2 번호를 TR3에 쓸 때도 그 레벨의 애니메이션 상태를 확인 | `c96a3be` |
+| TR3 얇은 턱(앞 천장이 낮은 턱) 잡기: 몽키바 매달림 자세로 굳어 움직이지 못할 수 있음 | TR2 흔들기 번호 150을 그대로 써서, TR3에서는 150이 몽키바 매달림 상태(75)로 끝나는 느린 흔들기(155프레임)인데 75 상태를 처리하는 코드가 없었음. TR3에는 TR2의 빠른 흔들기가 없음(TRX 목록의 330은 TRX가 넣은 것) | TR3 원작(`Lara_TestHangSwingIn`): 한 칸(256) 앞 발 높이에서 바닥이 발보다 아래, 천장이 400 넘게 위, 그리고 `y - 천장 - 819 > -72`일 때만 150, 아니면 보통 잡기 96. 75 상태는 몽키바가 없으면 턱 매달림처럼 처리(`isHangState`). 150에서는 정해진 프레임에만 올라가기, 234에서는 좌우 이동도 됨. 애니메이션 번호를 TR3에 쓸 때는 `catalog_lara_anims.csv`(TRX)와 레벨 데이터로 확인 | `dbea476` |
+| TR3 낮은 틈(기어가기 공간) 턱: 매달려서 앞을 눌러도 올라가지 못함, 기어가다 뒤로 내려가 매달리지도 못함 | 상태 87(매달림→웅크림)·88(기어가기→매달림)은 정의만 있고 그리로 넘어가는 코드가 없었음 | TRX `col/climb.c`·`col/crouch.c`: 87은 매달림에서 앞 또는 웅크리기, 턱이 발 위 650~850, 앞·좌우의 틈이 키−256(506) 이상, 정적 메시 없음. 앞은 일어설 높이면 보통 올라가기가 먼저. 88은 기어가기 대기에서 뒤+액션, 뒤 바닥이 768 넘게 낮고 천장·정적 메시가 막지 않을 때: 축에 맞추고 턱 끝에서 225. 302(끝 프레임)는 한 프레임 반복이라 코드가 턱을 잡음(없으면 떨어짐). 87·88 동안은 애니메이션 명령이 옮기므로 `STAND_HANG`(올라가기처럼). 87이 끝난 첫 프레임은 아직 매달림 스탠드라 `keepDucked`를 그때도 계산해야 낮은 틈에서 일어서지 않음 | `5c8ed2b` |
+| TR3 웅크리거나 기어가다 멈춘 자세에서 아이템을 줍지 못함 | `checkInteraction`이 서기·물 위·밀기 준비 자세만 통과시킴. 또 아이템을 가져가는 프레임이 40으로 고정이라 40프레임(0~39)짜리 웅크려 줍기(291)에서는 가져가지 못했을 것 | TRX `objects/general/pickup.c`: 같은 상자(±256, z −256..100)로 판단. 원작은 기어가기 대기에서 액션이면 먼저 웅크리고(상태 71) 웅크려 줍기(291), 가져가는 프레임은 20(기어가며 줍기 292도 20). 판단 코드 앞의 조건만 보고 "된다"고 하지 말고 실제로 주워 봄(하네스: 아이템 앞에 놓고 입력 주입) | `ecc0ab1` |
+| TR3 몽키 스윙(천장 매달려 이동) | `controller.h`에서 `FloorData::MONKEY`가 무시되고 있었고, `STATE_MONKEY_HANG`(75)이 얇은 턱 스윙인과 공용이며, `getStateAir`가 앞 벽이 없을 때 조기 반환함 | `FloorData::MONKEY`를 `FloorInfo::monkey`로 파싱(`sBelow`·`sAbove` 모두); 얇은 턱 매달림(`isHangState`: `!onMonkey`)과 천장 몽키 스윙(`inMonkey()`) 분리; `c.side != Collision::FRONT`여도 `testMonkeyGrab()` 실행; 높이는 234번 0프레임 `box.min().y` 기반 `ceiling + getMonkeyHangOffset()`에 맞춤; 낙하 시 `canSetState(STATE_FALL)` 확인 후 `ANIM_FALL_HANG` 폴백 | `6cf4e41` |
+| TR3 몽키 스윙: 카메라가 라라 바로 뒤에 붙어 주변이 보이지 않음 | 카메라는 라라 키의 3/4 지점에서 256 위를 바라봄. 손이 천장에 닿아 있으면 이 점이 천장 속이 되어, 거기서 뒤로 물러나는 거리가 잘림: 설정값 1536 중 837(중간값). 거리만 늘려서는 변화 없음 | `Lara::isUnderCeiling()`인 동안 `Camera::getViewPoint()`가 256을 더하지 않음(원작의 추적 카메라에는 이 값이 없음). 옆 이동과 회전은 10° 아래에서 봄. 15개 레벨 1,320곳에서 잡기·대기·전진·옆 이동·회전·놓기 시험(거리 중간값): 대기 626 → 1528, 전진 796 → 1574, 옆 이동 965 → 1535, 회전 964 → 1534, 카메라가 벽 속에 들어간 경우 없음. 따르지 않은 점: 원작은 대기 때 60°, 전진 때 10° 위에서 보는데, 천장에 막혀 카메라가 다시 가까워짐 | `a457f57` |
+| TR3 비상등이 흰빛으로 깜박이기만 하고 소리, 경광등, 회전하는 빛이 없음(*Crash Site*, (52736, -256, 50688)의 스위치). 다른 TR3 조명도 종류가 뒤바뀜 | `DynamicLight`가 추측으로 만들어짐: `LIGHT_1`은 단순 점멸, `LIGHT_2`(깜박이는 전등)와 `LIGHT_4`(맥동하는 주황색 빛)가 서로 바뀌고 `LIGHT_5`는 붉은빛. `getModelIndex()`가 이 물체들의 모델을 모두 숨김 | 원작의 `objlight.cpp`대로 구현. `LIGHT_1`은 프레임당 16° 회전하고 32프레임마다 경보음(208번)을 내며, 비추는 벽과 등 주변을 밝힘. 방 하나에는 동적 빛이 하나만 보이므로 벽의 빛이 우선. 모델은 이 등만 보임. *Area 51*에서는 레이저에 닿을 때(`SecurityLaser::triggerSecurityAlarm()`) 켜지고 1,800프레임 뒤 꺼짐. `LIGHT_2`, `LIGHT_4`, `LIGHT_5`(64프레임 중 3프레임 흰빛)도 원작대로. 13개 레벨에 놓인 조명 전부 확인 | `2d8e43d` |
+| TR3 *Crash Site*: 랩터 생성기가 움직이지 않는 랩터 한 마리만 내보내고 멈춤 | `activate()` 전에 랩터를 활성 상태로 표시해 활성화가 무시되었고, 그 랩터가 계속 빈자리로 취급됨. 트리거의 타이머는 여기서 내보낼 랩터 수인데 초 단위 시간으로 줄어듦 | `activate()` 전에 목록에서 뺄 것(`deactivate(true)`). 타이머가 개수인 객체에서는 `isActive()`를 부르지 말 것. 이전 세이브에서 이미 소진된 생성기는 그대로임 | `0b9d728` |
+| TR3 *Madubu Gorge*: 급류에 빠지면 라라 몸에 불이 붙음 | 급류 바닥도 용암 기능을 쓰고, 실제 효과는 레벨 스크립트가 정함(tomb3의 `GF_DeathTile`: 용암·급류·전기) | `RAPIDS`에서는 `TR::Level::getDeathTile()`이 `HIT_RAPIDS`를 돌려줌(탈것 모델의 25번 애니메이션). 불투명한 수면에 라라가 다 가려져서 원작의 384 대신 128만 가라앉힘. `NEVADA`, `OFFICE`, `AREA51`에서는 `HIT_ELECTRIC`을 돌려주며 전기 울타리도 이것을 씀(`electric_fx.h`). `HIT_LIGHTNING`은 때린 객체를 무조건 TR1의 `Lightning`으로 여겨 울타리의 엉뚱한 메모리를 읽었으므로 이제 종류를 확인함 | - |
+| TR3 *Madubu Gorge*: 급류와 잔잔한 물 사이에 용암 띠가 보임(물 품질 높음) | 바닥에 용암 기능이 있는 물 섹터는 모두 수면을 용암으로 그리는데(`initLava`) 급류 바닥도 같은 기능을 씀 | `getDeathTile()`을 `TR::Level`로 옮기고, 죽는 바닥이 용암이 아닌 레벨에서는 `isLavaFloor`가 false. `RAPIDS`의 물방 11곳이 해당했고 TR3의 다른 레벨에는 없음 | - |
+| TR3 도마뱀 인간(`RAPIDS`, `TRIBOSS`)이 라라 아래에서 맴돌고 가스가 체력을 깎음 | `LizardMan`의 단차가 걷는 적의 값(256)이고 오르기가 없었음. 원작은 단차 1024에 `CreatureVault`를 쓰고, 가스는 350 안에서 틱마다 독을 4 더하는 불꽃임 | `stepHeight`/`dropHeight` 1024, 애니메이션 27..30으로 `vaultTo`. `LizardMan::Cloud`가 20틱 날아가며 `addPoison`을 부름. `aimGas`가 제자리에서 라라 쪽으로 돌림(`turn()`은 속도가 0이면 돌지 않아 가스가 빗나갔음). 독이 256이면 가스를 쓰지 않으나, 라라의 박스가 적에게 막힌 곳이면 계속 씀(`canGas`) | - |
+| TR3 `TRIBOSS`: 푸나가 소환한 도마뱀 인간이 멈춰 있음 | `summonLizardMan`이 `activate()` 전에 `flags.state`를 활성으로 두어 `activate()`가 바로 돌아가고, 활성 컨트롤러 목록에 들어가지 못했음. `flags.active`도 없었는데, 이것이 없으면 `Character::update`가 아무것도 움직이지 않음. 소환 여부는 세이브에 남지 않는 static에 있었음 | `activate()` 전에는 `flags.active`만 설정. 푸나는 도마뱀 자체의 상태로 소환 여부를 판단하므로 불러온 뒤에도 맞음 | - |
+| TR3 `TRIBOSS`: 도마뱀 인간이 구덩이에서 제자리를 달리고 푸나가 계속 보호막 뒤에 머묾 | 가장자리 바닥이 대각선으로 나뉘어 한쪽 절반이 아래 방으로 뚫려 있음. 섹터의 박스는 양쪽을 모두 덮지만 아래 섹터에는 박스가 없어, `Enemy::canEnter`가 뚫린 절반으로 걸어가게 했고 생물이 빠져 아무 데도 못 감(시험 45초에 4회와 5회 추락, 수정 후 0회) | 아래 섹터에 박스가 없으면 `getFloorInfo`가 뚫린 절반에 `FloorInfo::hole`을 표시하고(`isSplitPortal`), `canEnter`가 땅을 걷는 생물을 막음. 이미 빠진 채 저장된 게임에서는 그대로 구덩이에 있으며 가장자리에서 쏘아 죽일 수 있음 | `64b7cbd` |
+| TR3 `TRIBOSS`: 불러온 뒤 라라가 다가갈 때까지 푸나가 공격하지 않고, 보호막을 쏘아도 표시가 없음 | 원작은 `bossdata`를 저장하지만 여기서는 `attackFlag`와 횟수가 사라졌음. `hit()`는 도탄만 만들었는데 원작은 맞은 곳 옆의 `TribeBossShield` 점을 밝힘 | `getSaveData`가 전투 상태를 `extra.monkey`에 저장. `Character::onDeflect`가 튕겨 낸 총알이 맞은 점을 받아 `Puna::lightShield`가 그 점과 주변 네 점을 밝히고(센 무기일수록 밝게) `renderShield`가 그림. 권총은 원작처럼 옅고 짧음. 푸나는 피를 흘리지 않음 | `57aca19` |
+| TR3 `TRIBOSS`: 푸나의 번개가 원작처럼 뚜렷하지 않고 흐릿함 | 흐린 연기 스프라이트 32개를 한 줄로 늘어놓았음. 원작의 `TriggerElectricBeam`은 8~24마디의 단색 띠 두 줄을 전기 점으로 꺾어 그리고, 마디마다 밝기가 무작위이며 틱마다 새로 만듦 | `Puna::setBeam`이 AI 틱에서 띠를 만들고 `renderBeam`이 `addDynQuadFX`로 그림. 소환 번개는 폭이 절반이고 손(14번 관절)에서 시작함. 가면의 전기(`TriggerTribeBossHeadElectricity`)는 라라의 감전과 함께 쓰는 `ElectricFX::addArc`로 그림. 띠의 검은 점은 llvmpipe에서만 보임(모든 꼭짓점의 텍스처 좌표가 같을 때의 비등방 필터) | `affc2e2` |
+| TR3 `ANTARC`: 라라가 보트에 타지 못함 | `mountBoat`가 TR2의 `LARA_BOAT` 모델을 찾았는데 TR3 레벨에는 없음. TR3는 레벨의 탈것 애니메이션을 모두 슬롯 11(`LARA_UPV`)에 둠 | TR3에서는 `LARA_UPV` 사용. `SpeedBoat::isRubber`가 `boat.cpp`의 속도(110, 느림 36, 빠름 185)를 쓰고 프로펠러(메시 2)를 돌림 | - |
+| TR3 `ANTARC`: 보트가 비스듬한 얼음벽을 뚫고 바닥으로 가라앉음 | `Level::getSector`가 칸의 기본 높이로 아래 방에 내려갔음. 삼각형으로 나뉜 칸에서는 그 높이가 물로 열린 쪽 절반보다 높을 수 있음. 물보다 5 위에 있는 보트가 벽 위치가 다른 물속 방으로 들어감 | `getSectorMaxFloor`와 `getSectorMinCeiling`(원작의 `GetMaximumFloor`, `GetMinimumCeiling`), TR3에만 적용. 21개 레벨의 약 3,800만 지점을 비교해 5만 2천 지점이 달라졌고 더 나빠진 지점은 없음 | - |
+| TR3: 카약에서 저장하면 불러온 뒤 라라가 익사 | 탑승 상태를 저장하지 않아 카약 자리에 서 있는 상태로 놓임 | 라라 저장 데이터의 `spec.kayak`에 엔티티 번호 + 1을 저장(이전 세이브는 0)하고 속도 칸에 카약의 속도·낙하·회전을 저장. 모든 아이템을 읽은 뒤 `Lara::restoreKayak`이 다시 태움. 다른 탈것은 불러오면 여전히 그 자리에 서 있음 | - |
+| TR3: 가시는 카약에 피해가 없고 고드름은 즉사 수준이며 악어가 카약의 라라를 묾 | 함정이 라라가 그 자리에 서 있는 것처럼 검사함. 원작은 `KayakToBaddieCollision`만 적용 | 카약에서는 `touchLara`가 아무것도 찾지 않고(`inKayak`), `Kayak::hitTraps`가 선체 상자와 그 둘레 256으로 틱마다 5를 깎음. `Alligator`는 닿았을 때만 한 번 물 때마다 한 번 피해를 주고, 탈것에 탄 라라는 물지 않음 | - |
+| TR3: 트리거 전까지 숨어 있어야 할 크리스탈과 가시가 처음부터 있음 | 생성자가 부르는 `activate()`가 `flags.invisible`을 지움 | 플래그를 되돌리고, 비트가 모두 켜지면 `update`가 나타나게 함(`flags.unused`: 크리스탈이 이미 나타남) | - |
+| TR3 *Madubu Gorge*: `KILL_ALL_TRIGGERS`가 아무 일도 안 함 | 빈 객체였음 | `KillAllTriggers`: 활성화된 적은 없애고 폭포, 불길, 칼날, 다트 발사기는 끔. `RAPIDS`에만 적용. `SHORE`, `TEMPLE`, `TRIBOSS`에도 있으나 원작은 활성 아이템을 모두 없애므로 시험 전까지 적용하지 않음 | - |
+| TR3: 보너스 레벨 `STPAUL`로 이어지지 않고, 그 레벨을 끝내면 게임이 멈춤 | `loadNextLevel()`이 마지막 레벨 `CHAMBER`에서 항상 타이틀로, `STPAUL`에서는 `level.id + 1`인 TR4 타이틀로 넘어감. 끝낸 레벨의 비밀도 남지 않았음: `saveGame(..., updateStats)`가 레벨 번호만 기록 | `isBonusLevelOpen()`이 레벨 시작 슬롯들의 비밀을 합산하며, 원작(`GameStats`)처럼 하나까지는 놓쳐도 됨. `STPAUL`은 타이틀로 감. 레벨 시작은 슬롯의 통계를 읽지 않으므로 다시 플레이할 때 되살아나지 않고, 레벨을 끝내면 새 값으로 바뀜. 하네스로 전체 레벨을 이어서 실행: 비밀 60개와 59개는 `STPAUL`, 58개는 타이틀로 가며 게임을 다시 켜도 같음 | `5a0cb50` |
+| TR3 *Thames Wharf*: 물속 통로의 프로펠러(`--pos=76,26088,-568,54585`)가 느려지지 않음 | 앞쪽 통로(76번 방)의 일회성 트리거가 끄는 구조. 원작 `PropellerControl`은 `IFL_INVISIBLE`이 있으면 끄는데, 그 이름은 원작에서 일회성 플래그를 뜻함. `TR3Fan`은 다른 플래그인 `flags.invisible`을 검사 | TR2의 `TrapPropeller`처럼 `flags.once`를 검사. 꺼진 뒤에도 이 둘은 3/8 속도로 계속 돌지만(상태 1의 애니메이션이 반복됨) 해가 없고, `TOWER`와 `CHAMBER`의 것은 완전히 멈춤 | `b932791` |
+| TR3 *Thames Wharf*: 청소 로봇과 옮기는 중인 블록이 서로 통과함 | 움직이는 블록은 자기 자리의 바닥을 낮추므로 로봇에게 빈 칸으로 보임. 원작은 블록과 로봇이 쓰는 칸을 `FLOOR_INFO::stopper`로 표시함 | `Controller::isTaken()`이 블록과 로봇이 쓰는 칸(`isTaking`)을 위치로 판단하므로 따로 저장할 것이 없음. `Block::doMove()`와 `CleanerRobot::isFree()`가 이를 검사 | `ca7027e` |
+| TR3 *Thames Wharf*: 유리 덮개 너머로 버튼이 눌림(70번 방, 덮개 79 아래의 버튼 78) | 움직이는 장식물(`ANIMATING_1`~`6`)에 충돌이 없었음. 원작은 `ObjectCollision`을 씀 | `AnimatingObject::isCollider()`와 `Lara::pushOutOf()`. 원작처럼 라라와 장식물의 높이를 비교하므로, 머리 위로 열린 덮개는 막지 않음 | `565ba54` |
+| TR3: 라라의 발소리가 거의 들리지 않음 | TR1용 음량 곡선은 작은 소리일수록 더 많이 줄임(효과음 15/20에서 발소리는 원작보다 8dB, 진흙은 15dB 작음). 거리도 카메라에서부터 8칸을 기준으로 줄였음 | `Sound::TR3`: `getGain()`은 원작의 `CalcVolume`(바닥에서 최대까지 24dB, 끝부분은 서서히 사라지게 함), `getFallOff()`는 원작 `SoundEffect`의 거리 감쇠로 소리마다의 범위를 쓰고 카메라 앞쪽 지점에서 들음 | `23a927e` |
+| TR3 *Madubu Gorge*: 노를 저어도 카약에 속도가 안 붙고 급류에도 거의 안 떠내려감 | `updateKayak`이 애니메이션 프레임을 자기 자신과 비교해 노 젓기가 한 번도 인정되지 않음. `applyCurrent`는 싱크 속도에 64를 곱했는데 원작은 1024. 속도가 붙자 카약이 벽에 파고들고 바닥 없는 섹터의 높이로 튀어 오름(중심점만 검사). 라라가 앉은 높이가 바닥 높이와 같아지면 즉사 바닥 판정이 남 | `Kayak::trackFrame`/`passedFrame`이 두 업데이트 사이의 프레임을 기억하고, 노 젓기와 조향은 tomb3의 `KayakUserInput`을 따름. `Kayak::step`은 `KayakToBackground`를 옮긴 것으로 선체 8점을 검사해 `doShift`로 벽에서 밀어냄. 카약에서는 `checkTrigger`가 즉사 바닥을 건너뜀. 노는 `LARA_UPV` 모델의 오른손에 붙어 있어, `Kayak::paddle`인 동안 `Lara::render`가 라라의 손 대신 그 손을 그리고 다리를 숨김 | - |
+| TR3 *Madubu Gorge*: 노에 날이 없고 자루만 보임 | 날은 투명 텍스처로 오려낸 면임. 라라 몸에는 그런 면이 없어 투명 단계에서 라라를 통째로 건너뛰었고, 손에 든 것까지 함께 빠짐 | 어떤 단계에서 그릴 것이 있는지는 자기 모델의 형상이 아니라 `Controller::hasGeometry()`로 확인할 것. 모델과 `layers` 말고 따로 그리는 것은 재정의에 추가(`Lara::hasGeometry`) | `a2c358b` |
+| TR3 *Madubu Gorge*: 카약으로 급류에서 떨어져도 체력이 줄지 않음 | `Kayak::step`이 `trueWater`를 요구했으나, 급류는 대부분 물 방이 아니라 물 그림을 입힌 바닥임. 원작 `KayakControl`은 어떤 표면이든 받음 | 물과 바닥 모두 (낙하 속도 - 160) * 8. 물결만 진짜 물에서 만듦. 벽에 부딪히면 속도만 줄고 체력은 그대로인 것이 원작 동작임 | `8f3a4ef` |
+| TR3 *Madubu Gorge*: 천장에서 웅덩이로 떨어지는 물줄기에 물보라가 없음 | `WATERFALL` 아이템이 아니라 방의 면으로 된 물줄기임. 원작은 아이템에서만 물안개를 만들므로 원작에도 없음. `RapidsMist`는 웅덩이 수면을 제외하므로 물줄기 아래쪽 변이 물가로 처리되었음. 이런 변이 방 7곳에 52개 | `addPoolCrests`가 폭포 아래의 웅덩이를 찾아(`isOverPool`) 그 변을 물마루로 바꿈: 얇은 띠와 면마다 물보라 4개, 반투명 폭포는 양쪽으로 퍼짐. 어두운 방에서 보이지 않아 밝기에 하한을 둠(`RAPIDS_POOL_LIGHT`). 폭포 뒤의 벽에 잘리지 않도록 물보라는 화면 위치를 유지한 채 시점 쪽으로 당겨 그림. `updateDrops`가 그 변을 따라 수면 시뮬레이션에 물방울을 떨어뜨려 물결이 웅덩이로 퍼짐(틱마다 최대 4개, 10섹터 안의 폭포만). 물 품질 높음에서만 동작 | `a9587a2` |
+| TR3 *Madubu Gorge*: 같은 방의 물기둥이 줄무늬 없이 회색 안개처럼 보임 | `initAcross`는 폭포의 가로 위치(`Point::across`)를 모든 면의 변에 맞춰 구함. 기둥은 면이 한 바퀴 이어져 각 점이 양쪽으로 당겨지므로 어디서나 같은 값이 됨 | 맞춘 폭이 실제의 절반보다 작은 폭포(이 기둥은 0.24, 나머지는 0.95 이상)는 비스듬한 투영 x + 0.75 z를 씀. 정점에 담을 수 있는 값이 65534까지라 폭포의 한 점을 기준으로 함. 반투명 폭포의 아래쪽은 밝기에 하한을 두고(`RAPIDS_POOL_FALL`) 위쪽은 이어지는 물의 밝기를 유지 | `a9587a2` |
+| TR3 랩터·콤피가 죽음 첫 프레임에서 멈춤 | `getStateDeath`가 `state == STATE_DEATH`로 판정했지만 레벨 데이터의 죽음 애니메이션은 다른 상태값(콤피 6번은 0, 랩터 9·10번)이라 매 프레임 죽음 애니메이션을 다시 시작함. 원작은 `current_anim_state`를 직접 지정 | **애니메이션 번호**로 판정(`Cobra`와 같음). 상태값에 기대기 전에 레벨별로 적의 죽음 애니메이션 상태를 덤프해 확인(나머지 TR3 적은 일치 확인) | `9639ab3`, `4b669f0` |
+| TR3 생물이 약 30배 느리게 회전(라라를 지나쳐 달리거나 맴돎) | 원작 `maximum_turn`은 TR 각도 단위의 프레임당 값(`546` = 프레임당 3°), `turn()`은 초당 라디안 | 프레임당 각도에 30을 곱함(`N * DEG2RAD * 30`) | `3c71565` |
+| TR3 랩터가 지나갈 수 없는 틈으로 계속 달림 | 원작 추적에 대안 없음 | 선택 기능 `Enemy::detours`: 3초간 경유점에 가까워지지 못하면 같은 zone에서 2048~8192 떨어지고 라라에게서 더 먼, 막힌 박스를 지나지 않는 박스로 최대 5초 우회 | `e659ec3` |
+| 랩터가 모두 죽은 뒤 TR3 병사에서 비정상 종료 | `ArmySMG::chooseTarget`이 대상을 반환하지 않음 | 라라를 대상으로 두되 병사가 라라에게 맞기 전까지는 공격하지 않음(`hasEnemy`), 원작 `ArmySMGControl`과 같음 | `3259e95` |
+| TR3 T-Rex가 라라 앞에서 끝없이 킁킁댐 | 루프 첫 프레임에 정한 다음 동작을 이후 프레임에서 상태를 반환해 덮어씀 | 원작처럼 루프 동안 정한 동작 유지(`sniffNext`) | `159c269` |
+| TR3 라라가 풀밭에서 자갈 소리로 걷고 기본 발소리가 없음 | 발걸음 사운드 명령(`SFX_LARA_FEET`, 0)을 순서가 어긋난 재질 표의 소리로 바꿔치기했고(풀 → 290 자갈), 발걸음 이펙트 32는 무시함 | `AddFootprint`처럼 기본 발소리는 그대로 두고, 이펙트 32에서 발 아래 바닥의 `288 + footsounds[재질]`을 재생(`0x4000` = 왼발), 재질 5·6·9·11은 소리 없음. 사운드 번호는 tomb3 `sound.h`로 확인 | `3d49a20` |
+| TR3 음악 트리거 위에서 움직일 때마다 짧은 음악("빠밤")이 다시 나옴 | TR2·TR3는 트리거 비트가 하나라도 켜져 있으면 트랙을 재생해, 곡이 끝나 배경음으로 돌아가면 트리거가 다시 시작함 | TR3 `TriggerNormalCDTrack`: 트랙 플래그에 트리거의 코드 비트(one-shot 포함)가 모두 있으면 트리거 종류와 상관없이 건너뜀. 배경음 트랙은 따로 처리 | `71650ec` |
+| TR3 *Coastal Village* 가시 구덩이가 위험하지 않음 | 바닥 가시가 활성화 비트가 모두 켜졌을 때만 움직임. 레벨이 켜진 채로 시작해 로드 시 반전 상태(비트 없음)가 되므로, 첫 프레임에 머물러 구덩이 바닥 밑에 묻혀 있었음 | `SpikeControl`이 `TriggerActive`를 쓰듯 `isActive()`로 판단. 활성화 비트를 `ACTIVE`와 직접 비교하지 말 것(가시 애니메이션은 한 번 솟고 마지막 프레임에 머묾) | `e4ab8e9` |
+| TR3 Crash Site 어두운 랩터 굴에 검은 방패가 서 있음 | 랩터 출현 지점은 레벨에 자리표시 모델이 있는데, 원작은 그리지 않음(`DrawDummyItem`). 말벌 출현 지점, 지진도 같음 | 이런 객체를 `TR::Entity::isDummy`에 모아(다트 발사기 포함) `renderEntity`에서 건너뜀. 객체마다 `render`를 재정의하지 말 것 | `d340336` |
+| TR3 *Crash Site*: 열쇠를 얻은 뒤 스위치 3개 방에 갇힘 | 문을 닫은 일회성 트리거가 스위치에 대해서도 문을 소진시킴(`flags.once`) | TR3는 객체의 일회성 스위치와 안티트리거를 따로 소진: `Controller::onceSpent`(`ONCE_SWITCH`, `ONCE_ANTI`). 나머지 트리거는 `flags.once` | `0aa183f` |
+| TR3 *Crash Site*: 출구 벽이 부서지지 않음 | 폭발이 벽(과 매달린 랩터)을 활성 객체 목록(`Controller::first`)에서 찾았는데, 깨지지 않은 창문은 활성 상태가 아님 | 비활성으로 기다리는 객체는 레벨의 엔티티(`entitiesBaseCount`)에서 찾을 것 | `499451e` |
+| TR3: 고정 대포에서 내릴 수 없음 | 내리는 애니메이션이 타는 애니메이션으로 이어져 `animation.isEnded`가 잡히지 않음 | 다음 애니메이션이 있으면 `isEnded`와 함께 상태를 벗어났는지(`STATE_GETOFF`)도 검사 | `499451e` |
 | 가면 깡패가 죽은 뒤 절반은 서 있음 | 두 번째 사망 애니메이션이 별도 상태(`13`)라 계속 재시작 | 사망·특수 애니메이션의 상태 번호를 모두 확인 | `b56cf26` |
 | 두 번째 TR2 공이 굴러가지 않음 | 정지 포즈가 이미 굴림 상태 | 상태가 아니라 애니메이션 속도로 이동 | `d4350e4` |
 | 쥐가 대기 상태를 잃음 | 예약 상태를 도달 전에 덮어씀 | `nextState`는 도달할 때까지 유지 | `5db6f85` |
@@ -355,6 +400,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | TR2 에어록: 바퀴만 먼저 뒤로 빠지고 바퀴 없는 문짝이 라라가 손을 뗄 때까지 남음 | TR2 에어록과 TR3 바퀴가 한 타입(`WHEEL_KNOB`)이라 TR3 수정이 에어록 문까지 늦춤 | 원작처럼 두 타입으로 분리: `AIRLOCK_SWITCH`(`O_SWITCH_TYPE_AIRLOCK`, 바퀴가 첫 상태를 벗어날 때 발동)와 `WHEEL_SWITCH`(`O_SWITCH_TYPE_WHEEL`, 일반 스위치처럼 발동). 공유 타입이 원작에서 어떤 오브젝트인지 TRX로 확인할 것 | `874dd4e` |
 | 불이 바닥 너머나 라라 머리 위 멀리서 피해를 줌 (TR3 *Coastal Village* 선반 아래 바닥 불) | 라라 몸 상자에 구(또는 솟는 불꽃)를 충돌 검사 | 모든 불이 `Controller::nearPoint`(원작 `Lara_IsNearItem`) 사용: 가로 거리, 그리고 불이 라라 상자 위끝~발밑 100 사이. 피해·점화는 원작 수치로 프레임 단위(TRX `flame.c`, `missile.c`, `ember.c`) | |
 | TR2 열쇠가 구멍 옆으로 어긋나 보임 (*Wreck of the Maria Doria*, 아래로 58, 벽 앞으로 95) | `KeyItemInv::updatePose()`는 관절 계산이 끝났다는 표시로 `Core::stats.frame`을 적는데, `2fe0167`부터 `updateJoints()`는 `Core::stats.frameIndex`를 비교함. 그래서 다시 계산하며 인벤토리 모델의 프레임이 더해짐 | `jointsFrame`에 `stats.frameIndex`를 적음. `joints`를 직접 채우는 코드는 모두 이래야 함. 열쇠 모델이 있는 TR2 구멍 30곳이 모두 어긋났고, 지금은 `initPose()`의 위치와 일치 | `b86d448` |
+| TR3 급류와 폭포가 갈라진 돌처럼 보이고 면을 따라 검은 점선이 생김 | 노멀맵(표면 요철)은 텍스처에서 만들어짐. 물의 어두운 줄무늬가 홈이 되고, 텍스처 가장자리에서 요철이 두드러짐 | `renderRoomGeometry`가 TR3의 애니메이션 면을 요철 0으로 그림. TR1·TR2는 그대로 | `2904aa7` |
 
 ### 8.4 AI
 
@@ -410,7 +456,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 
 | 사례 | 유의사항 | 커밋 |
 |---|---|---|
-| 보트·집라인·스노모빌 탑승 중 세이브 | 탑승은 저장하지 않고 로드하면 내림 | `ef7d117`, `ddc0ed9`, `7eea17e` |
+| 보트·집라인·스노모빌 탑승 중 세이브 | 탑승은 저장하지 않고 로드하면 내림 (TR3의 카약·광산 수레·수중 추진기는 탄 상태를 저장) | `ef7d117`, `ddc0ed9`, `7eea17e` |
 | 실행 중에 생기는 객체 (넘겨받은 무장 스노모빌) | 동적 엔티티도 `getSaveData`가 참이면 저장·재생성됨. 넘겨준 쪽(운전자)은 `flags.unused` 비트로 중복 생성 방지 | `413c120` |
 | 플립 상태 | 로드 시 `flipMap()`을 다시 호출함 → 플립에 걸린 처리도 로드 때 실행됨을 이용 | `272f246` |
 | TR1·TR2 세이브 충돌 | 게임별 폴더(`tr1/`, `tr2/`)에 저장 | `711fd13` |
@@ -418,6 +464,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | 불러온 뒤 적이 라라에게 오지 않음 | `targetBox`는 저장되지만 `path`는 저장되지 않음 → 경로가 없고 목표 박스가 있으면 다시 찾음 | `dd81120` |
 | Windows에서 공격하는 적이 경로를 따라가지 않고 벽으로 달림(TR3 `SEWER`: 펑크 58이 70144,1024,32870에 멈춰 `AI_AMBUSH` 67에 가지 못함. 그곳의 heavy 트리거가 플립맵 2를 켜야 28번 방의 `FLIPOFF` 2가 작동하므로, 플립된 방인 86번 방의 승차권 게이트가 열린 채로 남음) | `Enemy::think()`의 지역 변수 `int box`가 멤버를 가렸고 `MOOD_ATTACK`에서는 값이 없었음. MSVC 빌드에서는 이전 틱의 목표 박스가 남아 `box == targetBox`가 참이 되고 웨이포인트가 목표 자체가 됨. clang·gcc 빌드에서는 나타나지 않았고 UBSan도 알리지 않음. → 지역 변수는 `newBox`, `box`는 멤버. 56개 레벨에서 걷는 적이 30초 안에 라라에게 도달한 비율(MSVC의 값 → 멤버): TR1 57 → 61%, TR2 35 → 47%, TR3 28 → 43% | `2d96290` |
 | 새 상태 추가 | 세이브 구조(`SaveEntity`, `SaveState`)를 바꾸면 기존 세이브 호환을 먼저 검토 | - |
+| TR3의 일회성 스위치·안티트리거 (`onceSpent`) | 레벨 원래 엔티티의 `SaveEntity.type`(항상 0이던 값)에 저장. 세이브 크기가 그대로라 예전 세이브도 불러와짐 | `0aa183f` |
 
 ### 8.6 데이터·플랫폼
 
@@ -438,13 +485,23 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | 반복 효과음이 멈추지 않음(얼음 궁전 큰 그릇 등 10곳) | 반복 샘플(TR1 mode 2, TR2 mode 3)은 `LOOP \| UNIQUE`로 `&pos` 기준 채널을 만듦 → 소리를 더 틀지 않을 때(상태 변화·비활성화·소멸자) `Sound::stop(id, &pos)`로 자기 채널만 정지 (사라지는 화염 줄기는 `LOOP` 비트 제거) | `a589a54` |
 | 매 프레임 트는 소리의 할당 | `Level::playSound`가 샘플 `Stream`을 먼저 만들던 문제 → `Sound::playAgain()`으로 재생 중인 채널을 먼저 찾고 없을 때만 생성(정지 대기 채널 제외) | `a589a54` |
 | 얼음 아래 얇은 공기층 | 얼음 궁전 방 29 위의 방 18은 높이 256짜리 공기 방이라 떠올라 숨 쉴 수 있음(원작 규칙과 동일) | - |
+| TR3 비·눈(날씨 효과) | 원작처럼 바람 플래그 방의 바닥~천장 사이에만, 물·실내에서 소멸(TRX `fx/weather.c`). 낙하 속도는 원작 그대로 틱당 `vel.y × 8`(16~23, 비의 틱은 1/60초, 아래 참고). 동적 스프라이트 배치는 6144 인덱스가 차면 그리므로 셰이더·텍스처 설정을 쿼드 추가 전에(`setupDynSprites`). 아틀라스의 `whiteFX`는 작은 쿼드에서 밉맵 번짐 → `Core::whiteTex`·자체 텍스처 사용. 스프라이트 셰이더는 알파 0.5 이하를 버리므로 부드러운 텍스처는 rgb로 밝기를 주고 알파 255. 빗줄기는 꼭짓점 색 그라데이션(위 투명→아래 연청)이어야 흰 선으로 안 보임. 눈의 스폰은 라라 주위 원 전체에 고르게(비는 시야 안에만, 아래 참고; 시야 쐐기로 하면 돌 때 양·속도가 달라 보임). 소프트웨어·휴대 GAPI와 float/half 텍스처 없는 GPU는 강제로 끔. 비용 약 0.07 ms/프레임 | `03ff51c` |
+| TR3: 비가 느린 눈처럼 보임 | 낙하 속도는 원작과 같지만, 최대 60개(원작 256개)를 틱 사이까지 보간해 그려 한 방울씩 눈으로 따라가게 되고 가까운 빗줄기는 굵었음. → `WEATHER_RAIN_TICK`을 1/60초로: 속도와 생성량이 함께 두 배라 개수는 그대로이고, 틱당 이동은 전과 같아(바닥 두께 256 미만) 바닥을 뚫지 않음. 굵기는 절반 정도, 끊겨 보이지 않게 최소 1픽셀. 지붕 아래의 비는 방의 플래그만 보는 원작 그대로(`ROOFS` 0번 방) | `b11af51` |
+| TR3: 라라가 돌 때 일부 빗방울이 사선으로 떨어짐 | 빗방울은 수직으로 떨어지지만 카메라가 라라 둘레를 초당 약 180도, 3000유닛으로 돎: 화면에서 라라 부근의 빗방울은 그대로이고 멀수록 옆으로 밀림(5000 이상에서 60도). 빗줄기 하나하나는 수직이라 스크린샷에는 안 보임. → `Weather::follow()`가 빗방울을 카메라의 이동·회전(yaw)만큼 함께 옮겨 화면에서 수직 유지(1~2도). 카메라 시야 안 4096까지만 내려 60개 대신 30개로 보이는 양은 비슷함. 벽이나 실내로 옮겨진 빗방울은 없앰. 협동 플레이와 VR은 사방에 내리고 옮기지 않음 | `b40d96c` |
+| TR3: 죽은 펑크의 횃불이 정지 화면처럼 남고 불빛도 꺼지지 않음(`SEWER` 37번 방), 화염방사병의 점화 불꽃도 같음 | 죽는 애니메이션이 끝나면 시체가 갱신 목록에서 빠져 마지막 불꽃이 다시는 움직이지 않고, `deactivate()` 뒤에 불린 `updateLight()`가 불빛을 다시 켜 놓음. → `CreatureTR3::update()`가 마지막 갱신에서 불빛을 끄고, 남은 불꽃이 다 사라질 때까지 시체를 목록에 둠(`burnout`). 원작의 불꽃도 스스로 타서 사라짐 | `21e78e4` |
+| TR3 폭포와 카약의 물(`water_fx.h`) | `Level`이 가진 풀 하나(물안개 256개, 물살 점 32쌍, 물보라 4개)를 `IGame::getWaterFX()`로 씀. `WATERFALL`은 모델이 없어 `render`가 불리지 않고, 엔티티 여유 슬롯은 128개뿐임. 30 Hz로 갱신하고 가산 패스에서 그림(반사 제외). 폭포 객체는 물이 흘러내리는 벽을 향함. 여기서는 수면이 깊이 버퍼에 있어 물안개 아래 절반이 잘리므로 최대 한 칸 카메라 쪽으로 당겨 그림. 소리(79)는 가장 가까운 폭포 하나만 반복 재생하고, 같은 소리의 레벨 음원이 네 칸 안에 있으면 내지 않음. TR3의 `ANIM_TEX_TIMESTEP`은 1/12초(60 Hz 틱 5개) | - |
+| TR3 급류의 물살과 물안개 (`rapids_mist.h`, `WATER_MIST`) | 원작에 없는 추가 효과. 물 품질 높음과 GL에서만(`Core::lavaShader()`), `getDeathTile()`이 `HIT_RAPIDS`인 레벨에서만 동작(`RAPIDS`뿐, 플립맵 뒤 다시 계산하되 환경광 프로브가 맵을 잠시 되돌릴 때는 제외: `init`은 PC에서도 15ms가 걸려 조명 높음의 프로브마다 2~12번 돌게 됨). `RapidsMist::init`은 애니메이션이 3프레임보다 많은 불투명 면(`isWater`)과 반투명 폭포(`initAdditive`: 가파른 면에 쓰인 8프레임 가산 텍스처, 나머지 가산 텍스처는 물 위의 빛)를 모음. 물속 방은 제외. 아래에 거품이 묻은 바위 강둑도 애니메이션이지만 3프레임임. 1,684면. **물**: 면마다 12 위에 사각형을 그려 텍스처를 가림. `rapidsWater`가 흐름 방향으로 늘인 노이즈로 물결 높이를 만들고(두 위상이 번갈아 나타남) 법선·거품·반짝임을 그 높이에서 얻음(흙빛 물색은 `rapidsWater`의 `deep`). 방향이 엇갈리는 곳에서는 흐름을 짧게 둠. 길이를 맞추면 소용돌이 얼룩이 생김. 노이즈가 월드 좌표를 써서 타일이 없음. **폭포**(normal.y < 0.6, `fallWater`): 폭포를 가로지르는 좌표와 y로 물줄기를 만들며, 초속 6~8칸으로 내려옴(게임 중력으로 4~6칸 떨어진 속도). 면마다 방향이 달라 `initAcross`가 모서리들의 최소제곱으로 폭포 전체에 이어지는 좌표를 구함(면의 법선으로 무늬를 펼치면 접힌 곳마다 끊어짐). `initClear`는 아래에 죽음의 바닥이 없으면(웅덩이) 맑은 물, 급류 위면 흙빛으로 정함. 여기서 그리는 반투명 폭포는 가산 패스에서 건너뜀(`MeshBuilder::hiddenTextures`). **흐름**: 비탈에서 얻고 48회 평균으로 평평한 물에 퍼뜨림. 꼭짓점은 공유하며, 주위 면의 각이 한 바퀴가 안 되면 물가로 봄(거품이 많고 안개 없음). **모서리**: `initEdges`가 면의 모서리마다 그 너머가 물인지, 폭포와 평평한 물이 만나는 곳(crest)인지, 물가인지 찾음. 셰이더는 모서리·꼭짓점의 종류와 면 안의 위치를 받아 거리를 잼(`rapidsEdges`). 물가에서는 물이 옅어져 밑에 있는 텍스처의 거품과 섞이고(폭포는 텍스처의 모양이 달라 0.8까지만), 꺾이는 곳에는 거품이 늘어남. 폭포의 윗선과 아랫선에는 카메라를 향한 물보라 띠를 두며 폭은 폭포 높이를 따름. **안개**: 물 위 24~284에 네 겹(그중 둘은 8블록 이내만)과 물보라. 흰 물에는 더할 수 없어 프리멀티플라이드 알파를 씀. 모두 `MeshBuilder`의 동적 버퍼로 몇 번에 묶어 수면 다음, 가산 패스 앞에 그리고 반사에는 그리지 않음. 물결은 음영일 뿐이며 카약을 위해 면은 평평함. 셰이더가 읽는 varying은 GLES 2가 보장하는 8개를 모두 씀: `vViewVec`은 프래그먼트 셰이더에서 계산하고, 새 값은 남는 성분에 넣을 것. 소프트웨어 렌더링(1280x720, 12스레드)에서 급류가 화면을 채울 때 프레임당 약 10 → 23 ms, GPU에서는 측정하지 않음 | - |
+| TR3 `LARA_SKIN` vs `LARA` 애니메이션 모델(`animModel`) | TR3/TR4에서 `Lara` 생성자가 스킨 메시 렌더링을 위해 `level->entities[entity].modelIndex`를 `LARA_SKIN`(타입 `2315`, 기준 인덱스 `561/571`, 더미 애니뿐)으로 덮어쓰는 반면 `animation.model`은 `LARA`(`base = 0`)를 유지함. 차량 하차·`reset()`·`setSaveData()`·`updateExtra()`·`updateOverrides()`에서 `animation.setModel(getModel())`을 부르면 `LARA_SKIN`으로 바뀌어 `561 + 11 >= 571` 배열 초과(`frameA` `SIGSEGV` 크래시) 또는 경계 검사 후 더미 0번 포즈 고정 발생 → `laraSkin` 교체 전 `animModel = animation.model`을 저장해 애니메이션 복원은 항상 `animModel` 사용 | `tr3` |
+| TR3 쿼드바이크(`VEHICLE_QUADBIKE`, `LARA_UPV` 슬롯 11) 및 차량 공용 안전성 | TR3 슬롯 11의 탑승/하차 키프레임 루트 X 오프셋 부호가 TR2 스노모빌과 반대(`GET_ON_R=9`/`GET_OFF_R=10` `+385/+367`, `GET_ON_L=23`/`GET_OFF_L=24` `-370/-359`, `QUAD_GET_OFF_DIST=360`). 하차 애니(`fr=4`)가 0번 시트 키프레임으로 루프하므로 `Controller::updateAnimation(true)` 뒤 `frameIndex >= framesCount - fr`에서 하차해 끝 프레임 움찔거림 제거. `checkCollisions()` 탑승 시 `collisionOffset`/`flowVelocity` 초기화 후 같은 프레임 `move()` 건너뛰기, `setSaveData()`에서 `Character::setSaveData()` 전 `animModel` 복원, `checkInteraction()` 차량 차단(차량 상태 `2`/`13`과 도보 `STATE_STOP`/`STATE_TREAD` 번호 충돌 방지), `ANIM_CMD_KILL`의 라라 비활성화 방지 적용. `QUADCHAS.TR2` 원본의 범위 초과 `nextFrame`(`Model 16 anim[5]` → `2@168` vs `110..126`) 대응을 위해 `Animation::setAnim`/`updateInfo`/`getFrame`에 경계 검사 및 클램핑 추가 | `tr3` |
+| TR3 시바 방어·함정·몸 불꽃·아이템 이름 | `Character::deflectsShot()`으로 시바의 칼 교차 방어 상태 정면 사격만 튕겨내고 후면 타격 허용, TR3에는 `RICOCHET` 스프라이트가 없어 가산 블렌딩 `RicochetSpark` 입자 사용(`82900a6`). TR3 `FLAME`은 `MISC_SPRITES`를 쓰므로 `renderFlames()`가 프레임을 순환하지 않고 고정 체형 크기로 렌더링(`3c1332e`). 21개 레벨 공식 퍼즐/열쇠/퀘스트 이름은 `TOMBPC.DAT`(XOR `0xA5`)에서 추출하고 `ko_glyphs.py`로 한글 601자 반영(`e7e05a2`). macOS/Windows CLI는 `--level=` 없이 위치 인자(`data/QUADCHAS.TR2`)로 레벨을 지정 | `82900a6`, `e7e05a2`, `3c1332e` |
 
 ### 8.7 자막·문자열
 
 - `src/lang.h`는 매크로라 줄 끝에 `\`가 붙고 **마지막 줄에는 없습니다.** 파일이 순수 UTF-8이 아니어서 Python 도구는 `surrogateescape`로 읽습니다.
-- `src/lang/ko.h`는 `#if 0` 안의 UTF-8 원문만 고치면 빌드에 반영되지 않습니다. `src/tools/glyphs/ko_glyphs.py`로 글리프 문자열과 `glyph_ko.*`를 다시 만들어야 합니다(`glyph_ko.txt`가 글리프 순서를 유지; `main` 기준 4페이지 아틀라스에 `500 → 585`자로 확장).
+- `src/lang/ko.h`는 `#if 0` 안의 UTF-8 원문만 고치면 빌드에 반영되지 않습니다. `src/tools/glyphs/ko_glyphs.py`로 글리프 문자열과 `glyph_ko.*`를 다시 만들어야 합니다(`glyph_ko.txt`가 글리프 순서를 유지; `main` 기준 4페이지 아틀라스에 `500 → 585`자로 확장, `tr3`는 719자).
 - 새 문자열을 넣을 때 `ko.h`의 인코딩된 표(`#endif` 뒤)에 빠뜨리면 그 뒤 한국어 문자열이 모두 하나씩 밀립니다. `cn.h`·`ja.h`·`gr.h`도 표가 둘이니 둘 다 넣습니다. 이미 있는 글리프만 쓰는 문자열은 `ko_glyphs.py`의 `glyph_code` 공식으로 직접 인코딩해도 같습니다.
-- 자막 형식은 `"[ms]대사"`, `@`는 줄바꿈. 싱크 편집은 `src/tools/subtitles/serve.py`.
+- 자막 형식은 `"[ms]대사"`, `@`는 줄바꿈. 싱크 편집은 `src/tools/subtitles/serve.py`(TR2 음성 `--music`, TR3 음성 `--wad`).
+- TR3 컷씬 자막은 `STR_TR3_SUB_*` 11개로, `cdaudio.wad` 트랙 62~72 순서(CUT3, 5, 6, 4, 12, 2, 1, 9, 8, 11, 7)입니다. `getSubs`가 트랙 번호로 찾으므로 순서를 바꾸면 안 됩니다. 영어는 `lang.h`의 `STR_TR3_SUBS`, 한국어는 `ko.h`의 `// TR3 subtitles`에 있고, 대사가 없으면 `""`로 자리만 지킵니다(CUT9·CUT12). 영어 대사는 컷신 음성을 Whisper large-v3로 받아 적어 만들었습니다. 단어별 시각으로 문장 끝과 쉼에서 자막을 나누고, 말이 시작되기 0.5초 전에 띄우고 마지막 단어 0.6초 뒤에 지웁니다. 잘못 들은 말과 이름 철자는 손으로 고쳤고, 한 줄 36자 안팎에서 `@`로 나눴습니다(게임은 자막을 자동으로 줄바꿈하지 않음). 컷신 카메라 길이는 11개 모두 음성 트랙 길이와 같습니다.
 - 컷씬 레벨(`data/cut3.TR2` 등)을 직접 실행하면 끝날 때 자동 저장되어 체크포인트가 지워질 수 있습니다.
 
 ### 8.8 점프, 잡기, 미끄러짐 및 Look 카메라
@@ -495,7 +552,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | 영역 | 최적화 내용 | 주요 파일 | 유지해야 할 불변식 / 주의사항 |
 |---|---|---|---|
 | **GL / D3D11 GAPI** | 텍스처(면)별 영구 FBO(`Texture::fbo[6]` + `rtCacheGen`), `glCheckFramebufferStatus` `#ifdef _DEBUG` 가드, 프로그램별 유니폼 값 비교(`cbActiveMem`), `dynMesh` `GL_STREAM_DRAW` 오퍼닝, 비-VAO `setupFVF` 캐싱, D3D11 `cbDirty` + `activeIB`/`activeVB` 캐싱, `D3D11_CREATE_DEVICE_DEBUG` `#ifdef _DEBUG` | [gl.h](../src/gapi/gl.h), [d3d11.h](../src/gapi/d3d11.h), [core.h](../src/core.h), [win/main.cpp](../src/platform/win/main.cpp) | `rtCacheGen`으로 RBO 교체·ID 재사용 안전 감지; GL 유니폼은 프로그램별 영속 상태이므로 `bind()`에서 `cbActiveCount`를 초기화하지 않음; `fvfEnabled`/`fvfVBuffer`/`fvfVPtr` 캐시는 **`Core::active.VAO == 0`일 때만 적용**(`initNextRange()`로 VAO를 초기화할 때는 항상 `setupFVF()`를 전체 실행해야 각 VAO의 정점 속성이 정상 활성화됨) |
-| **셰이더 컴파일·ALU** | 패스별 `#define` 분리(타 패스 해시 오염 방지); `BUMP_STRENGTH`를 `TYPE_ROOM` `uMaterial.z` 유니폼으로 전환(슬라이더 즉시 반영); `maxVectors >= 10`에서 `OPT_VLIGHTPROJ`/`OPT_VLIGHTVEC` 활성화; 비그림자 동적 광원 1~3 VS 사전 합산; `OPT_CONTACT` 2,048유닛 바운딩 구·반사 조기 종료; `OPT_CAUSTICS` `n.y >= 0` 조기 종료; `calcSpecular` 가드+제곱; `WATER_RAYS` 루프 내 48회 나눗셈 제거; `WATER_LAVA` `OPT_DERIVATIVES` 미분 노멀(-8 `fbm`) + `open > 0.01` 버블 가드; `SKY_CLOUDS` `sum.a > 0.98` 및 `dir.y > 0.03` 조기 종료 | [gl.h](../src/gapi/gl.h), [compose.glsl](../src/shaders/compose.glsl), [water.glsl](../src/shaders/water.glsl), [sky.glsl](../src/shaders/sky.glsl) | `TYPE_ROOM` `uMaterial.z == 0.0`이면 범프 전체 스킵(반사 패스 활용); `uContacts[0].w < 0.0`이면 Contact AO 전체 스킵 |
+| **셰이더 컴파일·ALU** | 패스별 `#define` 분리(타 패스 해시 오염 방지); `BUMP_STRENGTH`를 `TYPE_ROOM` `uMaterial.z` 유니폼으로 전환(얼룩 강도 변경 즉시 반영); `maxVectors >= 10`에서 `OPT_VLIGHTPROJ`/`OPT_VLIGHTVEC` 활성화; 비그림자 동적 광원 1~3 VS 사전 합산; `OPT_CONTACT` 2,048유닛 바운딩 구·반사 조기 종료; `OPT_CAUSTICS` `n.y >= 0` 조기 종료; `calcSpecular` 가드+제곱; `WATER_RAYS` 루프 내 48회 나눗셈 제거; `WATER_LAVA` `OPT_DERIVATIVES` 미분 노멀(-8 `fbm`) + `open > 0.01` 버블 가드; `SKY_CLOUDS` `sum.a > 0.98` 및 `dir.y > 0.03` 조기 종료 | [gl.h](../src/gapi/gl.h), [compose.glsl](../src/shaders/compose.glsl), [water.glsl](../src/shaders/water.glsl), [sky.glsl](../src/shaders/sky.glsl) | `TYPE_ROOM` `uMaterial.z == 0.0`이면 범프 전체 스킵(반사 패스 활용); `uContacts[0].w < 0.0`이면 Contact AO 전체 스킵 |
 | **컬링·렌더 패스** | `AmbientCache::processQueue()` 프레임당 1프로브 시간 분할, OpenGL ES에서는 프레임당 1면만 그리고 3프레임 뒤에 6색을 한 번에 읽음(`AMBIENT_SLICED`: VideoCore IV 같은 타일 방식 GPU는 그리는 중인 프레임의 픽셀을 읽으면 멈춰 기다림); `Frustum::isVisible()` p-vertex 검사; `renderEntity()` 프러스텀 컬링 선행(`Controller::canFrustumCull()` 예외 지원); `waterCache->setVisible()` `checkPortal()` 가드(+ 수면 근접 예외); `WaterCache` `drop()` AABB 컬링, `step()` 최대 2서브스텝, `GL_R8`(`FMT_LUMINANCE`) 카우스틱스, 경량 `Core::isReflection` 반사 패스; `hasAnyDynLight` O(1) 조기 종료; `passShadow` 가산/블롭 스킵; `renderFlames()`/`renderLava()` 방·프러스텀 컬링 | [cache.h](../src/cache.h), [frustum.h](../src/frustum.h), [level.h](../src/level.h), [controller.h](../src/controller.h), [objects.h](../src/objects.h), [objects_tr1.h](../src/objects_tr1.h), [objects_tr2.h](../src/objects_tr2.h) | `animation.getBoundingBox()` 바깥에 그리는 커스텀 객체(`Lightning`, `MuzzleFlash`, `FlareFlame` 등)는 `canFrustumCull() { return false; }` 오버라이드 필수 |
 | **애니메이션·충돌** | `TR::AnimFrame::nextAngle()` O(N) 순차 디코딩; `rotYXZ()` 반각 쿼터니언 직접 계산 + `Animation::getJoints()` `Basis[16]` 스택(관절당 `mat4::getRot()` 제거); `Controller::updateJoints()` 단조 `frameIndex` 사용; `Enemy::collide()` 구/AABB 선행 검사 후 `walledFrom()` 호출; `Lara::checkCollisions()` 적 거리 필터 복원 | [format.h](../src/format.h), [utils.h](../src/utils.h), [animation.h](../src/animation.h), [controller.h](../src/controller.h), [enemy.h](../src/enemy.h), [lara.h](../src/lara.h) | 오버라이드 관절에서도 `cursorA`/`cursorB`를 함께 전진시켜 스트림 동기화 유지; `lerpAngle()`은 보간 쿼터니언 정규화로 체인 축소 방지 |
 | **AI 길찾기** | `ZoneCache::findPath()` 존 체크 선행, `visitedStamp` O(1) 초기화(`memset` 제거), 바이너리 민힙(O(E log V)), 이웃 박스 휴리스틱 버그 수정(`nb = boxes[index]`, `g + h`); `Enemy` 도달 불가 목표 `0.5s` 재탐색 쿨다운(`failBox`/`failTimer`) | [cache.h](../src/cache.h), [enemy.h](../src/enemy.h) | 적이 새 박스로 이동하거나 목표 박스가 바뀌면 쿨다운 즉시 해제 |
@@ -558,6 +615,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 - **2026-11-22 수정**: 레벨을 넘어갈 때 다시 주는 스크립트 아이템(덱 → 티베트 → 수도원의 세라프, 저택 열쇠, 해상 플랫폼 다음 레벨과 TR1 10B의 권총)
 - **2026-11-24 수정**: 물속 걷기·수면·수영 상태의 세이브와 로드, 물속을 걸을 때 가파른 오르막을 벽으로 막기, 수면에서 가파른 경사 위를 계속 헤엄치기, 가파른 경사로 물 밖에 나오지 않기(탈론의 지하 묘지 21번 방에서만 하네스로 확인, 다른 물가는 미확인)
 - **2026-11-25 수정**: 원작에서 공격적인(violent) 무드를 쓰는 적이 같은 존의 라라에게 거리와 상관없이 다가와 공격하기(얼음 궁전의 독수리 괴물은 플레이로 확인, 예티·큰 거미·산탄총 깡패·드래곤·스노모빌 용병·소총 용병은 미확인)
+- **2026-12-23 수정 (TR3 *Crash Site*)**: 랩터 떨어뜨리기, 스위치 3개 방, 고정 대포부터 종료 트리거까지는 리눅스 하네스로 구간별로 확인. 레벨 전체 플레이와 윈도우 빌드는 미확인. 랩터 생성기는 원작처럼 레벨의 랩터 3마리를 되풀이해 쓰며 생성기마다 10마리씩 내보냄
 - **기타**: 부유섬 허공 낙하의 원작 비교, 얼음 궁전 큰 그릇, 가시 천장의 라라 타격, 예티 등반, 조명탄 줍기 화면, 비밀 음악, 한국어 아이템 이름 표시
 
 원작과 다르게 남겨 둔 차이는 [CHANGES.ko.md](CHANGES.ko.md)의 "알려진 차이"와 아래 12.9절에 있습니다.
@@ -603,6 +661,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 * **TR3 기본 동작 (`main` 반영분, `VER_TR3` 전용)**:
   * **웅크리기·기어가기**: `LARA_HEIGHT_DUCK = 400`, 5점 천장 여유 검사(`testKeepDucked`), `testCrawl`(오름 127 / 내림 255 / 회전 45°/s), 앞뒤 기어가기, 양손 무기 수납 후 전환, 웅크리기/기어가기 줍기.
   * **전력질주 (`STATE_DASH` / `STATE_DASH_DIVE`)**: 4.0초(120틱) 대시 바. 완충 시에만 `STATE_RUN`에서 시작, 질주 중 소모 및 정지/보행 시 회복.
+  * **몽키 스윙 (`tr3`, `onMonkey`, `inMonkey()`)**: `FloorData::MONKEY`가 있는 천장을 점프해 잡고(`testMonkeyGrab()`) 전진·좌우 이동·회전·180° 돌기를 하며, 액션을 놓으면 떨어집니다. 높이는 `ceiling + getMonkeyHangOffset()`에 맞춥니다. 매달린 동안(`isUnderCeiling()`) `Camera::getViewPoint()`가 시선을 256 올리지 않아 카메라가 원작 거리(1536)를 지킵니다(8.3절).
   * **늪 (`inSwamp`)**: 무조건 `STAND_WADE`, 이동 속도 절반, 낙하 속도 감쇠(`0.75/틱`) 및 `max(2.0, swampFall)/틱` 침몰, 점프·옆걸음·빠른 회전·웅크리기 차단, 머리가 수면 아래 `775` 초과 시 산소 6배 소모 후 초당 300 피해.
 
 ### 12.2 충돌 판정, 방 판정 및 카메라
@@ -640,9 +699,10 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
   * `checkOcclusion()`이 섹터 단위 `trace()`를 사용해 닫힌 문 너머 적은 차단하고 난간 아래 방 적은 정상 조준합니다.
   * `getVisiblePoint()`는 가슴 높이(`min.y + h/3`)를 먼저 검사하고 가려지면 머리 높이(`min.y + h/10`)를 조준합니다.
   * `getShotHit()`으로 사격선상의 깨지는 창문(`BreakableWindow`) 파괴 및 종(`Bell`) 울림·도탄을 처리합니다.
+  * TR3에서 라라의 사격에는 아직 매달린 랩터(`ENEMY_RAPTOR_HUNG`, 떨어짐)와 *Crash Site*의 부서지지 않은 벽(`WINDOW_2`, 총알은 도탄·로켓은 그 자리에서 폭발)도 돌려줍니다.
 * **상호작용 및 피격 규칙**:
   * `hitTouch`로 적 접촉당 피격음(`TR::SND_HIT`)을 1회만 재생합니다. 방향별 움찔(`hitDir`)은 TR1 전용이며, TR3에서는 높이 `<= 256`인 작은 적에 대한 움찔을 생략합니다.
-  * TR2/TR3 열쇠는 손 정렬 대신 구멍 위치에서 `KEY_FRAME(110)`에 나타나며 `KeyItemInv::initPose()`로 모델 모양에 맞춰 자동 정렬됩니다.
+  * TR2 열쇠는 손 정렬 대신 구멍 위치에서 `KEY_FRAME(110)`에 나타나며 `KeyItemInv::initPose()`로 모델 모양에 맞춰 자동 정렬됩니다. TR3는 원작처럼 열쇠를 전혀 그리지 않습니다. 열쇠 모양이 다양해 구멍에 꽂힌 모습이 어색하기 때문이며, 이전 세이브의 구멍에 남아 있는 열쇠도 그리지 않습니다. 퍼즐 구멍은 그대로 `PUZZLE_DONE` 모델로 바뀝니다(예: *Temple Ruins* 시바 석상의 손에 쥐이는 칼).
   * 스위치는 완전 정지(`asNone`) 상태에서만 눌립니다.
   * TR2 특수 상호작용(`LARA_SPEC`): **에어록 휠**(`AIRLOCK_SWITCH`), **기폭 장치**(`DETONATOR`), **징**, **드래곤 단검 뽑기**, 레벨 시작·엔딩 연출 구현.
   * `useItem()` 기본 반환값을 `true`로 두어 사용처가 아닌 곳에서 퀘스트 아이템이 사라지지 않습니다.
@@ -673,7 +733,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 * **게임별 적 구현**:
   * **TR1 (`src/enemy_tr1.h`)**: TR1 전용 적 19종 분리, `targetZone()`/`randControl()` 및 `Bat` 비행 고도 보정.
   * **TR2 (`src/enemy_tr2.h`)**: 전 적 구현 — `MaskedGoon`(1~3, 애니메이션 공유), `ShotgunGoon`, `KnifeGoon`, `Gunman1`, `Gunman2`·화염방사병(`FlameStream`), `Mercenary`(1~3), `SkidooDriver`(블랙 스노모빌 본체+별도 운전자 애니메이션, 양쪽 기관총, 사망 시 탑승 가능한 `VEHICLE_SNOWMOBILE_BLACK` 생성), `ClubThug`(1~2, 2~4클릭 등반/낙하), `Yeti`(등반+처형 연출), `BirdGuardian`(사망 시 레벨 종료), `Monk`(1~2), `Winston`(냉동고 빙결), `Dog`, `Tiger`, `Mouse`, `Spider`(도약+비폭발 파편 분해), `SpiderGiant`, `Crow`/`Eagle`, `Moray`(1~2, 조준 불가·`walledFrom() = false`), `Diver`(작살+사망 부상), `Shark`(처형 연출)·`Barracuda`, `XianSpearman`/`XianKnight`(레이어 1 석상 메시 스왑 기상·석화, 검병 타 존 시 비행 전환), **바르톨리 → 드래곤**(3단 `SphereOfDoom` 변신 → `Dragon`+`DragonBack`, HP 300, 330틱 후 부활 전 측면에서 단검 추출 시 애니메이션 정지 후 침강하며 `DRAGON_BONES_FRONT/BACK` 생성 및 `-240`틱 `HEAVY` 트리거).
-  * **TR3 (`src/enemy_tr3.h`)**: `Monkey` — 라라에게 피격 전까지 평화, 2~4클릭 등반/낙하, `AI_GUARD`/`AMBUSH`/`PATROL_1`/`MODIFY`/`FOLLOW` 마커 해석, `MEDIKIT_SMALL` 매복 지점 운반 및 `KEY_ITEM_4` 탈취(메시 스왑·`SaveEntity::monkey` 저장 포함).
+  * **TR3 (`src/enemy_tr3.h`, `src/enemy_tr2.h`)**: `Monkey` — 라라에게 피격 전까지 평화, 2~4클릭 등반/낙하, `AI_GUARD`/`AMBUSH`/`PATROL_1`/`MODIFY`/`FOLLOW` 마커 해석, `MEDIKIT_SMALL` 매복 지점 운반 및 `KEY_ITEM_4` 탈취(메시 스왑·`SaveEntity::monkey` 저장 포함). `Cobra` — 똬리·경계·공격 상태 및 TR3 독(`poison`) 부여(황녹색 맥동 체력바·지속 피해·구급약 해독). `Shiva` — 석상 기상, 쌍검 베기, 칼 교차 방어 중 정면 사격 도탄(`Character::deflectsShot()`) 및 가산 블렌딩 `RicochetSpark` 불꽃 연출(후면 사격은 정상 피해), 처치 시 쌍검 드롭. `ENEMY_VULTURE`는 TR2 `Crow` 재활용(`eagle = true`, HP 18, 공중 스폰 유지).
 
 ### 12.5 트리거, 레벨 진행 및 스크립트 규칙
 
@@ -690,7 +750,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | `PICKUP` | 대상 픽업 엔티티가 이미 획득(`flags.invisible == true`)된 경우에만 발동. |
 | `DUMMY` | 실행하지 않고 즉시 반환(오브젝트 바닥 참조용). |
 
-* **일회성(`flags.once`) 소진**: 일반 트리거는 `TR::ACTIVE` 도달 시 `flags.once |= trigInfo.once`를 설정합니다. TR1/TR2의 일회성 `ANTIPAD`/`ANTITRIGGER`는 비활성화 즉시 `flags.once = 1`을 기록해 꺼진 함정이 다시 켜지지 않게 합니다.
+* **일회성(`flags.once`) 소진**: 일반 트리거는 `TR::ACTIVE` 도달 시 `flags.once |= trigInfo.once`를 설정합니다. TR1/TR2의 일회성 `ANTIPAD`/`ANTITRIGGER`는 비활성화 즉시 `flags.once = 1`을 기록해 꺼진 함정이 다시 켜지지 않게 합니다. TR3의 일회성 스위치와 안티트리거는 다른 트리거와, 그리고 서로 따로 소진되므로(`Controller::onceSpent`), 일회성 트리거로 닫힌 문도 스위치로 열립니다.
 * **시간제 스위치 복귀**: 타이머 만료로 돌아온 스위치는 먼저 `asInactive` 상태로 복귀 토글을 실행한 뒤 `asNone`이 되므로, 복귀 프레임에 누른 입력이 복귀 토글을 삼켜 문 상태가 반전되지 않습니다.
 * **플립맵과 플립 효과**: `Level::flipMap()`은 용암 면·블록 갱신과 함께 `bodiesFall = true`를 설정합니다. 트리거에 플립 명령이 포함된 경우(`canFlip`) 실제로 플립이 발생했을 때(`needFlip`)만 `Action::EFFECT`를 실행합니다. TR2 효과 5~10번은 `TR2_FLOOD`~`TR2_SET_CHANGE`로 재매핑되며, 시간제/반복 효과음은 `stopEffectSound()`로 정리됩니다.
 * **`CAMERA_TARGET` 지연 적용**: 명령 루프에서 타깃만 기록해 두고 모든 트리거 명령 처리 후 카메라가 `MODE_STATIC`/`MODE_HEAVY`일 때 반영해 명령 순서 의존성을 제거했습니다.
@@ -703,11 +763,12 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 
 ### 12.6 오브젝트, 함정, 장치 및 탈것
 
-* **탈것 (`src/objects_tr2.h`: `Vehicle`, `SpeedBoat`, `Snowmobile`)**:
+* **탈것 (`src/objects_tr2.h`, `src/objects_tr3.h`: `Vehicle`, `SpeedBoat`, `Snowmobile`, `Quadbike`)**:
   * 30fps 고정 스텝(프레임당 최대 4스텝)과 원작 정수 각도·삼각함수를 공유합니다. `Vehicle::getHeight()`가 `getFloorInfo()`를 함께 조회해 닫힌 트랩도어·다리 같은 오브젝트 바닥 위를 정상 주행합니다.
   * **스피드보트**: 5점 부력 피치/롤, 속도(기본 `90` / 걷기 `30` / 부스트 `140` / 후진 `-20`), 곤돌라 밀어내기(< 80) 및 충돌 파괴(`>= 80`), 물리 물보라·항적 스프라이트, 보트 선체 깊이 오클루더(`renderBoatWaterOccluders`), 기뢰(`TrapMine`) 충돌 시 보트·라라 폭파 + `HEAVY` 트리거 + 전 기뢰 연쇄 폭발.
   * **스노모빌(적색·무장 흑색)**: 관성 드리프트·경사 미끄러짐(`100`/`50`/`150` 부스트/`-30`), 일반 적 로드킬, 적 스노모빌 측면 밀어내기, 트랙 벨트·눈보라 렌더링, 무장형 양쪽 기관총 자동 조준(전방 ±30°·8블록·발당 3 피해), 치명 낙하(`> 154`) 시 공중 이탈(`letGo`) 및 착지 폭발.
-  * **세이브/로드**: 탈것·집라인·특수 애니메이션 탑승 상태는 저장하지 않고 로드 시 하차 처리하며, 탈것 자체 위치는 복원합니다.
+  * **쿼드바이크 (TR3 `VEHICLE_QUADBIKE`)**: `Vehicle` 물리를 재활용하며 TR3 29개 애니메이션(`LARA_UPV` 슬롯 11) 상태 머신, 정지 터보 부스트(`DASH` + 가속), 적 로드킬, 침수 하차(`FLAG_SUBMERGED`, 바닥 침강), 엔진음(`152..156`)을 지원합니다. 탑승 프레임 `move()` 중복 실행 및 주행 중 `checkInteraction()` 오동작을 차단하고, 하차·세이브 로드 시 `LARA_SKIN`(`2315`)이 아닌 `Lara::animModel`(`LARA`, 기준 0)로 복원해 TR3 애니메이션 배열 초과 크래시를 방지합니다.
+  * **세이브/로드**: 카약, 광산 수레, 수중 추진기는 탄 상태를 저장해 불러온 뒤에도 탄 채로 이어집니다. 보트·스노모빌·쿼드바이크와 집라인·특수 애니메이션은 저장하지 않고 로드 시 `Character::setSaveData()` 이전에 하차 및 `animModel` 복원을 처리하며, 탈것 자체 위치는 복원합니다.
 * **함정 및 장치**:
 
 | 오브젝트 / 함정 | 최종 확정 작동 조건 및 처리방식 (`objects.h`, `objects_tr1/2/3.h`) |
@@ -718,12 +779,12 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | **칼날·가시 함정** | `TrapSpindle`은 `NO_FLOOR`에서 180° 반전, `TrapBladeWall`/`TrapBladeStatue`는 칼날 메시 마스크로 피해, `TrapSpikeWall`/`TrapSpikeCeiling`은 바닥 변화/바닥 위 1024까지 이동 후 비활성 시 원위치 복귀. 모든 함정은 `touchLara()`(인접 방 + 확장 바운드 + 구체 선택 검사) 적용. |
 | **고드름** | `STATE_BREAK → STATE_FALL`(중력, `200×30dt` 피해), 착지 시 파편 마스크 `0x2B` 전환(세이브 복원). |
 | **프로펠러·환풍기·전기톱** | `isActive() && !flags.once` 동안 회전·`200×30dt` 피해. `SAW`는 항상 고체이며, 비행기 프로펠러·공기 환풍기는 정지(`STATE_OFF`) 즉시 `isCollider()` 해제(`PROPELLER_WATER`는 정지 애니메이션 종료 후 해제). |
-| **깨지는 창문** | `WINDOW_1`은 라라/적 사격(`getShotHit`) 또는 라라 정면 돌진(속도 성분 `>= 50`) 시, `WINDOW_2`는 트리거 시 비폭발 파편 분해 후 창틀(메시 8)만 남김. |
+| **깨지는 창문** | `WINDOW_1`은 라라/적 사격(`getShotHit`) 또는 라라 정면 돌진(속도 성분 `>= 50`) 시, `WINDOW_2`는 트리거 시 비폭발 파편 분해 후 창틀(메시 8)만 남김. TR3의 `WINDOW_1`은 로켓·유탄·작살에도 깨지고, `WINDOW_2`(*Crash Site* 출구 벽, `isRocketWall`)는 고정 대포의 로켓(`Projectile::mounted`, 반경 2048·피해 60)에만 유리 소리 없이 부서짐. |
 | **종·징·큰 그릇** | `Bell`은 라라 사격에 울리며 스윙 중 `HEAVY` 발동. `Gong`은 `KEY_ITEM_2` 사용 시 `GongBonger`를 생성(41프레임 트랙 61+진동, 79프레임 `HEAVY`). `LavaBowl`은 210틱 `HotLiquid` 투하, 150틱에 플립맵 4 강제 전환, 마지막 방울 착지 시 반복음 정지. |
 | **엘리베이터 (오페라)** | 2×2 샤프트의 바닥·천장을 문 개폐에 따라 동적 계산(`liftFloor()`, 닫힌 문은 벽 차단). 3초 대기 후 `22×256` 하강/복귀하며 라라 Y 위치 동기화. |
 | **지진·헬리콥터·경보·환경음** | `EarthquakeTR2`는 진동·지진음과 함께 같은 방 `TRAP_FLAME_EMITTER`/`TRAP_CEILING_1` 무작위 활성화; `Helicopter`는 `flags.once` 시 이륙 후 숨김; `SoundAlarm`(점멸 광원+경보음), `ClockChimes`, `DoorBell`, `BurglarAlarm`, `SoundSource`(새소리·물방울). |
-| **열쇠 구멍 모델 장착** | TR2/TR3에서 `KeyItemInv::initPose()`가 정점 공분산 3×3 야코비 고유값 분해로 좁은 날 방향을 벽 안쪽 40% 깊이에 자동 정렬 후 변환 행렬 고정. |
-| **TR3 오브젝트 (`objects_tr3.h`)** | `TorchFlame`(벽 횃불 코어 + 최대 16개 상승 불길 퍼프 + 동적 광원/소리) 및 `PiranhaShoal`(리더 1+피라냐 24마리, `anchorRoom` 진입 시 추적·반경 256 내 4 피해/틱, 반짝이는 동적 삼각형 렌더링). |
+| **열쇠 구멍 모델 장착** | TR2에서(TR3는 구멍에 열쇠를 그리지 않음) `KeyItemInv::initPose()`가 정점 공분산 3×3 야코비 고유값 분해로 좁은 날 방향을 벽 안쪽 40% 깊이에 자동 정렬 후 변환 행렬 고정. |
+| **TR3 오브젝트 (`objects_tr3.h`)** | `TorchFlame`(벽 횃불 코어 + 최대 16개 상승 불길 퍼프 + 동적 광원/소리), `SideFlame`(`PARTICLE_FIRE_4` 수평 화염 분사기: 60프레임 쉬고 64프레임 분사. 분사기 512 뒤부터 분사 방향 좌우 256, 분사기 위 384~아래 128 상자 안의 라라는 불이 붙고 마지막 9프레임에는 5 피해, `M_TR3_SideFlameDetection`), `FireEmitter`(`PARTICLE_FIRE_1`/`3` 바닥 불: 원작 `Lara_IsNearItem`처럼 가로 600 안이고 분출구가 라라 경계 상자 위끝~발밑 100 사이일 때만 프레임당 5 피해, 450 안이면 점화. 퍼프는 표시만), `PiranhaShoal`(리더 1+피라냐 24마리, `anchorRoom` 진입 시 추적·반경 256 내 4 피해/틱, 떨어진 랩터가 있으면 그 높이로 몰려감. 스프라이트를 반씩 입힌 반짝이는 동적 삼각형 렌더링: `MISC_SPRITES` 10 피라냐, 11 열대어), `Quadbike`(`Vehicle` 재활용), TR2 함정을 재활용한 `TRAP_WALL_KNIFE_BLADE`·`TRAP_SPIKES_VERT` 및 TR3 가시 효과음(`147`/`145`). |
 
 ### 12.7 그래픽, 셰이더 및 렌더링
 
@@ -738,13 +799,19 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
   * 용암 바닥 방(`room.lava`)은 물 셰이더·코스틱·수중 색조에서 제외되며, 물 품질 `HIGH`(OpenGL·WebGL)에서 FBM 흐름·껍질·발광 균열·터지는 거품을 그립니다. 용암 분출기는 식어가는 방울·잔상·불티·깜빡이는 주황빛을 생성하고, 용암 안 카메라에는 짙은 붉은 오버레이(`renderLavaTint`)를 덮습니다.
   * 불타는 라라와 불꽃 함정은 절차적 FBM 빌보드 불꽃과 상승 불씨·연기를 렌더링합니다(하위 품질에서는 원본 스프라이트 폴백). TR2의 고정 불(`TRAP_FLAME_EMITTER`: 횃대와 불 함정)은 `Flame::scale`(`FLAME_FIXED_SCALE`, `0.5`)로 밑부분을 기준 삼아 절반 크기로 그립니다. 피해 거리(`FLAME_NEAR` 등)와 빛은 크기와 무관합니다.
   * 물 셰이더에 파도·보트 항적 거품(`calcFoam`)과 방 경계 파도 감쇠(`calcEdgeFade`)를 추가했습니다.
+* **TR3 그래픽 효과** (`tr3`; 시행착오와 수치는 8.3·8.6절):
+  * **폭포와 카약의 물 (`water_fx.h`, `WaterFX`)**: 원작의 물안개·물살·착수 물보라. 양은 물 품질을 따릅니다(낮음은 절반 안팎, 중간은 원작, 높음은 피어오르는 물보라 추가).
+  * **급류와 떨어지는 물 (`rapids_mist.h`, `WATER_MIST`)**: 물 품질 `HIGH`에서 *Madubu Gorge*의 물 텍스처를 셰이더 물살(`rapidsWater`)과 물줄기(`fallWater`)로 덮습니다. 웅덩이에 닿는 폭포는 `addPoolCrests`가 물보라를, `updateDrops`가 수면 시뮬레이션의 물결을 만듭니다.
+  * **비와 눈 (`weather.h`)**: 야외 방에서만 내리고 *날씨*(`effects.weather`) 옵션으로 끕니다. 비는 *Jungle*, *The River Ganges*, *Madubu Gorge*, *Thames Wharf*, *City*, 눈은 *Antarctica*, *Meteorite Cavern*.
+  * **하늘 (`TR::getSkyParams`)**: 조명 품질 `HIGH`에서 원본 하늘 위에 레벨별 구름과 해(`SKY_CLOUDS`)를 그립니다.
+  * **조명과 전기**: 도는 비상등·깜박이는 전등·맥동하는 빛(`DynamicLight`), 전기 바닥과 울타리의 감전(`electric_fx.h`), 푸나의 띠 모양 번개.
 * **시각 보강 및 안정성**:
   * **상호작용 오브젝트 강조 (`getInteractGlow`)**: 스위치, 미사용 열쇠/퍼즐 구멍, 미사용 기폭 장치, 마이다스의 손을 사인파 맥동으로 은은하게 밝힙니다(사용 후 해제). 주울 수 있는 아이템도 밝히되 자체 빛이 있는 TR3 유물·크리스털·조명탄은 뺍니다. 원작에는 없는 효과입니다.
   * **라라 얼굴 텍스처**: `texture/LARA_HEAD.png`(+ `LARA_HEAD_ANGRY.png`, `LARA_HEAD.txt`)를 복제 `HEAD_CLUT`로 머리 폴리곤에만 적용합니다.
   * **가시 방 중복 제거**: `getVisibleRooms()`가 이미 보이는 방의 포털 영역을 합집합으로 병합해 대형 개방 레벨(*부유섬* 등)의 방 목록 넘침 깜박임을 제거했습니다.
-  * **애니메이션 텍스처 블렌딩**: `animTexFrac`으로 연속 프레임 간 크로스페이드를 적용합니다. TR1·TR2의 프레임은 30Hz 틱 5개(1/6초)마다 넘어갑니다.
-  * **TR3 피 스프레이 (`BloodSpray`)**: 6~13개 플랫 빌보드 입자로 중력·페이드를 24틱 시뮬레이션합니다.
-  * **하드웨어 클램핑 및 GLES 2 폴백**: 설정(`SETTINGS_VERSION = 10`, v7~v9 호환)을 하드웨어 지원 범위로 제한하고, WSL Mesa D3D12는 수면 품질을 `MEDIUM`으로 상한 제한합니다. SDL2는 GLES 3 미지원 GPU(라즈베리파이 3 VideoCore IV 등)에서 창·컨텍스트 생성을 자동으로 GLES 2로 폴백합니다.
+  * **애니메이션 텍스처 블렌딩**: `animTexFrac`으로 연속 프레임 간 크로스페이드를 적용합니다. TR1·TR2의 프레임은 30Hz 틱 5개(1/6초), TR3는 60Hz 틱 5개(1/12초)마다 넘어갑니다.
+  * **TR3 피 스프레이 (`BloodSpray`)**: 6~13개 플랫 빌보드 입자로 중력·페이드를 24틱 시뮬레이션합니다. 물속에서는 180틱 동안 퍼지는 수평의 붉은 구름(동시에 최대 16개)이며, 물 밖에서 볼 때는 수면보다 먼저 그리고(`renderSubmergedBlood`), 가산 스프라이트에는 물속 안개색을 더하지 않습니다.
+  * **하드웨어 클램핑 및 GLES 2 폴백**: 설정(`SETTINGS_VERSION = 11`, v7~v10 호환)을 하드웨어 지원 범위로 제한하고, WSL Mesa D3D12는 수면 품질을 `MEDIUM`으로 상한 제한합니다. SDL2는 GLES 3 미지원 GPU(라즈베리파이 3 VideoCore IV 등)에서 창·컨텍스트 생성을 자동으로 GLES 2로 폴백합니다.
 
 ### 12.8 사운드 및 음악
 
@@ -757,6 +824,12 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 ### 12.9 코드 구조 및 알려진 차이
 
 * **헤더 분리**: 게임별 적·오브젝트를 `src/enemy_tr1.h`, `src/enemy_tr2.h`, `src/enemy_tr3.h` 및 `src/objects_tr1.h`, `src/objects_tr2.h`, `src/objects_tr3.h`로 분리하고 공용 코드는 `src/enemy.h`, `src/objects.h`에 유지합니다.
+* **알려진 TR3 차이**: 어설트 코스와 랩 최고 기록을 파일에 저장하지 않음. 보트에서 라라가 기울이는 동작, 추진기의 띠 모양 물살, 벽 화염 분사기의 점화 불꽃이 없음. 소피아의 방패는 연기와 고리로 그림. 남극 보트와 쿼드 바이크는 탄 상태로 저장되지 않음. 도끼 부족(`TribesmanAxe`)과 악어는 아직 원작보다 규칙이 단순함. Coastal Village와 Temple Ruins의 전체 정지 트리거는 아무 일도 하지 않음.
+* **TR3의 반복 효과음**: 모드 3인 소리는 `Sound::stop(id, &pos)`를 부를 때까지 계속 나므로, 소리를 낸 쪽이 끝날 때 꺼야 함(화염방사병, 청소 로봇, 지진).
+* **틱**: `think()` 뒤의 코드는 초당 30번 도므로 틱으로 세고 `Core::deltaTime`을 곱하지 않음(푸나의 번개가 초당 60프레임에서 두 배 오래 걸렸음).
+* **TR3 생물 기반 (`src/creature_tr3.h`)**: `CreatureTR3`는 원작 단위(한 바퀴 65536, 제곱 거리)로 초당 30번 판단함. 살아 있을 때 `control()`, 죽었을 때 `die()`·`dying()`, 상대 선택 `chooseFoe()`, `goal`/`required` 상태, 비트로 관리하는 AI 표식, 애니메이션 위에 더하는 `Joint` 회전. `src/humans_tr3.h`, `src/bosses_tr3.h`, `src/mutants_tr3.h`, `src/gym_tr3.h`에서 사용. 함정은 `src/traps_tr3.h`의 `TrapTR3::tick()`, 탈것은 `src/rides_tr3.h`.
+* **설정값으로 쓰는 트리거 시간**: `Controller::setTriggerTime()`이 천장 가시·추·불 뿜는 석상의 트리거 시간을 받음. `flags.unused`는 3비트뿐이므로 숫자 자체가 필요한 함정은 직접 보관하고 저장함(`FireHead::time`).
+* **박스**: `Character::box`와 `zone`은 0으로 시작함(박스 밖에 놓인 생물에서 초기화되지 않았음). `Level::getRandomBox()`는 박스가 없는 구역이면 `NO_BOX`를 돌려줌(이전에는 0으로 나눔).
 * **알려진 소소한 TR2 원작 차이** (본편 진행에 영향 없음):
   * 저택 어설트 코스의 기록 시계가 없습니다.
   * 맞은 방향에 따른 움찔 동작은 TR1에만 있습니다.

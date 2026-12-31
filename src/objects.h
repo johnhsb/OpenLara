@@ -5,6 +5,7 @@
 #include "controller.h"
 #include "character.h"
 #include "sprite.h"
+#include "water_fx.h"
 
 #define TRAP_TOUCH_RADIUS       100.0f // Lara's collision radius
 
@@ -40,6 +41,9 @@ struct EffectLight {
 // within the bounds of the trap widened by her radius, then the spheres of their meshes are tested
 // (spheres = false: the bounds only, returns 1 then)
 inline int touchLara(Controller *trap, Controller *lara, bool spheres = true) {
+    if (((Character*)lara)->inKayak()) // the traps get at the hull (Kayak::hitTraps)
+        return 0;
+
     // only the traps of her room and the rooms through its portals (M_ObjectCollision): the spinning blade of the
     // room behind the wall of the long ladder in The Great Wall reached her on the ladder
     if (!lara->isNearRoom(lara->getRoomIndex(), trap->getRoomIndex()))
@@ -105,7 +109,8 @@ struct Switch : Controller {
 
 // A key left in its hole (an addition of OpenLara, the originals draw nothing there).
 // Its pos is the point Lara puts it at: the hole + vec3(0, -590, 484) turned by the hole.
-// TR1 stands its inventory model up with angle.x. The models of TR2 and TR3 lie in all
+// TR3 has none either, only the saved games of the versions that did still hold some.
+// TR1 stands its inventory model up with angle.x. The models of TR2 lie in all
 // axes (a key flat in XY or along Z, tilted ones, a card), so the pose comes from the mesh:
 // its longest axis goes into the wall with the narrow end (the blade) first, its broad
 // side stands upright, and the handle stays out of the plate of the hole.
@@ -119,7 +124,8 @@ struct KeyItemInv : Controller {
             angle.x = PI * 0.5f;
             return;
         }
-        posed = initPose();
+        if (!(level->version & TR::VER_TR3))
+            posed = initPose();
     }
 
     bool initPose() {
@@ -251,29 +257,53 @@ struct KeyItemInv : Controller {
     }
 
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (level->version & TR::VER_TR3) return;
         if (posed) updatePose();
         Controller::render(frustum, mesh, type, caustics);
     }
 };
 
-#define DART_DAMAGE 50
+#define DART_DAMAGE       50
+#define DART_DAMAGE_TR3   25
+#define DART_POISON_TR3   160.0f
+#define DART_SPEED_TR3    256.0f
+#define DART_RATE_TR3     (24.0f / 30.0f)
+#define SND_TR3_DART_BLOW 247
 
 struct Dart : Controller {
     vec3 velocity;
     vec3 dir;
     bool armed;
 
+    void updateDir() {
+        float cx = cosf(angle.x);
+        dir = vec3(sinf(angle.y) * cx, -sinf(angle.x), cosf(angle.y) * cx);
+    }
+
     Dart(IGame *game, int entity) : Controller(game, entity), armed(true) {
-        dir = vec3(sinf(angle.y), 0, cosf(angle.y));
+        updateDir();
         activate();
     }
 
+    virtual void setSaveData(const SaveEntity &data) {
+        Controller::setSaveData(data);
+        updateDir();
+    }
+
     virtual void update() {
-        velocity = dir * animation.getSpeed();
+        updateDir();
+        float speed = (level->version & TR::VER_TR3) ? DART_SPEED_TR3 : animation.getSpeed();
+        velocity = dir * speed;
         pos = pos + velocity * (Core::deltaTime * 30.0f);
 
         Controller *lara = game->getLara(pos);
         if (armed && touchLara(this, lara)) {
+            if (level->version & TR::VER_TR3) { // TR3 DartsControl: 25 damage, +160 poison, and remove on hit
+                lara->hit(DART_DAMAGE_TR3, this, TR::HIT_DART);
+                ((Character*)lara)->addPoison(DART_POISON_TR3);
+                game->removeEntity(this);
+                return;
+            }
             lara->hit(DART_DAMAGE, this, TR::HIT_DART);
             armed = false;
         }
@@ -284,10 +314,41 @@ struct Dart : Controller {
 
         TR::Level::FloorInfo info;
         getFloorInfo(getRoomIndex(), pos, info);
-        if (pos.y >= info.floor) {
+        if (pos.y >= info.floor || (angle.x != 0.0f && pos.y <= info.ceiling)) {
             game->addEntity(TR::Entity::RICOCHET, getRoomIndex(), pos - dir * 64.0f); // with wall offset
             game->removeEntity(this);
         }
+    }
+
+    static short3 toShort3(const vec3 &p) {
+        return short3(int16(clamp(p.x, -32767.0f, 32767.0f)),
+                      int16(clamp(p.y, -32767.0f, 32767.0f)),
+                      int16(clamp(p.z, -32767.0f, 32767.0f)));
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (level->version & TR::VER_TR3) { // TR3 S_DrawDarts: procedural 96-unit dart (black tip -> brown shaft 0x783C14)
+            vec3 head = pos - Core::viewPos.xyz();
+            vec3 tail = head - dir * 96.0f;
+            vec3 mid  = (head + tail) * 0.5f;
+            float dist = mid.length();
+            if (dist < 32.0f || dist > 30000.0f)
+                return;
+
+            vec3 side = (head - tail).cross(mid);
+            float len = side.length();
+            side = (len < 1e-3f) ? vec3(0.0f, 1.0f, 0.0f) : (side * (1.0f / len));
+            side = side * max(4.0f, dist * 0.0022f);
+
+            Color32 cTip(0, 0, 0, 255);
+            Color32 cTail(120, 60, 20, 255);
+            short3  v[4] = { toShort3(tail - side), toShort3(tail + side), toShort3(head + side), toShort3(head - side) };
+            Color32 c[4] = { cTail, cTail, cTip, cTip };
+            mesh->addDynQuadFX(v, c);
+            flags.rendered = true;
+            return;
+        }
+        Controller::render(frustum, mesh, type, caustics);
     }
 };
 
@@ -297,9 +358,34 @@ struct TrapDartEmitter : Controller {
         STATE_FIRE
     };
 
-    TrapDartEmitter(IGame *game, int entity) : Controller(game, entity) {}
+    float fireTimer;
+
+    TrapDartEmitter(IGame *game, int entity) : Controller(game, entity), fireTimer(0.0f) {}
     
     void virtual update() {
+        if (level->version & TR::VER_TR3) { // TR3 DartEmitterControl: 24-tick timer, fires from wall face opposite angle.y
+            if (!isActive()) {
+                fireTimer = 0.0f;
+                return;
+            }
+
+            if (fireTimer > 0.0f) {
+                fireTimer -= Core::deltaTime;
+                return;
+            }
+
+            fireTimer = DART_RATE_TR3;
+
+            vec3 p = pos + vec3(sinf(angle.y) * 511.0f, -512.0f, cosf(angle.y) * 511.0f);
+            float dartAngle = normalizeAngle(angle.y + PI);
+
+            game->addEntity(TR::Entity::DART, getRoomIndex(), p, dartAngle);
+            if (level->extra.smoke != -1)
+                game->addEntity(TR::Entity::SMOKE, getRoomIndex(), p);
+            game->playSound(SND_TR3_DART_BLOW, p, Sound::PAN);
+            return;
+        }
+
         if (state == STATE_IDLE || state == STATE_FIRE)
             animation.setState(isActive() ? STATE_FIRE : STATE_IDLE);
         else
@@ -417,8 +503,22 @@ struct Flame : Sprite {
         if (Core::lavaShader())
             return;
 
-        renderSprite(frame, scale);
+        if (level->version & TR::VER_TR3) {
+            // TR3 remaps FLAME to MISC_SPRITES: draw layered fire puffs from frames 0..3 instead of cycling all misc sprites
+            const TR::SpriteSequence &seq = getSequence();
+            int puffCount = min(int(seq.sCount), 4);
+            for (int j = 0; j < 3; j++) {
+                float phase = fmodf(time * 2.5f + float(j) * 0.33f, 1.0f);
+                vec3  p = pos + vec3(sinf(time * 7.0f + j * 2.1f) * 32.0f, -64.0f - phase * 320.0f, cosf(time * 6.0f + j * 1.7f) * 32.0f) - Core::viewPos.xyz();
+                vec3  c = vec3(128.0f, 104.0f, 40.0f).lerp(vec3(112.0f, 28.0f, 0.0f), phase) * (1.0f - phase * 0.7f);
+                int   s = seq.sStart + min(int(phase * puffCount), max(puffCount - 1, 0));
+                mesh->addDynSpriteSized(s, short3(int16(p.x), int16(p.y), int16(p.z)), int16(180.0f * (1.0f - phase * 0.5f)), Color32(uint8(c.x), uint8(c.y), uint8(c.z), 255));
+            }
+        } else {
+            renderSprite(frame, scale);
+        }
 
+        int spriteRange = (level->version & TR::VER_TR3) ? min(int(getSequence().sCount), 4) : max(int(getSequence().sCount), 1);
         for (int i = 0; i < emberCount; i++) {
             const Ember &e = embers[i];
             float k = e.age / e.life;
@@ -426,7 +526,7 @@ struct Flame : Sprite {
                                : vec3(1.0f, 0.45f, 0.08f).lerp(vec3(0.5f, 0.06f, 0.0f), (k - 0.4f) / 0.6f);
             c = c * ((1.0f - k * k) * 255.0f);
             vec3 p = e.pos - Core::viewPos.xyz();
-            int  s = getSequence().sStart + (i % max(int(getSequence().sCount), 1)); // a speck of the flame sprite
+            int  s = getSequence().sStart + (i % max(spriteRange, 1)); // a speck of the flame sprite
             mesh->addDynSpriteSized(s, short3(int16(p.x), int16(p.y), int16(p.z)), int16(8.0f + 8.0f * (1.0f - k)), Color32(uint8(c.x), uint8(c.y), uint8(c.z), 255));
         }
     }
@@ -785,12 +885,16 @@ struct TrapBoulder : Controller {
         flags.unused = false;
     }
 
-    // the second TR2 ball and the rolling drums settle where they stop, the first ball just stays
+    // the second TR2 ball and the rolling drums settle where they stop, the first ball just stays. In TR3 only the drums do
     bool settles() {
+        if (level->version & TR::VER_TR3)
+            return getEntity().type == TR::Entity::ROLLING_DRUMS;
         return getEntity().type != TR::Entity::TRAP_BOULDER;
     }
 
     int soundRoll() {
+        if (level->version & TR::VER_TR3)
+            return SND_TR2_ROLLING_BALL; // the same number for all of them
         switch (getEntity().type) {
             case TR::Entity::TRAP_BOULDERS : return SND_TR2_ROLLING_BALL_2_ROLL;
             case TR::Entity::ROLLING_DRUMS : return SND_TR2_ROLLING_DRUMS_ROLL;
@@ -799,6 +903,8 @@ struct TrapBoulder : Controller {
     }
 
     int soundStop() {
+        if (level->version & TR::VER_TR3)
+            return -1;
         switch (getEntity().type) {
             case TR::Entity::TRAP_BOULDERS : return SND_TR2_ROLLING_BALL_2_STOP;
             case TR::Entity::ROLLING_DRUMS : return SND_TR2_ROLLING_DRUMS_STOP;
@@ -827,6 +933,26 @@ struct TrapBoulder : Controller {
             return true;
 
         return fabsf(up.ceiling - info.floor) < h;
+    }
+
+    // the sizes of the TR3 balls (RollingBallControl)
+    bool testStopTR3() {
+        float dist = 1024.0f, height = 1024.0f;
+        if (getEntity().type == TR::Entity::TRAP_BOULDER) {
+            dist   = 320.0f;
+            height = 832.0f;
+        } else if (getEntity().type == TR::Entity::TRAP_BOULDER_GIANT) {
+            dist   = 1088.0f;
+            height = 2112.0f;
+        }
+        vec3 v = pos + getDir() * dist;
+        TR::Level::FloorInfo info;
+        getFloorInfo(getRoomIndex(), v, info);
+        if (info.floor < pos.y)
+            return true;
+        v.y -= height;
+        getFloorInfo(getRoomIndex(), v, info);
+        return info.ceiling > v.y;
     }
 
     // a ball that has stopped drops straight down when its floor goes away under it (an addition of TRX, #4808, the
@@ -877,7 +1003,7 @@ struct TrapBoulder : Controller {
             return;
         }
 
-        bool tr2 = (level->version & TR::VER_TR2) != 0;
+        bool tr2 = (level->version & (TR::VER_TR2 | TR::VER_TR3)) != 0;
 
         if (flags.unused) {
             if (fallStopped())
@@ -929,10 +1055,15 @@ struct TrapBoulder : Controller {
             pos.y      = p.y;
             if (tr2)
                 game->playSound(soundRoll(), pos, Sound::PAN | Sound::UNIQUE);
+            if (level->version & TR::VER_TR3) { // the ground trembles under it
+                float dist = (game->getLara(pos)->pos - pos).length();
+                if (dist < 10240.0f)
+                    game->shakeCamera((1.0f - dist / 10240.0f) * 40.0f / 150.0f * randf());
+            }
         }
 
         if (tr2) {
-            if (testStopTR2()) {
+            if ((level->version & TR::VER_TR3) ? testStopTR3() : testStopTR2()) {
                 flags.unused = true;
                 pos.x    = old.x;
                 pos.z    = old.z;
@@ -1001,6 +1132,11 @@ struct Block : Controller {
         level->alterFloor(s, int(pos.x), int(pos.z), rise ? -4 : 4);
     }
 
+    // moving, the sector it leaves and the one it goes to
+    virtual bool isTaking(const vec3 &p) {
+        return state != STATE_STAND && (isSameSector(p, pos) || isSameSector(p, pos + getDir() * (state == STATE_PUSH ? 1024.0f : -1024.0f)));
+    }
+
     bool doMove(bool push) {
     // check floor height of next floor
         vec3 dir = getDir() * (push ? 1024.0f : -1024.0f);
@@ -1010,6 +1146,9 @@ struct Block : Controller {
         getFloorInfo(getRoomIndex(), p, info);
 
         if ((info.slantX | info.slantZ) || info.floor != pos.y || info.floor - info.ceiling < 1024)
+            return false;
+
+        if (isTaken(p))
             return false;
 
         // check for trapdoor
@@ -1371,10 +1510,24 @@ struct Crystal : Controller {
 #define CRYSTAL_PICKUP_HEALTH  500.0f
 #define CRYSTAL_PICKUP_MAX     1000.0f
 
-struct CrystalPickup : Controller {
+#define CRYSTAL_PICKUP_SPARKS  14
+#define CRYSTAL_PICKUP_LIFE    18
 
-    CrystalPickup(IGame *game, int entity) : Controller(game, entity) {
+struct CrystalPickup : Controller {
+    struct Spark {
+        vec3  pos, prev, vel;
+        float size;
+        int   life, lifeMax;
+    } sparks[CRYSTAL_PICKUP_SPARKS];
+
+    bool  picked;
+    int   burstLife;
+    float burstTick;
+
+    CrystalPickup(IGame *game, int entity) : Controller(game, entity), picked(false), burstLife(0), burstTick(0.0f) {
+        bool hidden = flags.invisible;
         activate();
+        flags.invisible = hidden;
     }
 
     virtual void deactivate(bool removeFromList = false) {
@@ -1382,7 +1535,70 @@ struct CrystalPickup : Controller {
         getRoom().removeDynLight(entity);
     }
 
+    virtual bool getSaveData(SaveEntity &data) {
+        bool wasInvisible = flags.invisible;
+        if (picked)
+            flags.invisible = true;
+        bool res = Controller::getSaveData(data);
+        flags.invisible = wasInvisible;
+        return res;
+    }
+
+    void startBurst(const vec3 &origin) {
+        picked    = true;
+        burstLife = CRYSTAL_PICKUP_LIFE;
+        burstTick = 0.0f;
+        for (int i = 0; i < CRYSTAL_PICKUP_SPARKS; i++) {
+            Spark &s = sparks[i];
+            float phi   = randf() * PI * 2.0f;
+            float horiz = 8.0f + randf() * 20.0f;
+            s.pos     = origin + vec3(cosf(phi) * 24.0f, -16.0f + randf() * 32.0f, sinf(phi) * 24.0f);
+            s.prev    = s.pos;
+            s.vel     = vec3(cosf(phi) * horiz, -14.0f - randf() * 22.0f, sinf(phi) * horiz);
+            s.size    = 5.0f + randf() * 6.0f;
+            s.lifeMax = 10 + (rand() % (CRYSTAL_PICKUP_LIFE - 9));
+            s.life    = s.lifeMax;
+        }
+    }
+
     virtual void update() {
+        if (picked) {
+            burstTick += Core::deltaTime * 30.0f;
+            while (burstTick >= 1.0f) {
+                burstTick -= 1.0f;
+                if (--burstLife <= 0) {
+                    flags.invisible = true;
+                    deactivate(true);
+                    return;
+                }
+                for (int i = 0; i < CRYSTAL_PICKUP_SPARKS; i++) {
+                    Spark &s = sparks[i];
+                    if (s.life <= 0)
+                        continue;
+                    s.life--;
+                    s.prev   = s.pos;
+                    s.vel.x *= 0.90f;
+                    s.vel.z *= 0.90f;
+                    s.vel.y += 1.0f;
+                    s.pos   += s.vel;
+                }
+            }
+            float fade = float(burstLife) / float(CRYSTAL_PICKUP_LIFE);
+            vec4 col = CRYSTAL_PICKUP_LIGHT_COLOR;
+            col.x *= fade * 1.5f;
+            col.y *= fade * 1.8f;
+            col.z *= fade * 1.5f;
+            getRoom().addDynLight(entity, vec4(pos - vec3(0.0f, 192.0f, 0.0f), 0.0f), col);
+            return;
+        }
+
+        if (flags.invisible) { // not there until its trigger (once, a taken one stays away)
+            if (!getEntity().flags.invisible || flags.active != TR::ACTIVE || flags.reverse || flags.unused)
+                return;
+            flags.unused    = 1;
+            flags.invisible = false;
+        }
+
         updateAnimation(false);
         vec3 lightPos = getJoint(0).pos;
         getRoom().addDynLight(entity, vec4(lightPos, 0.0f), CRYSTAL_PICKUP_LIGHT_COLOR);
@@ -1393,9 +1609,35 @@ struct CrystalPickup : Controller {
             vec3 d = lara->pos - pos;
             if (lara->health > 0.0f && fabsf(d.x) < CRYSTAL_PICKUP_RANGE && fabsf(d.z) < CRYSTAL_PICKUP_RANGE && d.y > -CRYSTAL_PICKUP_RANGE && d.y < 768.0f + CRYSTAL_PICKUP_RANGE) {
                 lara->health = min(CRYSTAL_PICKUP_MAX, lara->health + CRYSTAL_PICKUP_HEALTH);
-                flags.invisible = true;
-                deactivate(true);
+                lara->curePoison();
+                game->playSound(TR::SND_HEALTH, pos);
+                startBurst(lightPos);
             }
+        }
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (!picked) {
+            if (mesh->transparent != 2 || mesh->models[getModel()->index].geometry[2].count)
+                Controller::render(frustum, mesh, type, caustics);
+            return;
+        }
+        if (mesh->transparent != 2 || Core::pass != Core::passCompose)
+            return;
+
+        for (int i = 0; i < CRYSTAL_PICKUP_SPARKS; i++) {
+            Spark &s = sparks[i];
+            if (s.life <= 0)
+                continue;
+            float age = float(s.lifeMax - s.life) + burstTick;
+            float k   = clamp(age / float(s.lifeMax), 0.0f, 1.0f);
+            vec3  c   = vec3(56.0f, 128.0f, 72.0f).lerp(vec3(8.0f, 48.0f, 16.0f), k) * (1.0f - k);
+            vec3  v   = s.prev.lerp(s.pos, burstTick) - Core::viewPos.xyz();
+            if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f)
+                continue;
+            float sz  = max(2.0f, s.size * (1.0f - k * 0.4f));
+            mesh->addDynFlat(short3(int16(v.x), int16(v.y), int16(v.z)), int16(sz),
+                             Color32(uint8(clamp(c.x, 0.0f, 255.0f)), uint8(clamp(c.y, 0.0f, 255.0f)), uint8(clamp(c.z, 0.0f, 255.0f)), 255));
         }
     }
 };
@@ -1406,10 +1648,27 @@ struct CrystalPickup : Controller {
 
 struct TrapSpikes : Controller {
     TrapSpikes(IGame *game, int entity) : Controller(game, entity) {
+        bool hidden = flags.invisible && (level->version & TR::VER_TR3);
         activate();
+        flags.invisible = hidden;
     }
 
     virtual void update() {
+        if (flags.invisible && (level->version & TR::VER_TR3)) { // not there until their trigger
+            if (!isActive())
+                return;
+            flags.invisible = false;
+        }
+
+    // the floor spikes of Coastal Village and Madubu Gorge rise out of the floor once their trigger is on and stay up
+    // (their animation ends on its last frame), as the original SpikeControl: isActive as TriggerActive, so the spikes
+    // the level starts on (reversed) rise at once, they stood sunk in the floor of their pit, a pit of no danger
+        if ((level->id == TR::LVL_TR3_SHORE || level->id == TR::LVL_TR3_RAPIDS) && isActive()) {
+            if (animation.frameIndex == 0 && animation.framePrev != 0) // at the frame base, once
+                game->playSound(level->id == TR::LVL_TR3_SHORE ? 259 : 34, pos, Sound::PAN); // SFX_SHIVA_SWORD_2, SFX_LARA_GETOUT
+            updateAnimation(true);
+        }
+
         if (getRoom().flags.water)
             return;
 
@@ -1462,7 +1721,7 @@ struct TrapCeiling : Controller {
 
             Controller *lara = game->getLara(pos);
             if (touchLara(this, lara))
-                lara->hit(1000);
+                lara->hit((level->version & TR::VER_TR3) ? 300.0f * 30.0f * Core::deltaTime : 1000.0f);
         }
     }
 };
@@ -1568,6 +1827,15 @@ struct Waterfall : Controller {
         if (getRoom().alternateRoom != -1 && level->state.flags.flipped) // room is flipped
             return;
 
+        if (level->version & TR::VER_TR3) { // mist and the sound of it, there's no sprite of a splash in the levels
+            WaterFX *fx = game->getWaterFX();
+            vec3 d = game->getLara(pos)->pos - pos;
+            if (!isActive())
+                return;
+            if (fx && max(fabsf(d.x), max(fabsf(d.y), fabsf(d.z))) < WATER_FX_RANGE)
+                fx->addFall(pos, vec3(sinf(angle.y), 0.0f, cosf(angle.y)), d.length(), entity);
+        }
+
         vec3 delta = (game->getLara(pos)->pos - pos) * (1.0f / 1024.0f);
         if (delta.length2() > 100.0f)
             return;
@@ -1598,9 +1866,12 @@ struct Waterfall : Controller {
 
 struct Bubble : Sprite {
     float speed;
+    float age;
+    float sizeStart;
 
-    Bubble(IGame *game, int entity) : Sprite(game, entity, true, Sprite::FRAME_RANDOM) {
+    Bubble(IGame *game, int entity) : Sprite(game, entity, true, Sprite::FRAME_RANDOM), age(0.0f) {
         speed = (10.0f + randf() * 6.0f) * 30.0f;
+        sizeStart = 6.0f + randf() * 6.0f; // tomb3 TriggerBubble: size 4..12, grows up to 8x (4x half-size)
     // get water height => bubble life time
         int dx, dz;
         int room = getRoomIndex();
@@ -1626,6 +1897,7 @@ struct Bubble : Sprite {
     }
 
     virtual void update() {
+        age += Core::deltaTime;
         pos.y -= speed * Core::deltaTime;
         angle.x += 30.0f * 13.0f * DEG2RAD * Core::deltaTime;
         angle.y += 30.0f *  9.0f * DEG2RAD * Core::deltaTime;
@@ -1633,17 +1905,63 @@ struct Bubble : Sprite {
         pos.z += cosf(angle.x) * (8.0f  * 30.0f * Core::deltaTime);
         Sprite::update();
     }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (!(level->version & TR::VER_TR3)) {
+            Sprite::render(frustum, mesh, type, caustics);
+            return;
+        }
+        // TR3 TriggerBubble (effect2.cpp): BUBBLES1 is a black-background additive sprite (TransType=2, dR=dG=dB=144)
+        // scaled down from its raw sprite bounds (sWidth 4..12 -> dWidth sWidth<<3 over ~4s)
+        int seqIdx = -(getEntity().modelIndex + 1);
+        if (seqIdx < 0 || seqIdx >= level->spriteSequencesCount)
+            return;
+        vec3 v = pos - Core::viewPos.xyz();
+        if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f)
+            return;
+        const TR::SpriteSequence &seq = level->spriteSequences[seqIdx];
+        float t = clamp(age / 4.2f, 0.0f, 1.0f);
+        float halfSize = lerp(sizeStart, sizeStart * 3.5f, t);
+        float fade = clamp(age * 7.5f, 0.0f, 1.0f);
+        uint8 c = uint8(144.0f * fade);
+        mesh->addDynSpriteSized(seq.sStart, short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(2.0f, halfSize)), Color32(c, c, c, 255));
+    }
 };
 
 
+#define TR3_EXPLOSION_PUFFS 16
+
 struct Explosion : Sprite {
+    struct Puff {
+        vec3  pos, prev, vel;
+        float sizeStart, sizeEnd;
+        int   life, lifeMax;
+    } puffs[TR3_EXPLOSION_PUFFS];
+
     float volume; // of the explosion sound
     bool  sounded;
+    float tick;
 
     EffectLight light;
 
-    Explosion(IGame *game, int entity) : Sprite(game, entity, true, Sprite::FRAME_ANIMATED), volume(1.0f), sounded(false) {
-        level->spriteSequences[-(getEntity().modelIndex + 1)].transp = 2; // fix blending mode to additive
+    Explosion(IGame *game, int entity) : Sprite(game, entity, true, Sprite::FRAME_ANIMATED), volume(1.0f), sounded(false), tick(0.0f) {
+        memset(puffs, 0, sizeof(puffs));
+        if (getEntity().modelIndex < 0)
+            level->spriteSequences[-(getEntity().modelIndex + 1)].transp = 2; // fix blending mode to additive
+        if (level->version & TR::VER_TR3) {
+            for (int i = 0; i < TR3_EXPLOSION_PUFFS; i++) {
+                Puff &p = puffs[i];
+                float a = randf() * PI * 2.0f;
+                float e = (randf() - 0.3f) * PI;
+                float s = 18.0f + randf() * 44.0f;
+                p.pos       = pos + vec3(randf() * 64.0f - 32.0f, randf() * 64.0f - 32.0f, randf() * 64.0f - 32.0f);
+                p.prev      = p.pos;
+                p.vel       = vec3(cosf(e) * sinf(a) * s, sinf(e) * s - 10.0f, cosf(e) * cosf(a) * s);
+                p.sizeStart = 96.0f + randf() * 64.0f;
+                p.sizeEnd   = 224.0f + randf() * 128.0f;
+                p.life      = p.lifeMax = 18 + (rand() & 15);
+            }
+        }
     }
 
     virtual ~Explosion() {
@@ -1661,9 +1979,60 @@ struct Explosion : Sprite {
             if (sample)
                 sample->volume *= volume;
         }
+        if (level->version & TR::VER_TR3) {
+            time += Core::deltaTime;
+            float fade = 1.0f - clamp(time / 0.8f, 0.0f, 1.0f);
+            light.set(level, entity, getRoomIndex(), pos, FIRE_LIGHT_COLOR * 1.8f * fade, EXPLOSION_LIGHT_RADIUS);
+            bool alive = false;
+            tick += Core::deltaTime * 30.0f;
+            while (tick >= 1.0f) {
+                tick -= 1.0f;
+                for (int i = 0; i < TR3_EXPLOSION_PUFFS; i++) {
+                    Puff &p = puffs[i];
+                    if (p.life <= 0)
+                        continue;
+                    p.life--;
+                    p.prev   = p.pos;
+                    p.vel.x *= 0.90f;
+                    p.vel.z *= 0.90f;
+                    p.vel.y  = p.vel.y * 0.92f - 1.5f;
+                    p.pos   += p.vel;
+                }
+            }
+            for (int i = 0; i < TR3_EXPLOSION_PUFFS; i++)
+                if (puffs[i].life > 0) { alive = true; break; }
+            if (!alive)
+                game->removeEntity(this);
+            return;
+        }
         float fade = 1.0f - clamp(time * SPRITE_FPS / max(1, int(getSequence().sCount)), 0.0f, 1.0f); // it flashes and fades out
         light.set(level, entity, getRoomIndex(), pos, FIRE_LIGHT_COLOR * 1.5f * fade, EXPLOSION_LIGHT_RADIUS);
         Sprite::update();
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (!(level->version & TR::VER_TR3)) {
+            Sprite::render(frustum, mesh, type, caustics);
+            return;
+        }
+        if (getEntity().modelIndex >= 0)
+            return;
+        const TR::SpriteSequence &seq = level->spriteSequences[-(getEntity().modelIndex + 1)];
+        for (int i = 0; i < TR3_EXPLOSION_PUFFS; i++) {
+            const Puff &p = puffs[i];
+            if (p.life <= 0)
+                continue;
+            float lived = float(p.lifeMax - p.life) + tick;
+            float k     = clamp(lived / float(p.lifeMax), 0.0f, 1.0f);
+            vec3  c     = k < 0.4f ? vec3(255.0f, 240.0f, 144.0f).lerp(vec3(255.0f, 96.0f, 24.0f), k / 0.4f)
+                                   : vec3(255.0f, 96.0f, 24.0f).lerp(vec3(0.0f), (k - 0.4f) / 0.6f);
+            float m = max(c.x, max(c.y, c.z));
+            int   f = m < 16.0f ? 3 : (m < 64.0f ? 2 : (m < 96.0f ? 1 : 0));
+            vec3  v = p.prev.lerp(p.pos, tick) - Core::viewPos.xyz();
+            float s = lerp(p.sizeStart, p.sizeEnd, k) * (k < 0.8f ? 1.0f : max(0.1f, (1.0f - k) / 0.2f));
+            Color32 color(uint8(clamp(c.x * 0.5f, 0.0f, 255.0f)), uint8(clamp(c.y * 0.5f, 0.0f, 255.0f)), uint8(clamp(c.z * 0.5f, 0.0f, 255.0f)), 255);
+            mesh->addDynSpriteSized(seq.sStart + min(f, int(seq.sCount) - 1), short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(1.0f, s)), color);
+        }
     }
 };
 
@@ -1683,6 +2052,10 @@ struct StoneItem : Controller {
     }
 
     virtual void update() {
+        if (flags.invisible) {
+            getRoom().removeDynLight(entity);
+            return;
+        }
         updateAnimation(false);
         
         angle.y += Core::deltaTime * 2.0f;
@@ -1805,7 +2178,7 @@ struct Bullet : Controller {
         }
 
         if (directHit)
-            game->playSound(lara->stand == Character::STAND_UNDERWATER ? TR::SND_HIT_UNDERWATER : TR::SND_HIT, lara->pos, Sound::PAN);
+            game->playSound(lara->stand == Character::STAND_UNDERWATER ? ((level->version & TR::VER_TR3) ? 51 : TR::SND_HIT_UNDERWATER) : TR::SND_HIT, lara->pos, Sound::PAN);
 
         game->removeEntity(this);
     }

@@ -98,6 +98,7 @@ enum StringID {
     , STR_FOG_BLACK
     , STR_FOG_BLUE
     , STR_FOG_SAND
+    , STR_OPT_DETAIL_WEATHER
 // sound options
     , STR_SET_VOLUMES
     , STR_REVERBERATION
@@ -193,6 +194,54 @@ enum StringID {
     , STR_TR2_PUZZLE_MYSTIC_PLAQUE
     , STR_TR2_PUZZLE_DAGGER
     , STR_TR2_QUEST_TALION
+// TR3 items (the names of the original script)
+    , STR_TR3_KEY_RACETRACK
+    , STR_TR3_KEY_INDRA
+    , STR_TR3_PUZZLE_SCIMITAR
+    , STR_TR3_KEY_GANESHA
+    , STR_TR3_KEY_GATE
+    , STR_TR3_PUZZLE_SERPENT_STONE
+    , STR_TR3_KEY_SMUGGLER
+    , STR_TR3_QUEST_SWAMP_MAP
+    , STR_TR3_KEY_BISHOP
+    , STR_TR3_KEY_TUCKERMAN
+    , STR_TR3_KEY_FLUE_ROOM
+    , STR_TR3_KEY_CATHEDRAL
+    , STR_TR3_PUZZLE_OLD_PENNY
+    , STR_TR3_PUZZLE_TICKET
+    , STR_TR3_PUZZLE_MASONIC_MALLET
+    , STR_TR3_PUZZLE_ORNATE_STAR
+    , STR_TR3_KEY_MAINTENANCE
+    , STR_TR3_KEY_SOLOMON
+    , STR_TR3_PUZZLE_EMBALMING_FLUID
+    , STR_TR3_KEY_BOILER_ROOM
+    , STR_TR3_KEY_GENERATOR_ACCESS
+    , STR_TR3_KEY_DETONATOR_SWITCH
+    , STR_TR3_PUZZLE_BLUE_SECURITY_PASS
+    , STR_TR3_PUZZLE_YELLOW_SECURITY_PASS
+    , STR_TR3_KEY_KEYCARD_A
+    , STR_TR3_KEY_KEYCARD_B
+    , STR_TR3_PUZZLE_TOWER_ACCESS_KEY
+    , STR_TR3_PUZZLE_CODE_DISK
+    , STR_TR3_PUZZLE_HANGER_ACCESS_KEY
+    , STR_TR3_KEY_LAUNCH_CODE_PASS
+    , STR_TR3_PUZZLE_CROWBAR
+    , STR_TR3_PUZZLE_GATE_CONTROL_KEY
+    , STR_TR3_PUZZLE_BATTERY
+    , STR_TR3_PUZZLE_WINCH_STARTER
+    , STR_TR3_PUZZLE_OCEANIC_MASK
+    , STR_TR3_KEY_ULI
+    , STR_TR3_KEY_VAULT
+    , STR_TR3_STONE_INFADA
+    , STR_TR3_STONE_ELEMENT_115
+    , STR_TR3_STONE_EYE_OF_ISIS
+    , STR_TR3_STONE_ORA_DAGGER
+    , STR_DESERT_EAGLE
+    , STR_MP5
+    , STR_ROCKET
+    , STR_AMMO_DESERT_EAGLE
+    , STR_AMMO_MP5
+    , STR_AMMO_ROCKET
 // TR2 level statistics (the names of the original script)
     , STR_TR2_STATS_TIME
     , STR_TR2_STATS_SECRETS
@@ -245,6 +294,21 @@ enum StringID {
     , STR_TR2_SUB_CUT1
     , STR_TR2_SUB_CUT2
     , STR_TR2_SUB_CUT3
+// TR3 subtitles, in the order of their tracks (62..72 of cdaudio.wad)
+    , STR_TR3_SUB_CUT3  // 62 Scott's Hut
+    , STR_TR3_SUB_CUT5  // 63 Cavern Sewers
+    , STR_TR3_SUB_CUT6  // 64 Jungle Camp
+    , STR_TR3_SUB_CUT4  // 65 Worship Room
+    , STR_TR3_SUB_CUT12 // 66 Cavern
+    , STR_TR3_SUB_CUT2  // 67 Rooftops
+    , STR_TR3_SUB_CUT1  // 68 Tree Shack
+    , STR_TR3_SUB_CUT9  // 69 Temple Exit
+    , STR_TR3_SUB_CUT8  // 70 Delivery Truck
+    , STR_TR3_SUB_CUT11 // 71 Penthouse
+    , STR_TR3_SUB_CUT7  // 72 Ravine
+    , STR_TR3_SUB_INTRO // FMV Intr_Eng.rpl
+    , STR_TR3_SUB_SAIL  // FMV Sail_Eng.rpl
+    , STR_TR3_SUB_CRASH // FMV Crsh_Eng.rpl
 // TR1 levels
     , STR_TR1_GYM
     , STR_TR1_LEVEL1
@@ -424,6 +488,351 @@ enum StringID {
     "[128434]Guess changes are as good@as rest. Oh, I need one..." \
     "[134740]"
 
+// TR3 cutscene subtitles (English, the other languages fall back to them), in the order of the
+// STR_TR3_SUB_* ids; an empty one shows nothing
+#define STR_TR3_SUBS \
+    /* CUT3 */ , \
+    "[1040]Oh, aye, come in.@Make yourself at home." \
+    "[3820]I won't be a minute." \
+    "[4720]At home? I've just met a man who@may as well have been Brundlefly." \
+    "[8840]Fascinating, isn't it?" \
+    "[10320]He was your own employee." \
+    "[12000]He was a molecular biologist." \
+    "[14140]He'd have been@intrigued with himself." \
+    "[16160]Thanks to this material, his@Hox genes were multiplied." \
+    "[19340]Do that, and the complexities@of our bodies increase@beyond our comprehension." \
+    "[24340]But this is just the fringe of its@possibilities we're seeing here." \
+    "[27560]My pal's exposure came from@the material impregnated@into the meteorite crater." \
+    "[31740]The real capacities lie in its core," \
+    "[34220]which these artefacts you're so@attached to will let me access." \
+    "[37500]But you've no control over this." \
+    "[39040]This is not just about@avidly spawning mutants." \
+    "[42320]It's an entirely natural@acceleration of evolution." \
+    "[45320]A real live laboratory@of spurred-on life." \
+    "[48240]Not everyone here wants to be guinea@pigs, multi-appendaged or not." \
+    "[52180]Well, that's unfortunate." \
+    "[54300]It's been hit and miss@here for too long." \
+    "[56540]Now the timing's spot on." \
+    "[57820]I can't leave it." \
+    "[59120]The Polynesians fled@in their ignorance." \
+    "[61140]Darwin's half-wit sailor's the same." \
+    "[62800]Ironically, making Darwin himself@miss this angle on evolution." \
+    "[66760]But now, I'm here." \
+    "[68580]I have the access, the@knowledge, the artefacts." \
+    "[72020]Yes, but you bumped into me in India@and sent me to find them for you." \
+    "[75660]Bringing me here." \
+    "[76820]Listen to this gibberish." \
+    "[78580]Your perception of@good timing is bad." \
+    "[81340]I don't know about that." \
+    "[83200]" \
+    /* CUT5 */ , \
+    "[19400]So, you must be after@Miss Leigh, then?" \
+    "[22080]Business, not pleasure." \
+    "[23560]Though obviously not@for revenge, man." \
+    "[25880]You've hardly got the face for that." \
+    "[27740]And you have?" \
+    "[29820]" \
+    "[30300]How moronic a question is that, eh?" \
+    "[32980]I don't even have a face, man." \
+    "[36220]I came down here looking for work." \
+    "[38160]And what do I get, eh?" \
+    "[39240]But Miss Leigh's cosmetic company@and her lab assistant job." \
+    "[43400]No experience necessary." \
+    "[45620]Good wage." \
+    "[47060]Accommodation with it." \
+    "[48820]Aye, locked in a flotation tank for@days on end in some fetid syrup." \
+    "[53700]And when we come out, 'cause@lots of it was applied, like," \
+    "[56880]no face or flesh, man." \
+    "[59540]And a booting down the@waste disposal chute here." \
+    "[62280]Presumed dead." \
+    "[63560]Some kind of failed@experiment, then?" \
+    "[65340]Oh, ta, very much." \
+    "[67700]But aye, and for added insult," \
+    "[70940]when I tried to take me own life," \
+    "[73160]I found it just didn't work." \
+    "[74940]You mean Sophia's testing some@sort of immortality power?" \
+    "[78360]Along with her own@brand of facelift." \
+    "[80100]Why aye, man, everlasting beauty." \
+    "[82720]She's obviously not@fully worked it out yet," \
+    "[84820]but she takes the best@results for herself." \
+    "[87240]See, I don't care what@your business with her is." \
+    "[90560]You can't be any more@shiftless than what she is." \
+    "[93600]So I'm going to go out@of my way to help you." \
+    "[96300]That is, after you've done@something for us here, like." \
+    "[100380]Very generous of you." \
+    "[101880]What do you want?" \
+    "[103020]A bottle of that mummy@preservation stuff from@the Natural History Museum." \
+    "[107520]Embalming fluid?" \
+    "[108800]Aye, for rotten flesh@you cannae whack it, man." \
+    "[111560]The museum's pretty@interesting, I'm told." \
+    "[113600]You'll like it." \
+    "[114360]So why don't you go yourself?" \
+    "[116160]One of them Egyptian lassies@there is a bit pissed@off like that she didn't" \
+    "[119600]get immortality the@way she wanted it." \
+    "[121980]And seeing as we've done better@than her in that department," \
+    "[124920]I didn't care to imagine@what curse we could get@given any worse than what" \
+    "[128480]we've got already like." \
+    "[130520]You'll be fine though, pet." \
+    "[132120]You die easily." \
+    "[133980]Thanks." \
+    "[135240]" \
+    /* CUT6 */ , \
+    "[14500]10-4 to 5, do you read me 10-5?" \
+    "[18760]Tony, ye loon, I know you're there!" \
+    "[20880]Woo-hoo!" \
+    "[22660]Hello?" \
+    "[24320]Hello?" \
+    "[25420]What?" \
+    "[26280]What do you want from me now?" \
+    "[29000]Nothing that taxing." \
+    "[30480]Are you alright?" \
+    "[31540]Well, if you'd all stop,@I might be just fine." \
+    "[35620]Just a hundred percent." \
+    "[37500]Just..." \
+    "[38800]" \
+    "[39600]If you'd all stop, who@are you talking about?" \
+    "[42240]All you. Hundreds of you." \
+    "[44720]Talking and chattering@and breaking my brain up." \
+    "[48620]" \
+    "[49060]Well, I'm not quite sure@where you're coming from,@but I just want to know" \
+    "[51920]about the Infada artifact." \
+    "[53460]In the temple up there." \
+    "[54280]There. Voodoo magic and all, huh?" \
+    "[56920]I don't touch this stuff myself." \
+    "[58560]It's not voodoo." \
+    "[60240]Look, is there anyone@else here with you?" \
+    "[62980]Yeah. Randy and Rory." \
+    "[65020]Tch." \
+    "[66180]Randy and Rory? Where?" \
+    "[68220]What are you all doing here?" \
+    "[69820]Well, they're staying put." \
+    "[71880]In that temple." \
+    "[73600]I told them not to." \
+    "[75340]I warned them first." \
+    "[77440]Not doing much now, I doubt,@under half a ton of mudslide." \
+    "[81280]Me." \
+    "[82780]I'm leaving." \
+    "[84160]Next bus out, this jungle has@rooted enough rot into me." \
+    "[88660]I'd offer the same advice@to you, but you don't seem@like the type to take it." \
+    "[93780]To care if I said you're@gonna die in there." \
+    "[97680]" \
+    "[100320]Yeah, die!" \
+    "[102180]" \
+    /* CUT4 */ , \
+    "[24820]Is well for you me fasting this day.@You make plenty good flesh pot." \
+    "[31460]You forget. I might be@quite hungry myself." \
+    "[34520]Famished, actually." \
+    "[36420]" \
+    "[37520]Why did your ancestors flee@from Antarctica so suddenly?" \
+    "[41220]Koma-Koma, bad place." \
+    "[44120]Plenty flesh. But for the price@of evil, mutilation, the sixth" \
+    "[50320]leader, Mauki, was@born without a face." \
+    "[54080]Terrible storms. Men afraid, run!" \
+    "[57660]Set curse of Mauki" \
+    "[58940]on the land. No one go there now." \
+    "[61280]But you still worship it?" \
+    "[63280]White fella later come here" \
+    "[65260]with magic Koma-Koma stone." \
+    "[67800]In a day, we" \
+    "[69280]celebrate the death of him." \
+    "[71620]The feast of Smythe." \
+    "[73880]One of Darwin's sailors, poor fool." \
+    "[77560]Where's the stone now?" \
+    "[79400]" \
+    "[87020]He lucky fella" \
+    "[88360]that kill you." \
+    "[90080]A 'plenty Mary' like you." \
+    "[92320]I'll be sure to point@that out to him." \
+    "[94880]" \
+    /* CUT12 */ , \
+    "" \
+    /* CUT2 */ , \
+    "[30200]Who are you working for?" \
+    "[31720]What?" \
+    "[32300]You heard me." \
+    "[32900]I didn't, honest." \
+    "[34000]What did you say?" \
+    "[34740]I said, who employs you?" \
+    "[36520]Ah!" \
+    "[37800]Miss Sophia Leigh." \
+    "[40540]" \
+    "[44080]Who's she?" \
+    "[45280]What does she do?" \
+    "[46740]I dunno." \
+    "[48560]Really, I don't." \
+    "[50480]I just shoot people for her." \
+    "[52740]A commendable work ethic, I guess." \
+    "[55500]Yeah." \
+    "[56540]I put my hours into it, as me father@did and his father did before." \
+    "[60480]How old is this Miss Leigh?" \
+    "[61920]I don't know. Late 20s?" \
+    "[64240]Early 30s?" \
+    "[65680]Right." \
+    "[66740]Yeah. For some people, like@yourself, we get a special bonus." \
+    "[71940]I'm flattered." \
+    "[72740]I mean, I could even@be retiring from you." \
+    "[76800]Then you might like@to mind the bell." \
+    "[80640]" \
+    "[83500]Happy retirement." \
+    "[85240]" \
+    /* CUT1 */ , \
+    "[4480]Not interrupting, am I?" \
+    "[6100]Not bleeding, are you?" \
+    "[7580]Not about to use this@place as a dunny." \
+    "[9860]No, and no." \
+    "[11540]Good." \
+    "[12680]Good, just don't want any@fly-carrying visitors in here." \
+    "[15780]Right, I understand." \
+    "[17620]What happened?" \
+    "[18360]Woke up in the jungle with@one of those little blokes@snacking on my leg, didn't I?" \
+    "[22240]A tribesman?" \
+    "[23400]It isn't usual for them to eat@right off the bone like that." \
+    "[25960]Well, it was dark and I never got@the bugger, so I can't be sure." \
+    "[30120]Something spooky is in that jungle." \
+    "[33020]" \
+    "[33720]Our air carrier crashed@up in the mountains." \
+    "[36560]Every night some of my men@would vanish without trace." \
+    "[39820]Others fled in fear." \
+    "[41940]Then this happened." \
+    "[43640]I pulled the men down@ashore for safety." \
+    "[46560]Only for us all to be@captured by this greedy mob." \
+    "[49660]Some sort of sacrifice to their@god who lives up in the hills." \
+    "[54280]Though it seems I've not@been invited to the barbie." \
+    "[57700]Maybe you're the dessert." \
+    "[59260]Ripe flesh can be a bit@of a delicacy around here." \
+    "[61900]For real?" \
+    "[63560]" \
+    "[63900]Listen, we'd better@get you out of here." \
+    "[65800]Do you know how the tribe@cross the swamp down there?" \
+    "[67800]Which stones they tread on?" \
+    "[69720]Yeah, but I'm staying put." \
+    "[72320]With this wound, I'd be like@a fill-up station to every@diseased bug in the bush." \
+    "[77760]I'd rather be the main@course of the real feast." \
+    "[81560]Hey, if you see any of@my men alive in there," \
+    "[84820]direct them to the@north shore, will you?" \
+    "[86420]Away from here." \
+    "[88420]Of course." \
+    "[89980]" \
+    /* CUT9 */ , \
+    "" \
+    /* CUT8 */ , \
+    "[27860]Okay, see ya." \
+    "[30080]" \
+    /* CUT11 */ , \
+    "[7900]Ah, Miss Croft. I take it@you're ready to sign on." \
+    "[12100]To what?" \
+    "[13280]Well, my books. You see,@with your lifestyle, you'd@be the perfect campaign" \
+    "[17760]for my products." \
+    "[19340]Just think, you wouldn't be needing@those unsightly weapons anymore." \
+    "[23900]No, but I'll probably have@an unsightly face judging@by your past experiments." \
+    "[27800]My what?" \
+    "[28840]Oh yes, they're all still alive." \
+    "[31200]Very much so, in fact." \
+    "[32760]All I want is the artifact." \
+    "[35040]" \
+    "[35980]Right. In your next life." \
+    "[38880]We'll see." \
+    "[40460]" \
+    /* CUT7 */ , \
+    "[13700]You crazy geek freak." \
+    "[15720]What kind of stunt is that to pull?" \
+    "[18000]Let's take her in." \
+    "[18980]She don't look much@like one of them." \
+    "[20860]Maybe she's an@eco-terrorist or something." \
+    "[22980]And they wear hot pants, huh?" \
+    "[25520]" \
+    /* INTRO FMV (Intr_Eng.rpl) */ , \
+    "[61500]I've been yelling myself hoarse@on this radio every day." \
+    "[65000]It's just the weather dumps on us@frequently here," \
+    "[67800]and maybe my transmission@doesn't get through, I don't know." \
+    "[70500]I can't understand one word@of what you say, Willard." \
+    "[74000]It's all going swell, sir!" \
+    "[81500]Get the bit up! Get it out!" \
+    "[84500]" \
+    "[88500]Turn it off! Off!" \
+    "[90500]Hey! Switch it off!" \
+    "[94500]" \
+    "[107000]I think you better come@and check out site two." \
+    "[110800]But what about this?" \
+    "[112200]Blow through it." \
+    "[115200]Find more meteorite?" \
+    "[117000]Nah. Something a little@younger than that." \
+    "[122500]Oh, no... Billy!" \
+    "[125000]I don't want you to set@that explosive, do you hear me?" \
+    "[127500]I do not want you to set@that explosive!" \
+    "[130500]" \
+    "[131500]Wretched pyros..." \
+    "[134500]" \
+    "[146200]This place has a busy history." \
+    "[149800]" \
+    /* SAIL FMV (Sail_Eng.rpl) */ , \
+    "[4000]Hey!" \
+    "[6000]" \
+    "[10000]I don't want to be misrepresented@by that retarded researcher@you've just been with, uh..." \
+    "[14800]Lara." \
+    "[15800]I'm Dr. Willard. I'd come to converse@with Tony myself," \
+    "[19000]but I saw you were doing a rather@more creditable job, I think." \
+    "[22000]Indeed, I'm inspired.@I'd like to offer you other work." \
+    "[25000]What? Shoot the breeze with@some of your other boys? No thanks." \
+    "[28800]Fortunately, they were the only@lab rats we let loose into the field." \
+    "[32800]No, my request is for three@other artifacts like this." \
+    "[36500]The Infada tribe only had one@artifact of this type. It's unique." \
+    "[40800]Anyway, what would your@interest in it be?" \
+    "[43200]I'll show you." \
+    "[45500]It's not from India,@rather an island near Antarctica." \
+    "[49200]It is in fact meteorite rock that@has been fashioned and used by Polynesians" \
+    "[53500]who were once settled there@many, many years ago." \
+    "[56200]See that? That's unique.@An unknown material." \
+    "[59800]So how did it end up here?" \
+    "[61800]Formed from the planets,@sculpted by Polynesians,@distributed by goons." \
+    "[67000]Our excavations and investigations@have led us to this:" \
+    "[70000]A sailor's diary from Charles Darwin's@expedition on the HMS Beagle." \
+    "[75200]August 14th, 1834." \
+    "[78200]This voyage is getting too boring@for me to go on with this journal." \
+    "[82000]Me adventures at sea@are an embarrassment." \
+    "[85000]The only tales I'll have to tell@are hours of bird watching," \
+    "[88800]picking and pressing flowers," \
+    "[91000]following them blasphemous ideas@of the guv'nor, Darwin." \
+    "[95800]But this don't even concern me now.@I just want food." \
+    "[99800]Something more than@vegetable broth in me." \
+    "[103000]Today, we five have made a pact." \
+    "[105800]The only sampling we're gonna be@doing is for meat..." \
+    "[109800]Pure, solid, blood-rich meat." \
+    "[114000]" \
+    "[125500]The snow's run out!@The tracks have gone!" \
+    "[128000]Just keep going!@We're on its trail!" \
+    "[131000]" \
+    "[151500]There's something here!" \
+    "[154000]" \
+    "[157200]Look, another one!@What d'you reckon they're worth?" \
+    "[161500]" \
+    "[167500]Too late! There's only four.@None for you!" \
+    "[172000]" \
+    "[188000]Come on, come on! Hurry!" \
+    "[191500]" \
+    "[197000]Steven! Faster!@Come on, quick!" \
+    "[203000]" \
+    "[221500]Nobody better say nothing@about this to the guv'nor," \
+    "[224500]else we'll be back having to hunt@down that creature for his samples." \
+    "[228200]Paul fell down a crevasse, okay?" \
+    "[230800]Okay, Steven. Amen." \
+    "[234500]Steven was to be the only@survivor of the four." \
+    "[237800]When he arrived back in London,@he superstitiously sold off his artifact," \
+    "[242200]having seen his pals murdered@or killed with theirs." \
+    "[245200]One here in India, one in the South@Pacific, and one in Nevada." \
+    "[248800]The places where I'd like you to go." \
+    "[251000]Sounds good to me." \
+    "[253500]" \
+    /* CRASH FMV (Crsh_Eng.rpl) */ , \
+    "[10800]This is Hamlet to base.@Come in, base." \
+    "[14200]Come in, base." \
+    "[16200]Dead air, ma'am.@Gotta get down. This is too much." \
+    "[21500]" \
+    "[29500]Hold on back there!" \
+    "[32000]" \
+    "[46500]That was hairy." \
+    "[50000]"
+
 // TR2 item names (English, the other languages fall back to them)
 #define STR_TR2_ITEMS \
     , "Guardhouse Key" \
@@ -462,6 +871,56 @@ enum StringID {
     , "Mystic Plaque" \
     , "Dagger of Xian" \
     , "Talion"
+
+// TR3 item names (English, the other languages fall back to them)
+#define STR_TR3_ITEMS \
+    , "Racetrack Key" \
+    , "Indra Key" \
+    , "Scimitar" \
+    , "Key Of Ganesha" \
+    , "Gate Key" \
+    , "Serpent Stone" \
+    , "Smuggler's Key" \
+    , "Swamp Map" \
+    , "Commander Bishop's Key" \
+    , "Lt. Tuckerman's Key" \
+    , "Flue Room Key" \
+    , "Cathedral Key" \
+    , "Old Penny" \
+    , "Ticket" \
+    , "Masonic Mallet" \
+    , "Ornate Star" \
+    , "Maintenance Key" \
+    , "Solomon's Key" \
+    , "Embalming Fluid" \
+    , "Boiler Room Key" \
+    , "Generator Access" \
+    , "Detonator Switch" \
+    , "Blue Security Pass" \
+    , "Yellow Security Pass" \
+    , "Keycard Type A" \
+    , "Keycard Type B" \
+    , "Tower Access Key" \
+    , "Code Clearance Disk" \
+    , "Hanger Access Key" \
+    , "Launch Code Pass" \
+    , "Crowbar" \
+    , "Gate Control Key" \
+    , "Lead Acid Battery" \
+    , "Winch Starter" \
+    , "Oceanic Mask" \
+    , "Uli Key" \
+    , "Vault Key" \
+    , "Infada Stone" \
+    , "Element 115" \
+    , "Eye of Isis" \
+    , "Ora Dagger" \
+    , "Desert Eagle" \
+    , "MP5" \
+    , "Rocket Launcher" \
+    , "Desert Eagle Clips" \
+    , "MP5 Clips" \
+    , "Rockets"
 
 // TR2 level statistics (English, the other languages fall back to them)
 #define STR_TR2_STATS \

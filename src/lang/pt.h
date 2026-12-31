@@ -83,6 +83,7 @@ const char *STR_PT[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Configurar o Volume"
     , "Revertebra|c+ao"
@@ -136,6 +137,7 @@ const char *STR_PT[] = { ""
     , "Escaravelho"
     , "Chave da Pir(amide"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -299,6 +301,7 @@ const char *STR_PT[] = { ""
     /* 56 */ , "Est)as a disparar em mim?@Est)as a disparar em mim, huh?@N+ao h)a mais ningu)em, portanto deves estar a atirar em mim!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Casa da Lara"
     , "Cavernas"

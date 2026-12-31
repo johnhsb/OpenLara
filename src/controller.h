@@ -55,6 +55,8 @@ struct RoomDesc {
     RoomDesc(int32 index, const vec4 &portal) : index(index), portal(portal) {}
 };
 
+struct WaterFX;
+
 struct IGame {
     virtual ~IGame() {}
     virtual void         loadLevel(TR::LevelID id) {}
@@ -74,6 +76,7 @@ struct IGame {
     virtual void         flipMap(bool water = true) {}
     virtual void setWaterParams(float height) {}
     virtual void waterDrop(const vec3 &pos, float radius, float strength) {}
+    virtual WaterFX*     getWaterFX()   { return NULL; }
     virtual void setShader(Core::Pass pass, Shader::Type type, bool underwater = false, bool alphaTest = false) {}
     virtual void setRoomParams(int roomIndex, Shader::Type type, float diffuse, float ambient, float specular, float alpha, bool alphaTest = false) {}
     virtual void setupBinding() {}
@@ -128,6 +131,7 @@ struct Controller {
     int     jointsFrame;
 
     vec4    ambient[6];
+    vec3    fixedColor;
     float   specular;
     float   intensity;
 
@@ -159,10 +163,15 @@ struct Controller {
 
     float waterLevel, waterDepth;
 
+    // TR3 spends the one-shot switches and antitriggers of an item apart from its other triggers (flags.once)
+    enum { ONCE_SWITCH = 1, ONCE_ANTI = 2 };
+    uint8 onceSpent;
+
     Controller(IGame *game, int entity) : next(NULL), game(game), level(game->getLevel()), entity(entity), animation(level, getModel(), level->entities[entity].flags.smooth), state(animation.state), invertAim(false), layers(0), explodeMask(0), explodeParts(0), lastPos(0) {
         const TR::Entity &e = getEntity();
         lockMatrix  = false;
         matrix.identity();
+        onceSpent   = 0;
 
         waterLevel = waterDepth = 0.0f;
 
@@ -177,7 +186,33 @@ struct Controller {
         jointsFrame = -1;
 
         specular   = 0.0f;
-        intensity  = e.intensity == -1 ? -1.0f : intensityf(e.intensity);
+        fixedColor = vec3(-1.0f);
+        if (e.intensity == -1) {
+            intensity = -1.0f;
+        } else if (level->version & TR::VER_TR3) {
+            // TR3 stores fixed entity lighting as 15-bit BGR555 (tomb3 S_CalculateStaticLight:
+            // R = bits 0..4, G = bits 5..9, B = bits 10..14), modulated by the mesh's internal
+            // per-vertex shade (8192 - shade) / 8192 when nCount < 0.
+            uint16 sh = uint16(e.intensity);
+            vec3 c(float(sh & 0x1F) / 31.0f, float((sh >> 5) & 0x1F) / 31.0f, float((sh >> 10) & 0x1F) / 31.0f);
+            float meshFactor = 1.0f;
+            if (m && m->mCount > 0) {
+                int meshIndex = level->meshOffsets[m->mStart];
+                if (meshIndex >= 0) {
+                    const TR::Mesh &mesh = level->meshes[meshIndex];
+                    if (mesh.internalLight && mesh.vCount > 0) {
+                        float sum = 0.0f;
+                        for (int i = 0; i < mesh.vCount; i++)
+                            sum += float(8192 - clamp(int(uint16(mesh.vertices[i].coord.w)), 0, 8191));
+                        meshFactor = (sum / float(mesh.vCount)) / 8192.0f;
+                    }
+                }
+            }
+            fixedColor = c * meshFactor;
+            intensity  = (fixedColor.x + fixedColor.y + fixedColor.z) / 3.0f;
+        } else {
+            intensity = intensityf(e.intensity);
+        }
         timer      = 0.0f;
         ambient[0] = ambient[1] = ambient[2] = ambient[3] = ambient[4] = ambient[5] = vec4(intensityf(getRoom().ambient));
         targetLight = NULL;
@@ -255,6 +290,8 @@ struct Controller {
         info.boxIndex     = s.boxIndex;
         info.lava         = false;
         info.climb        = 0;
+        info.monkey       = false;
+        info.mine         = 0;
         info.trigger      = TR::Level::Trigger::ACTIVATE;
         info.trigCmdCount = 0;
 
@@ -265,6 +302,7 @@ struct Controller {
         while (sBelow->roomBelow != TR::NO_ROOM && !level->isSolidFloorTriangle(sBelow, x, z))
             sBelow = &level->getSector(sBelow->roomBelow, x, z, dx, dz);
         info.floor = float(256 * sBelow->floor);
+        info.hole  = sBelow != &s && sBelow->boxIndex == TR::NO_BOX && level->isSplitPortal(&s);
 
         parseFloorData(info, sBelow->floorIndex, dx, dz);
 
@@ -280,10 +318,14 @@ struct Controller {
                 sAbove = &level->getSector(sAbove->roomAbove, x, z, dx, dz);
             if (sAbove != sBelow) {
                 TR::Level::FloorInfo tmpInfo;
-                tmpInfo.ceiling = float(256 * sAbove->ceiling);
-                tmpInfo.roomNext = TR::NO_ROOM;
+                tmpInfo.ceiling      = float(256 * sAbove->ceiling);
+                tmpInfo.roomNext     = TR::NO_ROOM;
+                tmpInfo.monkey       = false;
+                tmpInfo.mine         = 0;
+                tmpInfo.trigCmdCount = 0;
                 parseFloorData(tmpInfo, sAbove->floorIndex, dx, dz);
                 info.ceiling = tmpInfo.ceiling;
+                info.monkey |= tmpInfo.monkey;
             }
         } else if (info.roomNext != prevRoom && depth < 8) {
             int tmp = info.roomNext;
@@ -316,7 +358,8 @@ struct Controller {
 
                 switch (e.type) {
                     case TR::Entity::TRAP_DOOR_1 :
-                    case TR::Entity::TRAP_DOOR_2 : {
+                    case TR::Entity::TRAP_DOOR_2 :
+                    case TR::Entity::TRAP_DOOR_3 : {
                         if (!controller->isCollider()) continue;
 
                         int dirX, dirZ;
@@ -565,9 +608,11 @@ struct Controller {
                     info.climb = cmd.sub; // climb mask
                     break;
 
-                case TR::FloorData::MONKEY : break;
-                case TR::FloorData::MINECART_LEFT  : 
-                case TR::FloorData::MINECART_RIGHT : break;
+                case TR::FloorData::MONKEY :
+                    info.monkey = true;
+                    break;
+                case TR::FloorData::MINECART_LEFT  : info.mine |= 1; break;
+                case TR::FloorData::MINECART_RIGHT : info.mine |= 2; break;
 
                 default : LOG("unknown func: %d\n", cmd.func);
             }
@@ -583,7 +628,7 @@ struct Controller {
             data.y        = e.y ^ int32(pos.y);
             data.z        = e.z ^ int32(pos.z);
             data.rotation = e.rotation.value ^ TR::angle(normalizeAngle(angle.y)).value;
-            data.type     = 0;
+            data.type     = onceSpent; // the type of an item of the level is known, 0 in the saves made before
             data.room     = e.room ^ roomIndex;
         } else {
             data.x        = int32(pos.x);
@@ -615,6 +660,7 @@ struct Controller {
             pos.z       = float(e.z ^ data.z);
             angle.y     = TR::angle(uint16(e.rotation.value ^ data.rotation));
             roomIndex   = e.room ^ data.room;
+            onceSpent   = uint8(data.type);
         } else {
             pos.x       = float(data.x);
             pos.y       = float(data.y);
@@ -663,6 +709,28 @@ struct Controller {
         }
 
         return !flags.reverse;
+    }
+
+    // TR3: a block on the move and the cleaning robot keep out of the sectors of each other (FLOOR_INFO::stopper of the
+    // original), they tell them by where they are, so nothing is to be kept for a saved game
+    virtual bool isTaking(const vec3 &p) {
+        return false;
+    }
+
+    bool isTaken(const vec3 &p) {
+        if (!(level->version & TR::VER_TR3))
+            return false;
+        for (int i = 0; i < level->entitiesBaseCount; i++) {
+            const TR::Entity &e = level->entities[i];
+            Controller *c = (Controller*)e.controller;
+            if (c && c != this && (e.isBlock() || e.type == TR::Entity::CLEANER_ROBOT) && fabsf(c->pos.y - p.y) < 512.0f && c->isTaking(p))
+                return true;
+        }
+        return false;
+    }
+
+    static bool isSameSector(const vec3 &a, const vec3 &b) {
+        return (int(a.x) >> 10) == (int(b.x) >> 10) && (int(a.z) >> 10) == (int(b.z) >> 10);
     }
 
     virtual bool isCollider() {
@@ -1241,6 +1309,9 @@ struct Controller {
         }
     }
 
+    // the step of a foot on the ground of TR3 (AddFootprint): the sound of the material of the floor under it
+    virtual void cmdFootprint(bool left) {}
+
     virtual void updateAnimation(bool commands) {
         animation.update();
 
@@ -1268,7 +1339,7 @@ struct Controller {
                     case TR::ANIM_CMD_JUMP   : ptr += 2;   break;      
                     case TR::ANIM_CMD_EMPTY  : cmdEmpty(); break;
                     case TR::ANIM_CMD_KILL   : 
-                        if (animation.isEnded)
+                        if (animation.isEnded && !getEntity().isLara())
                             deactivate();
                         break;
                     case TR::ANIM_CMD_SOUND  :
@@ -1277,7 +1348,9 @@ struct Controller {
                         int16 sfx = (*ptr++);
                         int fx    = sfx & 0x3FFF;
                         if (animation.isFrameActive(frame)) {
-                            if (cmd == TR::ANIM_CMD_EFFECT) {
+                            if (cmd == TR::ANIM_CMD_EFFECT && fx == 32 && (level->version & TR::VER_TR3)) {
+                                cmdFootprint((sfx & 0xC000) == 0x4000);
+                            } else if (cmd == TR::ANIM_CMD_EFFECT) {
                                 switch (fx) {
                                     case TR::Effect::ROTATE_180   : angle.x = -angle.x; angle.y = angle.y + PI; break;
                                     case TR::Effect::FLOOR_SHAKE  : game->setEffect(this, TR::Effect::Type(fx)); break;
@@ -1292,9 +1365,10 @@ struct Controller {
                                 }
                             } else {
                                 if (!(level->version & TR::VER_TR1)) {
-                                    if ((sfx & 0x8000) && waterDepth <= 0.0f)
+                                    bool inLiquid = (waterDepth > 0.0f) || ((level->version & TR::VER_TR3) && getRoom().flags.swamp);
+                                    if ((sfx & 0x8000) && !inLiquid)
                                         break;
-                                    if ((sfx & 0x4000) && waterDepth > 0.0f)
+                                    if ((sfx & 0x4000) && inLiquid)
                                         break;
                                 }
                                 game->playSound(fx, pos, Sound::PAN);
@@ -1426,8 +1500,15 @@ struct Controller {
             return;
         }
 
-        vec3 tpos   = vec3(float(targetLight->x), float(targetLight->y), float(targetLight->z));
-        vec4 tcolor = vec4(vec3(targetLight->color.r, targetLight->color.g, targetLight->color.b) * (1.0f / 255.0f), float(targetLight->radius));
+        vec3 tpos;
+        vec4 tcolor;
+        if (targetLight->type == TR::Room::Light::DIRECT) {
+            tpos   = pos + targetLight->dir * LIGHT_DIST;
+            tcolor = vec4(vec3(targetLight->color.r, targetLight->color.g, targetLight->color.b) * (1.0f / 255.0f), LIGHT_DIST * 1.5f);
+        } else {
+            tpos   = vec3(float(targetLight->x), float(targetLight->y), float(targetLight->z));
+            tcolor = vec4(vec3(targetLight->color.r, targetLight->color.g, targetLight->color.b) * (1.0f / 255.0f), float(targetLight->radius));
+        }
 
         if (mainLightFlip != level->state.flags.flipped) {
             lerp = false;
@@ -1591,6 +1672,14 @@ struct Controller {
         else
             game->getMesh()->addDynSprite(index, center, false, false, color, color);
     }
+
+    // the time of its trigger is a setting of the trap (TR3)
+    virtual void setTriggerTime(int time) {
+        flags.unused = time;
+    }
+
+    // it has fire, smoke or sparks of its own drawn along with its model (render() with the shader of the sprites)
+    virtual bool hasPuffs() const { return false; }
 
     // it has something to draw in the current pass (opaque, transparent, additive): a part of its model or of one put
     // over it (the weapon Lara holds may have transparent faces, her body has none)

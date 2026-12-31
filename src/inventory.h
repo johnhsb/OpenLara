@@ -58,6 +58,7 @@ struct OptionItem {
             case STR_OPT_DETAIL_LIGHTING : stg.detail.setLighting((Core::Settings::Quality)value); return stg.detail.lighting == value;
             case STR_OPT_DETAIL_SHADOWS  : stg.detail.setShadows((Core::Settings::Quality)value);  return stg.detail.shadows  == value;
             case STR_OPT_DETAIL_WATER    : stg.detail.setWater((Core::Settings::Quality)value);    return stg.detail.water    == value;
+            case STR_OPT_DETAIL_WEATHER  : stg.effects.setWeather(value != 0);                       return stg.effects.weather == value;
             default : return true;
         }
     }
@@ -176,6 +177,7 @@ static const OptionItem optDetail[] = {
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_GRIME,    SETTINGS( effects.grime    ), STR_OFF, 0, 10 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_FOG,      SETTINGS( effects.fog      ), STR_OFF, 0, 10 ),
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_FOG_COLOR, SETTINGS( effects.fogColor ), STR_FOG_GRAY, 0, Core::Settings::FOG_COLOR_MAX - 1 ),
+    OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_DETAIL_WEATHER,  SETTINGS( effects.weather  ), STR_OFF, 0, 1 ),
 #endif
     OptionItem( OptionItem::TYPE_PARAM,  STR_OPT_SIMPLE_ITEMS,    SETTINGS( detail.simple    ), STR_OFF, 0, 1 ),
 #ifdef INV_QUALITY
@@ -252,6 +254,7 @@ struct Inventory {
         PAGE_ITEMS,
         PAGE_SAVEGAME,
         PAGE_LEVEL_STATS,
+        PAGE_GLOBE,
         PAGE_MAX
     };
 
@@ -277,6 +280,33 @@ struct Inventory {
     ControlKey  lastKey;
 
     OptionItem  optSaveSlots[2 + SAVE_USER_SLOTS]; // the save page: its title, a gap, the slots of the player
+    OptionItem  optGlobe[2 + 3];                   // TR3 chapter select after India / South Pacific / London / Nevada
+    TR::LevelID optGlobeLevels[3];
+    int         optGlobeCount;
+
+    void initGlobeOptions(TR::LevelID curLevel) {
+        static const struct {
+            TR::LevelID      start;
+            TR::LevelID      end;
+            TR::Entity::Type stone;
+        } chapters[3] = {
+            { TR::LVL_TR3_SHORE,  TR::LVL_TR3_TRIBOSS, TR::Entity::INV_STONE_ITEM_4 },
+            { TR::LVL_TR3_ROOFS,  TR::LVL_TR3_OFFICE,  TR::Entity::INV_STONE_ITEM_3 },
+            { TR::LVL_TR3_NEVADA, TR::LVL_TR3_AREA51,  TR::Entity::INV_STONE_ITEM_2 },
+        };
+
+        optGlobe[0]   = OptionItem(OptionItem::TYPE_TITLE, STR_SELECT_LEVEL);
+        optGlobe[1]   = OptionItem();
+        optGlobeCount = 0;
+
+        for (int i = 0; i < 3; i++) {
+            if (contains(chapters[i].stone) >= 0 || curLevel == chapters[i].end)
+                continue;
+            optGlobeLevels[optGlobeCount] = chapters[i].start;
+            optGlobe[2 + optGlobeCount]   = OptionItem(OptionItem::TYPE_BUTTON, TR::LEVEL_INFO[chapters[i].start].title);
+            optGlobeCount++;
+        }
+    }
 
     void initSaveSlots() {
         optSaveSlots[0] = OptionItem(OptionItem::TYPE_TITLE, STR_SAVEGAME);
@@ -340,18 +370,24 @@ struct Inventory {
                 case TR::Entity::INV_MAGNUMS         : desc = Desc( STR_MAGNUMS,         PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                 case TR::Entity::INV_UZIS            : desc = Desc( STR_UZIS,            PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                 case TR::Entity::INV_AUTOPISTOLS     : desc = Desc( STR_AUTOPISTOLS,     PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
+                case TR::Entity::INV_DESERT_EAGLE    : desc = Desc( STR_DESERT_EAGLE,    PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                 case TR::Entity::INV_HARPOON         : desc = Desc( STR_HARPOON,         PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                 case TR::Entity::INV_M16             : desc = Desc( STR_M16,             PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
+                case TR::Entity::INV_MP5             : desc = Desc( STR_MP5,             PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                 case TR::Entity::INV_GRENADE         : desc = Desc( STR_GRENADE,         PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
+                case TR::Entity::INV_ROCKET          : desc = Desc( STR_ROCKET,          PAGE_INVENTORY, level->extra.inv.weapons[type]   ); break;
                                                                                    
                 case TR::Entity::INV_AMMO_PISTOLS    : desc = Desc( STR_AMMO_PISTOLS,    PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_SHOTGUN    : desc = Desc( STR_AMMO_SHOTGUN,    PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_MAGNUMS    : desc = Desc( STR_AMMO_MAGNUMS,    PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_UZIS       : desc = Desc( STR_AMMO_UZIS,       PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_AUTOPISTOLS: desc = Desc( STR_AMMO_AUTOPISTOLS,PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
+                case TR::Entity::INV_AMMO_DESERT_EAGLE:desc = Desc( STR_AMMO_DESERT_EAGLE,PAGE_INVENTORY,level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_HARPOON    : desc = Desc( STR_AMMO_HARPOON,    PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_M16        : desc = Desc( STR_AMMO_M16,        PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
+                case TR::Entity::INV_AMMO_MP5        : desc = Desc( STR_AMMO_MP5,        PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_AMMO_GRENADE    : desc = Desc( STR_AMMO_GRENADE,    PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
+                case TR::Entity::INV_AMMO_ROCKET     : desc = Desc( STR_AMMO_ROCKET,     PAGE_INVENTORY, level->extra.inv.ammo[type]      ); break;
                 case TR::Entity::INV_FLARES          : desc = Desc( STR_FLARES,          PAGE_INVENTORY, level->extra.inv.flares          ); break;
 
                 case TR::Entity::INV_MEDIKIT_SMALL   : desc = Desc( STR_MEDI_SMALL,      PAGE_INVENTORY, level->extra.inv.medikit[0]      ); break;
@@ -371,6 +407,10 @@ struct Inventory {
                 case TR::Entity::INV_SCION           : desc = Desc( STR_SCION,           PAGE_ITEMS,     level->extra.inv.scion           ); break;
                 case TR::Entity::INV_QUEST_ITEM_1    : desc = Desc( STR_PUZZLE,          PAGE_ITEMS,     level->extra.inv.quest[0]        ); break;
                 case TR::Entity::INV_QUEST_ITEM_2    : desc = Desc( STR_PUZZLE,          PAGE_ITEMS,     level->extra.inv.quest[1]        ); break;
+                case TR::Entity::INV_STONE_ITEM_1    : desc = Desc( STR_TR3_STONE_INFADA,      PAGE_ITEMS, level->extra.inv.stone[0]  ); break;
+                case TR::Entity::INV_STONE_ITEM_2    : desc = Desc( STR_TR3_STONE_ELEMENT_115, PAGE_ITEMS, level->extra.inv.stone[1]  ); break;
+                case TR::Entity::INV_STONE_ITEM_3    : desc = Desc( STR_TR3_STONE_EYE_OF_ISIS, PAGE_ITEMS, level->extra.inv.stone[2]  ); break;
+                case TR::Entity::INV_STONE_ITEM_4    : desc = Desc( STR_TR3_STONE_ORA_DAGGER,  PAGE_ITEMS, level->extra.inv.stone[3]  ); break;
                 default                              : desc = Desc( STR_UNKNOWN,         PAGE_ITEMS,     -1                               ); break;
             }
 
@@ -697,7 +737,7 @@ struct Inventory {
         }
     }
 
-    Inventory() : game(NULL), title(NULL), itemsCount(0) {
+    Inventory() : game(NULL), title(NULL), itemsCount(0), optGlobeCount(0) {
         memset(background, 0, sizeof(background));
         reset();
     }
@@ -815,6 +855,16 @@ struct Inventory {
         // Nevada takes everything she carries but the artefacts and leaves her a small medipack in the prison
         if (level->id == TR::LVL_TR3_COMPOUND)
             add(TR::Entity::INV_MEDIKIT_SMALL);
+
+        addLevelItems();
+    }
+
+    // the items the script gives at the start of a level that the level never takes away, given after any load too, so a
+    // save made without them gets them back: the Swamp Map of Crash Site (pickup_item_1 of the script, used nowhere)
+    void addLevelItems() {
+        TR::Level *level = game->getLevel();
+        if (level->id == TR::LVL_TR3_CRASH && contains(TR::Entity::INV_QUEST_ITEM_1) == -1)
+            add(TR::Entity::INV_QUEST_ITEM_1);
     }
 
     // what the script of the original takes away as a level starts, for the save of the start of that level: the guns
@@ -927,9 +977,10 @@ struct Inventory {
         return -1;
     }
 
-    void addAmmo(TR::Entity::Type &type, int &count, int clip, TR::Entity::Type wpnType, TR::Entity::Type ammoType) {
+    void addAmmo(TR::Entity::Type &type, int &count, int clip, TR::Entity::Type wpnType, TR::Entity::Type ammoType, bool smart) {
         if (type == wpnType) {
-            count *= clip;
+            if (smart)
+                count *= clip;
             int index = contains(ammoType);
             if (index > -1) {
                 count += items[index]->count * clip;
@@ -938,7 +989,8 @@ struct Inventory {
         } else {
             if (contains(wpnType) > -1) {
                 type = wpnType;
-                count *= clip;
+                if (smart)
+                    count *= clip;
             }
         }
     }
@@ -946,47 +998,58 @@ struct Inventory {
     void add(TR::Entity::Type type, int count = 1, bool smart = true) {
         type = TR::Level::convToInv(type);
 
-        if (smart) {
-            switch (type) {
-                case TR::Entity::INV_PISTOLS      :
-                case TR::Entity::INV_AMMO_PISTOLS :
-                    count = UNLIMITED_AMMO; // pistols always has unlimited ammo
-                    addAmmo(type, count, 10, TR::Entity::INV_PISTOLS, TR::Entity::INV_AMMO_PISTOLS);
-                    break;
-                case TR::Entity::INV_SHOTGUN      :
-                case TR::Entity::INV_AMMO_SHOTGUN :
-                    addAmmo(type, count,  2, TR::Entity::INV_SHOTGUN, TR::Entity::INV_AMMO_SHOTGUN);
-                    break;
-                case TR::Entity::INV_MAGNUMS      :
-                case TR::Entity::INV_AMMO_MAGNUMS :
-                    addAmmo(type, count, 25, TR::Entity::INV_MAGNUMS, TR::Entity::INV_AMMO_MAGNUMS);
-                    break;
-                case TR::Entity::INV_UZIS         :
-                case TR::Entity::INV_AMMO_UZIS    :
-                    addAmmo(type, count, 50, TR::Entity::INV_UZIS, TR::Entity::INV_AMMO_UZIS);
-                    break;
-            // TR2+
-                case TR::Entity::INV_AUTOPISTOLS      :
-                case TR::Entity::INV_AMMO_AUTOPISTOLS :
-                    addAmmo(type, count, 40, TR::Entity::INV_AUTOPISTOLS, TR::Entity::INV_AMMO_AUTOPISTOLS);
-                    break;
-                case TR::Entity::INV_HARPOON      :
-                case TR::Entity::INV_AMMO_HARPOON :
-                    addAmmo(type, count,  3, TR::Entity::INV_HARPOON, TR::Entity::INV_AMMO_HARPOON);
-                    break;
-                case TR::Entity::INV_M16          :
-                case TR::Entity::INV_AMMO_M16     :
-                    addAmmo(type, count, 40, TR::Entity::INV_M16, TR::Entity::INV_AMMO_M16);
-                    break;
-                case TR::Entity::INV_GRENADE      :
-                case TR::Entity::INV_AMMO_GRENADE :
-                    addAmmo(type, count,  2, TR::Entity::INV_GRENADE, TR::Entity::INV_AMMO_GRENADE);
-                    break;
-                case TR::Entity::INV_FLARES       :
-                    count *= 6;
-                    break;
-                default : ;
-            }
+        switch (type) {
+            case TR::Entity::INV_PISTOLS      :
+            case TR::Entity::INV_AMMO_PISTOLS :
+                count = UNLIMITED_AMMO; // pistols always has unlimited ammo
+                addAmmo(type, count, 10, TR::Entity::INV_PISTOLS, TR::Entity::INV_AMMO_PISTOLS, smart);
+                break;
+            case TR::Entity::INV_SHOTGUN      :
+            case TR::Entity::INV_AMMO_SHOTGUN :
+                addAmmo(type, count,  2, TR::Entity::INV_SHOTGUN, TR::Entity::INV_AMMO_SHOTGUN, smart);
+                break;
+            case TR::Entity::INV_MAGNUMS      :
+            case TR::Entity::INV_AMMO_MAGNUMS :
+                addAmmo(type, count, 25, TR::Entity::INV_MAGNUMS, TR::Entity::INV_AMMO_MAGNUMS, smart);
+                break;
+            case TR::Entity::INV_UZIS         :
+            case TR::Entity::INV_AMMO_UZIS    :
+                addAmmo(type, count, (game->getLevel()->version & TR::VER_TR3) ? 40 : 50, TR::Entity::INV_UZIS, TR::Entity::INV_AMMO_UZIS, smart);
+                break;
+        // TR2+
+            case TR::Entity::INV_AUTOPISTOLS      :
+            case TR::Entity::INV_AMMO_AUTOPISTOLS :
+                addAmmo(type, count, 40, TR::Entity::INV_AUTOPISTOLS, TR::Entity::INV_AMMO_AUTOPISTOLS, smart);
+                break;
+            case TR::Entity::INV_HARPOON      :
+            case TR::Entity::INV_AMMO_HARPOON :
+                addAmmo(type, count,  3, TR::Entity::INV_HARPOON, TR::Entity::INV_AMMO_HARPOON, smart);
+                break;
+            case TR::Entity::INV_M16          :
+            case TR::Entity::INV_AMMO_M16     :
+                addAmmo(type, count, 40, TR::Entity::INV_M16, TR::Entity::INV_AMMO_M16, smart);
+                break;
+            case TR::Entity::INV_GRENADE      :
+            case TR::Entity::INV_AMMO_GRENADE :
+                addAmmo(type, count,  2, TR::Entity::INV_GRENADE, TR::Entity::INV_AMMO_GRENADE, smart);
+                break;
+        // TR3
+            case TR::Entity::INV_DESERT_EAGLE      :
+            case TR::Entity::INV_AMMO_DESERT_EAGLE :
+                addAmmo(type, count, 10, TR::Entity::INV_DESERT_EAGLE, TR::Entity::INV_AMMO_DESERT_EAGLE, smart);
+                break;
+            case TR::Entity::INV_MP5          :
+            case TR::Entity::INV_AMMO_MP5     :
+                addAmmo(type, count, 60, TR::Entity::INV_MP5, TR::Entity::INV_AMMO_MP5, smart);
+                break;
+            case TR::Entity::INV_ROCKET       :
+            case TR::Entity::INV_AMMO_ROCKET  :
+                addAmmo(type, count,  1, TR::Entity::INV_ROCKET, TR::Entity::INV_AMMO_ROCKET, smart);
+                break;
+            case TR::Entity::INV_FLARES       :
+                if (smart) count *= (game->getLevel()->version & TR::VER_TR3) ? 8 : 6;
+                break;
+            default : ;
         }
 
         int i = contains(type);
@@ -1091,6 +1154,10 @@ struct Inventory {
                 slot      = saveUserLast + 1; // the list starts on the slot saved to or loaded last
                 lastKey   = cAction;          // a new press saves, not the one that opened it (a save crystal)
                 initSaveSlots();
+            } else if (curPage == PAGE_GLOBE) {
+                phaseRing = active ? 1.0f : 0.0f;
+                slot      = 2;
+                lastKey   = cAction;
             } else {
                 if (curPage != PAGE_LEVEL_STATS)
                     game->playSound(active ? TR::SND_INV_SHOW : TR::SND_INV_HIDE, p);
@@ -1218,6 +1285,15 @@ struct Inventory {
 
     void controlItem(Item *item, ControlKey key) {
         TR::Level *level = game->getLevel();
+
+        // a map stays in view until Action is pressed again, then she uses it as any item
+        if (isShownItem(item->type)) {
+            if (key == cAction) {
+                game->invUse(playerIndex, item->type);
+                toggle();
+            }
+            return;
+        }
 
         if (item->type == TR::Entity::INV_PASSPORT) {
         // passport pages
@@ -1433,6 +1509,19 @@ struct Inventory {
             if (Input::lastState[playerIndex] != cMAX) {
                 toggle(playerIndex, targetPage);
             }
+        } else if (page == PAGE_GLOBE) {
+            if (key != lastKey && optGlobeCount > 0) {
+                if (key == cUp || key == cLeft || key == cDown || key == cRight) {
+                    int dir = (key == cUp || key == cLeft) ? (optGlobeCount - 1) : 1;
+                    slot = (slot - 2 + dir) % optGlobeCount + 2;
+                    game->playSound(TR::SND_INV_PAGE);
+                }
+                if (key == cAction) {
+                    nextLevel = optGlobeLevels[slot - 2];
+                    game->playSound(TR::SND_INV_SHOW);
+                    toggle(playerIndex, targetPage);
+                }
+            }
         } else if (page == PAGE_SAVEGAME) { // the slots of the player, lines 2.. of optSaveSlots
             if (key != lastKey) {
                 if (key == cUp || key == cDown) {
@@ -1520,7 +1609,7 @@ struct Inventory {
         }
         lastKey = key;
 
-        if (page == PAGE_SAVEGAME || page == PAGE_LEVEL_STATS)
+        if (page == PAGE_SAVEGAME || page == PAGE_LEVEL_STATS || page == PAGE_GLOBE)
             return;
 
         ready = active && phaseRing == 1.0f && phasePage == 1.0f;
@@ -1554,7 +1643,7 @@ struct Inventory {
         if (ready && chosen && phaseChoose == 1.0f && (!item->anim || item->anim->isEnded)) { // one with no model of the level has none
             TR::Entity::Type type = item->type;
             
-            switch (type) {
+            if (!isShownItem(type)) switch (type) {
                 case TR::Entity::INV_PASSPORT        :
                 case TR::Entity::INV_PASSPORT_CLOSED :
                 case TR::Entity::INV_MAP             :
@@ -1570,9 +1659,12 @@ struct Inventory {
                 case TR::Entity::INV_AMMO_MAGNUMS    :
                 case TR::Entity::INV_AMMO_UZIS       :
                 case TR::Entity::INV_AMMO_AUTOPISTOLS:
+                case TR::Entity::INV_AMMO_DESERT_EAGLE:
                 case TR::Entity::INV_AMMO_HARPOON    :
                 case TR::Entity::INV_AMMO_M16        :
-                case TR::Entity::INV_AMMO_GRENADE    : break;
+                case TR::Entity::INV_AMMO_MP5        :
+                case TR::Entity::INV_AMMO_GRENADE    :
+                case TR::Entity::INV_AMMO_ROCKET     : break;
                 default :
                     game->invUse(playerIndex, type);
                     toggle();
@@ -1597,9 +1689,12 @@ struct Inventory {
             case TR::Entity::INV_MAGNUMS  :
             case TR::Entity::INV_UZIS     :
             case TR::Entity::INV_AUTOPISTOLS :
+            case TR::Entity::INV_DESERT_EAGLE:
             case TR::Entity::INV_HARPOON  :
             case TR::Entity::INV_M16      :
-            case TR::Entity::INV_GRENADE  : game->playSound(TR::SND_INV_WEAPON);    break;
+            case TR::Entity::INV_MP5      :
+            case TR::Entity::INV_GRENADE  :
+            case TR::Entity::INV_ROCKET   : game->playSound(TR::SND_INV_WEAPON);    break;
             default                       : game->playSound(TR::SND_INV_SHOW);      break;
         }
         item->choose();
@@ -1719,7 +1814,13 @@ struct Inventory {
             default                      : spec = 0;
         }
 
-        if ((item->count > 1 || spec) && item->count < UNLIMITED_AMMO) {
+        bool isWeaponAmmo = spec != 0 ||
+            item->type == TR::Entity::INV_AUTOPISTOLS || item->type == TR::Entity::INV_DESERT_EAGLE ||
+            item->type == TR::Entity::INV_HARPOON     || item->type == TR::Entity::INV_M16          ||
+            item->type == TR::Entity::INV_MP5         || item->type == TR::Entity::INV_GRENADE      ||
+            item->type == TR::Entity::INV_ROCKET;
+
+        if ((item->count > 1 || isWeaponAmmo) && item->count < UNLIMITED_AMMO) {
             char buf[16];
             sprintf(buf, "%d %c", item->count, spec);
             for (int i = 0; buf[i] != ' '; i++)
@@ -1919,6 +2020,69 @@ struct Inventory {
         LVLCHECK(LVL_TR2_HOUSE,   PUZZLE_1,    STR_TR2_PUZZLE_DAGGER);
         LVLCHECK(LVL_TR2_HOUSE,   KEY_ITEM_1,  STR_TR2_KEY_GUN_CUPBOARD);
 
+        // TR3, the names of its script
+        LVLCHECK(LVL_TR3_HOUSE,    KEY_ITEM_1,   STR_TR3_KEY_RACETRACK);
+
+        LVLCHECK(LVL_TR3_JUNGLE,   KEY_ITEM_4,   STR_TR3_KEY_INDRA);
+
+        LVLCHECK(LVL_TR3_TEMPLE,   PUZZLE_1,     STR_TR3_PUZZLE_SCIMITAR);
+        LVLCHECK(LVL_TR3_TEMPLE,   PUZZLE_2,     STR_TR3_PUZZLE_SCIMITAR);
+        LVLCHECK(LVL_TR3_TEMPLE,   KEY_ITEM_1,   STR_TR3_KEY_GANESHA);
+        LVLCHECK(LVL_TR3_TEMPLE,   KEY_ITEM_2,   STR_TR3_KEY_GANESHA);
+        LVLCHECK(LVL_TR3_TEMPLE,   KEY_ITEM_3,   STR_TR3_KEY_GANESHA);
+        LVLCHECK(LVL_TR3_TEMPLE,   KEY_ITEM_4,   STR_TR3_KEY_GANESHA);
+
+        LVLCHECK(LVL_TR3_QUADCHAS, KEY_ITEM_1,   STR_TR3_KEY_GATE);
+
+        LVLCHECK(LVL_TR3_SHORE,    PUZZLE_1,     STR_TR3_PUZZLE_SERPENT_STONE);
+        LVLCHECK(LVL_TR3_SHORE,    KEY_ITEM_1,   STR_TR3_KEY_SMUGGLER);
+
+        LVLCHECK(LVL_TR3_CRASH,    QUEST_ITEM_1, STR_TR3_QUEST_SWAMP_MAP);
+        LVLCHECK(LVL_TR3_CRASH,    KEY_ITEM_1,   STR_TR3_KEY_BISHOP);
+        LVLCHECK(LVL_TR3_CRASH,    KEY_ITEM_2,   STR_TR3_KEY_TUCKERMAN);
+
+        LVLCHECK(LVL_TR3_ROOFS,    KEY_ITEM_1,   STR_TR3_KEY_FLUE_ROOM);
+        LVLCHECK(LVL_TR3_ROOFS,    KEY_ITEM_2,   STR_TR3_KEY_CATHEDRAL);
+
+        LVLCHECK(LVL_TR3_SEWER,    PUZZLE_1,     STR_TR3_PUZZLE_OLD_PENNY);
+        LVLCHECK(LVL_TR3_SEWER,    PUZZLE_2,     STR_TR3_PUZZLE_TICKET);
+        LVLCHECK(LVL_TR3_SEWER,    PUZZLE_3,     STR_TR3_PUZZLE_MASONIC_MALLET);
+        LVLCHECK(LVL_TR3_SEWER,    PUZZLE_4,     STR_TR3_PUZZLE_ORNATE_STAR);
+        LVLCHECK(LVL_TR3_SEWER,    KEY_ITEM_1,   STR_TR3_KEY_MAINTENANCE);
+        LVLCHECK(LVL_TR3_SEWER,    KEY_ITEM_2,   STR_TR3_KEY_SOLOMON);
+        LVLCHECK(LVL_TR3_SEWER,    KEY_ITEM_3,   STR_TR3_KEY_SOLOMON);
+        LVLCHECK(LVL_TR3_SEWER,    KEY_ITEM_4,   STR_TR3_KEY_SOLOMON);
+
+        LVLCHECK(LVL_TR3_TOWER,    PUZZLE_1,     STR_TR3_PUZZLE_EMBALMING_FLUID);
+        LVLCHECK(LVL_TR3_TOWER,    KEY_ITEM_1,   STR_TR3_KEY_BOILER_ROOM);
+
+        LVLCHECK(LVL_TR3_NEVADA,   KEY_ITEM_1,   STR_TR3_KEY_GENERATOR_ACCESS);
+        LVLCHECK(LVL_TR3_NEVADA,   KEY_ITEM_2,   STR_TR3_KEY_DETONATOR_SWITCH);
+
+        LVLCHECK(LVL_TR3_COMPOUND, PUZZLE_1,     STR_TR3_PUZZLE_BLUE_SECURITY_PASS);
+        LVLCHECK(LVL_TR3_COMPOUND, PUZZLE_2,     STR_TR3_PUZZLE_YELLOW_SECURITY_PASS);
+        LVLCHECK(LVL_TR3_COMPOUND, KEY_ITEM_1,   STR_TR3_KEY_KEYCARD_A);
+        LVLCHECK(LVL_TR3_COMPOUND, KEY_ITEM_2,   STR_TR3_KEY_KEYCARD_B);
+
+        LVLCHECK(LVL_TR3_AREA51,   PUZZLE_1,     STR_TR3_PUZZLE_TOWER_ACCESS_KEY);
+        LVLCHECK(LVL_TR3_AREA51,   PUZZLE_2,     STR_TR3_PUZZLE_CODE_DISK);
+        LVLCHECK(LVL_TR3_AREA51,   PUZZLE_3,     STR_TR3_PUZZLE_CODE_DISK);
+        LVLCHECK(LVL_TR3_AREA51,   PUZZLE_4,     STR_TR3_PUZZLE_HANGER_ACCESS_KEY);
+        LVLCHECK(LVL_TR3_AREA51,   KEY_ITEM_1,   STR_TR3_KEY_LAUNCH_CODE_PASS);
+
+        LVLCHECK(LVL_TR3_ANTARC,   PUZZLE_1,     STR_TR3_PUZZLE_CROWBAR);
+        LVLCHECK(LVL_TR3_ANTARC,   PUZZLE_2,     STR_TR3_PUZZLE_GATE_CONTROL_KEY);
+        LVLCHECK(LVL_TR3_ANTARC,   KEY_ITEM_1,   STR_TR2_KEY_HUT);
+
+        LVLCHECK(LVL_TR3_MINES,    PUZZLE_1,     STR_TR3_PUZZLE_CROWBAR);
+        LVLCHECK(LVL_TR3_MINES,    PUZZLE_2,     STR_TR3_PUZZLE_BATTERY);
+        LVLCHECK(LVL_TR3_MINES,    PUZZLE_3,     STR_TR3_PUZZLE_WINCH_STARTER);
+
+        LVLCHECK(LVL_TR3_CITY,     PUZZLE_1,     STR_TR3_PUZZLE_OCEANIC_MASK);
+        LVLCHECK(LVL_TR3_CITY,     KEY_ITEM_1,   STR_TR3_KEY_ULI);
+
+        LVLCHECK(LVL_TR3_STPAUL,   KEY_ITEM_1,   STR_TR3_KEY_VAULT);
+
         #undef LVLCHECK
 
         return def;
@@ -1978,6 +2142,18 @@ struct Inventory {
         }
     }
 
+    // an item that stays chosen in view until a key, not used at once: the Swamp Map of Crash Site
+    bool isShownItem(TR::Entity::Type type) {
+        return type == TR::Entity::INV_QUEST_ITEM_1 && game->getLevel()->id == TR::LVL_TR3_CRASH;
+    }
+
+    // the turn of a chosen item from its rest pose: the drawn side of the Swamp Map of Crash Site is its back
+    float getChosenTurn(TR::Entity::Type type) {
+        if (isShownItem(type))
+            return PI;
+        return 0.0f;
+    }
+
     void renderPage(int page) {
         float phase = page == targetPage ? phasePage : (1.0f - phasePage);
 
@@ -2013,7 +2189,7 @@ struct Inventory {
             float rh = ringHeight;
 
             if (itemIndex == pageItemIndex[page] && (chosen || phaseChoose > 0.0f)) {
-                ia *= 1.0f - phaseChoose;
+                ia = ia * (1.0f - phaseChoose) + getChosenTurn(item->type) * phaseChoose;
                 rh -=  128 * phaseChoose;
                 rd +=  296 * phaseChoose;
             }
@@ -2324,11 +2500,9 @@ struct Inventory {
         char time[16];
 
         int secretsMax = TR::LEVEL_INFO[saveStats.level].secrets;
-        int secrets = ((saveStats.secrets & (1 << 0)) != 0) +
-                      ((saveStats.secrets & (1 << 1)) != 0) +
-                      ((saveStats.secrets & (1 << 2)) != 0) + 
-                      ((saveStats.secrets & (1 << 3)) != 0) + 
-                      ((saveStats.secrets & (1 << 4)) != 0);
+        int secrets = 0;
+        for (int i = 0; i < 8; i++)
+            secrets += (saveStats.secrets & (1 << i)) != 0;
 
         int s = saveStats.time % 60;
         int m = saveStats.time / 60 % 60;
@@ -2339,7 +2513,7 @@ struct Inventory {
         else
             sprintf(time, "%d:%02d", m, s);
 
-        if (TR::getGameVersionByLevel(TR::LevelID(saveStats.level)) == TR::VER_TR2) {
+        if (TR::getGameVersionByLevel(TR::LevelID(saveStats.level)) & (TR::VER_TR2 | TR::VER_TR3)) {
             showLevelStatsTR2(pos, time, secrets, secretsMax);
             return;
         }
@@ -2401,7 +2575,7 @@ struct Inventory {
 
         Core::resetLights();
 
-        static const StringID pageTitle[PAGE_MAX] = { STR_OPTION, STR_INVENTORY, STR_ITEMS, STR_SAVEGAME, STR_LEVEL_STATS };
+        static const StringID pageTitle[PAGE_MAX] = { STR_OPTION, STR_INVENTORY, STR_ITEMS, STR_SAVEGAME, STR_LEVEL_STATS, STR_SELECT_LEVEL };
 
         if (Core::settings.detail.stereo == Core::Settings::STEREO_VR) {
             setupCamera(1.0f, true);
@@ -2417,6 +2591,11 @@ struct Inventory {
 
         if (page == PAGE_LEVEL_STATS) {
             showLevelStats(vec2(0, 180));
+            return;
+        }
+
+        if (page == PAGE_GLOBE) {
+            renderOptionList(optGlobe, 2 + optGlobeCount, slot, 320.0f, &settings);
             return;
         }
 

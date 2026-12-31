@@ -7,6 +7,7 @@
 #include "objects.h"
 #include "sprite.h"
 #include "enemy.h"
+#include "electric_fx.h"
 #include "inventory.h"
 
 // TODO: slide to slide in WALL
@@ -53,12 +54,15 @@ static const struct LaraItemName { const char *name; TR::Entity::Type type; } la
     { "LEADBAR",    TR::Entity::LEADBAR    },
 // weapons with a clip of ammo (several names of one give more), the medikits and the flares
     { "SHOTGUN",     TR::Entity::SHOTGUN     }, { "MAGNUMS", TR::Entity::MAGNUMS }, { "UZIS", TR::Entity::UZIS },
-    { "AUTOPISTOLS", TR::Entity::AUTOPISTOLS }, { "HARPOON", TR::Entity::HARPOON },
-    { "M16",         TR::Entity::M16         }, { "GRENADE", TR::Entity::GRENADE },
+    { "AUTOPISTOLS", TR::Entity::AUTOPISTOLS }, { "DESERT_EAGLE", TR::Entity::DESERT_EAGLE },
+    { "HARPOON",     TR::Entity::HARPOON     }, { "M16",          TR::Entity::M16          },
+    { "MP5",         TR::Entity::MP5         }, { "GRENADE",      TR::Entity::GRENADE      },
+    { "ROCKET",      TR::Entity::ROCKET      },
     { "SHOTGUN_AMMO",     TR::Entity::AMMO_SHOTGUN     }, { "MAGNUMS_AMMO", TR::Entity::AMMO_MAGNUMS },
     { "UZIS_AMMO",        TR::Entity::AMMO_UZIS        }, { "AUTOPISTOLS_AMMO", TR::Entity::AMMO_AUTOPISTOLS },
-    { "HARPOON_AMMO",     TR::Entity::AMMO_HARPOON     }, { "M16_AMMO", TR::Entity::AMMO_M16 },
-    { "GRENADE_AMMO",     TR::Entity::AMMO_GRENADE     },
+    { "DESERT_EAGLE_AMMO",TR::Entity::AMMO_DESERT_EAGLE}, { "HARPOON_AMMO", TR::Entity::AMMO_HARPOON },
+    { "M16_AMMO",         TR::Entity::AMMO_M16         }, { "MP5_AMMO",     TR::Entity::AMMO_MP5     },
+    { "GRENADE_AMMO",     TR::Entity::AMMO_GRENADE     }, { "ROCKET_AMMO",  TR::Entity::AMMO_ROCKET  },
     { "MEDIKIT_SMALL", TR::Entity::MEDIKIT_SMALL }, { "MEDIKIT_BIG", TR::Entity::MEDIKIT_BIG },
     { "FLARES",      TR::Entity::FLARES      },
 };
@@ -136,6 +140,8 @@ static void laraStartGive(const char *arg) {
 #define LARA_SWAMP_HEAD     775.0f
 #define LARA_SWAMP_AIR      6.0f    // times as fast as the air under the water (60 s)
 #define LARA_SWAMP_DAMAGE   300.0f  // per second
+#define LARA_POISON_MAX     256.0f  // TR3 poison cap (tomb3 control.cpp:252-259: max 256, 7.5 HP/s)
+#define LARA_MAX_EXPOSURE   600.0f  // TR3 cold water exposure meter (tomb3 laramisc.cpp:731-796: 600 frames)
 #define LARA_RUN_STEP       47.0f   // a frame of the run
 #define LARA_RADIUS         100.0f
 #define LARA_RADIUS_WATER   300.0f
@@ -151,9 +157,10 @@ static void laraStartGive(const char *arg) {
 #define CLIMB_LADDER_JUMP   -116.0f // up jump speed to reach a high ladder
 
 // TR2+ weapons
-#define SND_TR2_AUTOPISTOLS 21
-#define SND_TR2_M16_FIRE    78
-#define SND_TR2_M16_STOP    104
+#define SND_TR2_AUTOPISTOLS  21
+#define SND_TR3_DESERT_EAGLE 121
+#define SND_TR2_M16_FIRE     78
+#define SND_TR2_M16_STOP     104
 #define HARPOON_RELOAD      4       // harpoon gun reloads after this count of shots
 
 // TR2 special animations of LARA_SPEC (their states, the levels have different sets of them)
@@ -166,6 +173,12 @@ static void laraStartGive(const char *arg) {
 #define LARA_EXTRA_START_HOUSE 9    // she comes home with the dagger of Xian and puts it away
 #define LARA_EXTRA_DAGGER   7       // she pulls the dagger out of the dragon
 #define LARA_EXTRA_GUARD    2       // a Xian spearman lifts her on his spear (the level's own animation under the yeti's number)
+#define SND_TR3_ELECTRIC_LOOP       127
+#define SND_TR3_ELECTRIC_CRACKLES   128
+
+#define LARA_EXTRA_TRAIN    11
+#define LARA_EXTRA_RAPIDS   12      // the rapids of Madubu Gorge drown her (an animation of the vehicle one)
+#define LARA_RAPIDS_SINK    128.0f  // how deep she is in them, 384 in the original: the opaque surface would hide all of her here
 #define LARA_EXTRA_END_HOUSE 10     // she goes to the shower when the last fight in her house is over
 
 // the shower at the end of the game (frames of its animation, as in the original)
@@ -208,6 +221,7 @@ static void laraStartGive(const char *arg) {
 
 #define PICKUP_FRAME_GROUND     40
 #define PICKUP_FRAME_UNDERWATER 18
+#define PICKUP_FRAME_CROUCH     20  // TR3: of the pickup ducked (40 frames long) and on all fours
 #define PICKUP_FRAME_FLARE      58  // she takes a flare lying on the floor into the hand
 #define PICKUP_FRAME_FLARE_UW   20
 #define PUZZLE_FRAME            80
@@ -325,8 +339,19 @@ struct Lara : Character {
         ANIM_ZIPLINE_GRAB       = 215,
         ANIM_ZIPLINE_FALL       = 217,
     // TR3
+        ANIM_ZIPLINE_GRAB_TR3   = 214, // the zipline set lies one lower than in TR2 (grab, ride 215, fall 216)
+        ANIM_ZIPLINE_FALL_TR3   = 216,
+        ANIM_SWING_IN_TR3       = 150, // a slow swing in under a thin ledge, it ends in the monkey hang state (75) of anim 234
+        ANIM_MONKEY_GRAB_TR3    = 233, // TR3: jump-up grab onto monkey bars, leads into 234
+        ANIM_MONKEY_HANG_TR3    = 234,
+        ANIM_CROUCH_PICKUP      = 291,
+        ANIM_CRAWL_PICKUP       = 292,
+        ANIM_CRAWL_TO_HANG_END  = 302, // TR3: a frame that loops, the code catches the ledge from it
         ANIM_DUCK               = 222,
         ANIM_ALL4S              = 263,
+        ANIM_ALL4S2             = 264,
+        ANIM_ALL4_TURN_LEFT     = 269,
+        ANIM_ALL4_TURN_RIGHT    = 270,
     };
 
     // http://www.tombraiderforums.com/showthread.php?t=211681
@@ -524,6 +549,12 @@ struct Lara : Character {
     Zipline           *zipline;
     SpeedBoat         *boat;
     Snowmobile        *skidoo;
+    Quadbike          *quad;
+    BigGun            *bigGun;
+    Kayak             *kayak;
+    Ride              *ride;        // the mine cart or the propeller of TR3
+    int                kayakSaved;  // the kayak of the save being read, its entity + 1
+    const TR::Model   *animModel; // Lara's own animation model (LARA, not LARA_SKIN on TR3/TR4)
     float             skidooGunTime;
     DetonatorBox      *detonator;
     Switch            *airlock;     // the TR2 airlock Lara turns, till its trigger goes off
@@ -532,12 +563,17 @@ struct Lara : Character {
     int               extraState;  // the state it goes to, -1 once there
     Controller        *keyItem;
     Lightning         *lightning;
+    ElectricFX        electricFX;   // the electricity that killed her (TR3)
+    EffectLight       electricLight;
     Texture           *environment;
     vec2              rotFactor;
 
     float       oxygen;
+    float       poison;      // TR3: poison intensity (0..LARA_POISON_MAX)
+    float       exposure;    // TR3: cold water exposure meter (0..LARA_MAX_EXPOSURE)
     float       dash;        // TR3: time of the sprint left
     bool        keepDucked;  // TR3: no room to stand up
+    bool        onMonkey;    // TR3: hanging from overhead monkey bars (as opposed to a thin ledge)
     float       swampFall;   // TR3: the speed she falls into the mud with, it dies away
     float       damageTime;
     float       hitTime;
@@ -747,6 +783,11 @@ struct Lara : Character {
         zipline      = NULL;
         boat         = NULL;
         skidoo       = NULL;
+        quad         = NULL;
+        bigGun       = NULL;
+        kayak        = NULL;
+        ride         = NULL;
+        kayakSaved   = 0;
         skidooGunTime = 0.0f;
         itemHolster  = TR::Entity::NONE;
         hitTimer     = 0.0f;
@@ -767,6 +808,7 @@ struct Lara : Character {
         ladderJump = false;
         climbGoal  = -1;
 
+        animModel = animation.model;
         if (level->extra.laraSkin > -1)
             level->entities[entity].modelIndex = level->extra.laraSkin + 1;
 
@@ -778,8 +820,11 @@ struct Lara : Character {
         statsDistDelta = 0.0f;
 
         oxygen     = LARA_MAX_OXYGEN;
+        poison     = 0.0f;
+        exposure   = LARA_MAX_EXPOSURE;
         dash       = LARA_DASH_TIME;
         keepDucked = false;
+        onMonkey   = false;
         swampFall  = 0.0f;
         hitDir     = -1;
         hitTouch   = false;
@@ -797,6 +842,7 @@ struct Lara : Character {
         startAnim   = level->id == TR::LVL_TR2_RIG || level->id == TR::LVL_TR2_HOUSE;
         lightning   = NULL;
         environment = NULL;
+        stopElectric();
 
         flags.active = 1;
         initMeshOverrides();
@@ -917,8 +963,72 @@ struct Lara : Character {
         delete environment;
     }
 
+    virtual void addPoison(float amount) {
+        if ((level->version & TR::VER_TR3) && health > 0.0f && !dozy && amount > 0.0f) {
+            poison = min(LARA_POISON_MAX, poison + amount);
+            damageTime = LARA_DAMAGE_TIME;
+        }
+    }
+
+    virtual void curePoison() {
+        poison = 0.0f;
+    }
+
+    virtual bool hasWeaponDrawn() {
+        return !emptyHands();
+    }
+
     bool isYoung() {
         return level->id == TR::LVL_TR4_ANGKOR1 || level->id == TR::LVL_TR4_ANG_RACE;
+    }
+
+    // the zipline animations of the game: in TR3 she plays its grab (as long as the grab of the handle) and lets go
+    // with its fall, the TR2 numbers there are its ride and the duck, she hung in the air till the handle moved
+    int animZiplineGrab() const { return (level->version & TR::VER_TR3) ? ANIM_ZIPLINE_GRAB_TR3 : ANIM_ZIPLINE_GRAB; }
+    int animZiplineFall() const { return (level->version & TR::VER_TR3) ? ANIM_ZIPLINE_FALL_TR3 : ANIM_ZIPLINE_FALL; }
+
+    // TR3 monkey swing states (overhead climbable ceiling)
+    bool isMonkeyState() const {
+        return (level->version & TR::VER_TR3) &&
+               (state == STATE_MONKEY_SWING || state == STATE_MONKEY_LEFT || state == STATE_MONKEY_RIGHT ||
+                state == STATE_MONKEY_180 || state == STATE_HANG_TURN_LEFT || state == STATE_HANG_TURN_RIGHT);
+    }
+
+    bool inMonkey() const {
+        return isMonkeyState() || (state == STATE_MONKEY_HANG && onMonkey && (level->version & TR::VER_TR3));
+    }
+
+    virtual bool isUnderCeiling() const { return inMonkey(); }
+
+    // distance from Lara's feet to her hands in the monkey hang pose (from level frame data)
+    float getMonkeyHangOffset() {
+        if (animation.anims && animation.model && int(animation.model->animation) + ANIM_MONKEY_HANG_TR3 < level->animsCount) {
+            TR::AnimFrame *f = animation.getFrame(animation.anims + ANIM_MONKEY_HANG_TR3, 0);
+            if (f && f->box.min().y < -100.0f)
+                return -f->box.min().y;
+        }
+        return 819.0f;
+    }
+
+    // TR3 swings in under a thin ledge into the monkey hang state, which hangs on the ledge like STATE_HANG
+    // (the original's monkey idle runs the hang test while no monkey bars are above)
+    bool isHangState() const {
+        return state == STATE_HANG || state == STATE_HANG_LEFT || state == STATE_HANG_RIGHT
+            || (state == STATE_MONKEY_HANG && !onMonkey && (level->version & TR::VER_TR3));
+    }
+
+    // TR3 Lara_TestHangSwingIn: a step ahead of where she caught the ledge the floor is below her feet (the ledge is
+    // thin) and the ceiling leaves room for her legs to swing in under it
+    bool testHangSwingIn(const vec3 &from) {
+        vec3 p = from + getDir() * 256.0f;
+        int16 room = getRoomIndex();
+        level->getSector(room, p); // the room there at her feet (GetFloor of the original goes through portals)
+        TR::Level::FloorInfo info;
+        getFloorInfo(room, p, info);
+        int y = int(from.y);
+        int h = int(info.floor);
+        int c = int(info.ceiling);
+        return h - y > 0 && c - y < -400 && y - c - 819 > -72;
     }
 
     bool canSaveGame() {
@@ -933,15 +1043,21 @@ struct Lara : Character {
 
     TR::Entity::Type getItemBack() {
         TR::Entity::Type back = wpnBack;
-        if (back == TR::Entity::NONE && game->invCount(TR::Entity::INV_SHOTGUN))
-            back = TR::Entity::SHOTGUN;
+        if (back == TR::Entity::NONE) {
+            if      (game->invCount(TR::Entity::INV_SHOTGUN)) back = TR::Entity::SHOTGUN;
+            else if (game->invCount(TR::Entity::INV_MP5))     back = TR::Entity::MP5;
+            else if (game->invCount(TR::Entity::INV_ROCKET))  back = TR::Entity::ROCKET;
+            else if (game->invCount(TR::Entity::INV_GRENADE)) back = TR::Entity::GRENADE;
+            else if (game->invCount(TR::Entity::INV_HARPOON)) back = TR::Entity::HARPOON;
+        }
         if (back != TR::Entity::NONE && (wpnCurrent != back || wpnState == Weapon::IS_HIDDEN))
             return back;
         return TR::Entity::NONE;
     }
 
     static bool isRifle(TR::Entity::Type wType) {
-        return wType == TR::Entity::SHOTGUN || wType == TR::Entity::M16 || wType == TR::Entity::GRENADE || wType == TR::Entity::HARPOON;
+        return wType == TR::Entity::SHOTGUN || wType == TR::Entity::M16 || wType == TR::Entity::MP5 ||
+               wType == TR::Entity::GRENADE || wType == TR::Entity::ROCKET || wType == TR::Entity::HARPOON;
     }
 
     bool wpnIsRifle() const {
@@ -953,12 +1069,24 @@ struct Lara : Character {
         return wpnIsRifle() && !(level->version & TR::VER_TR1);
     }
 
+    virtual bool inVehicle() const {
+        return boat || skidoo || quad || bigGun || kayak || ride;
+    }
+
+    virtual bool inKayak() const {
+        return kayak || ride;
+    }
+
+    virtual float getPoison() const {
+        return poison;
+    }
+
     virtual bool getSaveData(SaveEntity &data) {
         if (camera->cameraIndex != 0) // only player1 can be saved
             return false;
 
         Character::getSaveData(data);
-        if (boat || skidoo || extraAnim) { // the vehicle rides and the special animations aren't saved
+        if (boat || skidoo || quad || bigGun || kayak || ride || extraAnim) { // the vehicle rides and the special animations aren't saved
             data.animIndex = ANIM_STAND;
             data.animFrame = 0;
         }
@@ -970,8 +1098,8 @@ struct Lara : Character {
         data.extra.lara.health      = health;
         data.extra.lara.oxygen      = oxygen;
         data.extra.lara.stamina     = 0.0f;
-        data.extra.lara.poison      = 0.0f;
-        data.extra.lara.freeze      = 0.0f;
+        data.extra.lara.poison      = poison;
+        data.extra.lara.freeze      = exposure;
         data.extra.lara.stand       = uint16(stand + 1);
         data.extra.lara.itemWeapon  = wpnCurrent;
         data.extra.lara.itemHands   = getItemHands();
@@ -980,49 +1108,72 @@ struct Lara : Character {
         data.extra.lara.spec.value  = 0;
         data.extra.lara.spec.burn   = burn;
         data.extra.lara.spec.wet    = specular > LARA_MIN_SPECULAR;
+        if (kayak) { // the original keeps her in it, on foot she would drown in the rapids
+            vec3 motion = kayak->getMotion();
+            data.extra.lara.velX = motion.x;
+            data.extra.lara.velY = motion.y;
+            data.extra.lara.velZ = motion.z;
+            data.extra.lara.spec.kayak = kayak->entity + 1;
+        }
+        if (ride)
+            data.extra.lara.spec.kayak = ride->entity + 1;
         return true;
     }
 
     virtual void setSaveData(const SaveEntity &data) {
+        // restore Lara's own model before Character::setSaveData applies data.animIndex,
+        // otherwise a saved Model-0 anim index would index past the vehicle/extra model's anims
+        bool restoreModel = extraAnim || boat || skidoo || quad || bigGun || kayak || ride;
+        if (extraAnim) {
+            extraAnim = false;
+            detonator = NULL;
+            airlock   = NULL;
+        }
+        if (boat) {
+            boat->dismount();
+            boat = NULL;
+        }
+        if (skidoo) {
+            skidoo->dismount();
+            skidoo = NULL;
+        }
+        if (quad) {
+            quad->dismount();
+            quad = NULL;
+        }
+        if (bigGun) {
+            bigGun->dismount();
+            bigGun = NULL;
+        }
+        if (kayak) {
+            kayak->dismount();
+            kayak = NULL;
+        }
+        if (ride) {
+            ride->dismount();
+            ride = NULL;
+        }
+        if (restoreModel)
+            animation.setModel(animModel);
+
         Character::setSaveData(data);
         statsDistDelta = 0.0f;
         startAnim      = false;
 
         velocity = vec3(data.extra.lara.velX, data.extra.lara.velY, data.extra.lara.velZ);
+        kayakSaved = (level->version & TR::VER_TR3) ? data.extra.lara.spec.kayak : 0;
         angle.x  = TR::angle(data.extra.lara.angleX);
         health   = data.extra.lara.health;
         oxygen   = data.extra.lara.oxygen;
+        poison   = (level->version & TR::VER_TR3) ? clamp(data.extra.lara.poison, 0.0f, LARA_POISON_MAX) : 0.0f;
+        exposure = (data.extra.lara.freeze > 0.0f) ? clamp(data.extra.lara.freeze, 0.0f, LARA_MAX_EXPOSURE) : LARA_MAX_EXPOSURE;
         updateZone(); // her box where she is, the creatures head there even before she moves
 
-        // nor the special animations
-        if (extraAnim) {
-            extraAnim = false;
-            detonator = NULL;
-            airlock   = NULL;
-            animation.setModel(getModel());
-            animation.setAnim(ANIM_STAND);
-        }
-
-        // the boat ride isn't saved either
-        if (boat) {
-            boat->dismount();
-            boat = NULL;
-            animation.setModel(getModel());
-            animation.setAnim(data.animIndex, -data.animFrame);
-        }
-
-        // nor the snowmobile ride
-        if (skidoo) {
-            skidoo->dismount();
-            skidoo = NULL;
-            animation.setModel(getModel());
-            animation.setAnim(data.animIndex, -data.animFrame);
-        }
-
         // the zipline ride isn't saved, drop off it
-        zipline = NULL;
-        if (state == STATE_DEATH_SLIDE || animation.index == ANIM_ZIPLINE_GRAB) {
-            animation.setAnim(ANIM_ZIPLINE_FALL);
+        zipline  = NULL;
+        onMonkey = false;
+        if (state == STATE_DEATH_SLIDE || animation.index == animZiplineGrab()) {
+            animation.setAnim(animZiplineFall());
             stand = STAND_AIR;
         }
 
@@ -1058,6 +1209,18 @@ struct Lara : Character {
                 stand = STAND_UNDERWATER;
         } else
             stand = STAND_AIR;
+
+        // restore TR3 overhead monkey swing hang if saved while on monkey bars
+        if ((level->version & TR::VER_TR3) && (isMonkeyState() || state == STATE_MONKEY_HANG)) {
+            TR::Level::FloorInfo info;
+            int16 room = getRoomIndex();
+            level->getSector(room, pos - vec3(0.0f, LARA_HEIGHT * 0.5f, 0.0f));
+            getFloorInfo(room, pos, info);
+            if (info.monkey && fabsf(pos.y - (info.ceiling + getMonkeyHangOffset())) < 128.0f) {
+                onMonkey = true;
+                stand    = STAND_HANG;
+            }
+        }
     }
 
     // the floor under her is a slope too steep to stand on (a big slope of the original)
@@ -1152,8 +1315,10 @@ struct Lara : Character {
         visibleMask = 0xFFFFFFFF;
         health = LARA_MAX_HEALTH;
         oxygen = LARA_MAX_OXYGEN;
+        poison = 0.0f;
         dash   = LARA_DASH_TIME;
         keepDucked = false;
+        onMonkey   = false;
         dozy   = false;
         landRun    = 0.0f;
         climbGoal  = -1;
@@ -1161,22 +1326,34 @@ struct Lara : Character {
 
         // off a vehicle she rides (the fly cheat on the boat): it lets her go and she takes back her own model,
         // the model of the ride has none of her animations
-        bool ownModel = extraAnim || boat || skidoo;
+        bool ownModel = extraAnim || boat || skidoo || quad || bigGun || kayak || ride;
         if (boat)
             boat->dismount();
         if (skidoo)
             skidoo->dismount();
+        if (quad)
+            quad->dismount();
+        if (bigGun)
+            bigGun->dismount();
+        if (kayak)
+            kayak->dismount();
+        if (ride)
+            ride->dismount();
 
         keyHole = NULL;
         keyItem = NULL;
         zipline = NULL;
         boat    = NULL;
         skidoo  = NULL;
+        quad    = NULL;
+        bigGun  = NULL;
+        kayak   = NULL;
+        ride    = NULL;
         detonator = NULL;
         airlock   = NULL;
         extraAnim = false;
         if (ownModel)
-            animation.setModel(getModel());
+            animation.setModel(animModel);
 
         if (room == TR::NO_ROOM) {
             stand = STAND_AIR;
@@ -1221,8 +1398,8 @@ struct Lara : Character {
 
         wpnReload = wpnAuto = false;
 
-    // pistol-like weapons share the pistols animations
-        int model = level->extra.weapons[isRifle(wType) ? wType : TR::Entity::PISTOLS];
+    // pistol-like weapons share the pistols animations (TR3 Desert Eagle has its own two-handed animations)
+        int model = level->extra.weapons[(isRifle(wType) || wType == TR::Entity::DESERT_EAGLE) ? wType : TR::Entity::PISTOLS];
         if (model < 0)
             model = isRifle(wType) ? TR::MODEL_SHOTGUN : TR::MODEL_PISTOLS;
         arms[0].animation = arms[1].animation = Animation(level, &level->models[model]);
@@ -1256,10 +1433,13 @@ struct Lara : Character {
             case TR::Entity::SHOTGUN : return 3;
             case TR::Entity::MAGNUMS : return 2;
             case TR::Entity::UZIS    : return 1;
-            case TR::Entity::AUTOPISTOLS : return 2;
-            case TR::Entity::M16     : return 3;
-            case TR::Entity::HARPOON : return 4;
-            case TR::Entity::GRENADE : return 30;
+            case TR::Entity::AUTOPISTOLS  : return 2;
+            case TR::Entity::DESERT_EAGLE : return 21;
+            case TR::Entity::M16          : return 3;
+            case TR::Entity::MP5          : return 4;
+            case TR::Entity::HARPOON      : return (level->version & TR::VER_TR3) ? 6 : 4;
+            case TR::Entity::GRENADE      : return (level->version & TR::VER_TR3) ? 20 : 30;
+            case TR::Entity::ROCKET       : return 30;
             default : ;
         }
         return 0;
@@ -1280,9 +1460,18 @@ struct Lara : Character {
                     case Weapon::IS_FIRING : mask = JOINT_MASK_ARM_L3 | JOINT_MASK_ARM_R3 | JOINT_MASK_HEAD;  break;
                 }
                 break;
+            case TR::Entity::DESERT_EAGLE :
+                switch (wState) {
+                    case Weapon::IS_HIDDEN : mask = JOINT_MASK_LEG_L1 | JOINT_MASK_LEG_R1;              break;
+                    case Weapon::IS_ARMED  : mask = JOINT_MASK_ARM_R3;                                  break;
+                    case Weapon::IS_FIRING : mask = JOINT_MASK_ARM_R3 | JOINT_MASK_HEAD;                break;
+                }
+                break;
             case TR::Entity::SHOTGUN :
             case TR::Entity::M16     :
+            case TR::Entity::MP5     :
             case TR::Entity::GRENADE :
+            case TR::Entity::ROCKET  :
             case TR::Entity::HARPOON :
                 switch (wState) {
                     case Weapon::IS_HIDDEN : mask = JOINT_MASK_CHEST;                             break;
@@ -1366,13 +1555,19 @@ struct Lara : Character {
     }
 
     bool canDrawWeapon() {
-        if (wpnCurrent == TR::Entity::NONE)
+        if (wpnCurrent == TR::Entity::NONE || inVehicle())
             return false;
 
         if (dozy) return true;
 
         if (wpnCurrent == TR::Entity::HARPOON && (stand == STAND_UNDERWATER || stand == STAND_ONWATER))
             return state != STATE_UNDERWATER_DEATH && state != STATE_DIVE && state != STATE_WATER_OUT && state != STATE_PICK_UP && state != STATE_SWITCH_DOWN && state != STATE_SWITCH_UP && state != STATE_USE_KEY && state != STATE_USE_PUZZLE;
+
+        if ((level->version & TR::VER_TR3) && state == STATE_DUCK &&
+            (wpnCurrent == TR::Entity::SHOTGUN || wpnCurrent == TR::Entity::MP5 ||
+             wpnCurrent == TR::Entity::ROCKET || wpnCurrent == TR::Entity::GRENADE ||
+             wpnCurrent == TR::Entity::HARPOON))
+            return false; // tomb3 larafire.cpp:721-723: no two-handed weapons while ducking
 
         return    !zipline // both hands hold the handle
                && !extraAnim
@@ -1407,6 +1602,7 @@ struct Lara : Character {
                && state != STATE_HANDSTAND
                && state != STATE_WATER_OUT
                && !isCrawlState()
+               && !inMonkey()
                && state != STATE_DUCK_ROLL
                && state != STATE_DASH_DIVE
                && state != STATE_HANG_TO_DUCK
@@ -1508,7 +1704,8 @@ struct Lara : Character {
             case TR::Entity::SHOTGUN : return TR::SND_SHOTGUN_SHOT;
             case TR::Entity::MAGNUMS : return TR::SND_MAGNUMS_SHOT;
             case TR::Entity::UZIS    : return TR::SND_UZIS_SHOT;
-            case TR::Entity::AUTOPISTOLS : return SND_TR2_AUTOPISTOLS;
+            case TR::Entity::AUTOPISTOLS  : return SND_TR2_AUTOPISTOLS;
+            case TR::Entity::DESERT_EAGLE : return SND_TR3_DESERT_EAGLE;
             default                  : return TR::SND_NO;
         }
     }
@@ -1536,7 +1733,7 @@ struct Lara : Character {
             }
             arm.animation.framePrev = arm.animation.frameIndex;
 
-            if (wpnCurrent == TR::Entity::SHOTGUN) break;
+            if (wpnCurrent == TR::Entity::SHOTGUN || wpnCurrent == TR::Entity::DESERT_EAGLE) break;
         }
 
         if (armShot[0] || armShot[1])
@@ -1557,7 +1754,8 @@ struct Lara : Character {
         if (wpnAmmo && *wpnAmmo != UNLIMITED_AMMO && *wpnAmmo <= 0) // check for no ammo
             wpnOutOfAmmo();
 
-        int count = wpnCurrent == TR::Entity::SHOTGUN ? 6 : (wpnIsRifle() ? 1 : 2);
+        bool singlePistol = wpnCurrent == TR::Entity::DESERT_EAGLE;
+        int count = wpnCurrent == TR::Entity::SHOTGUN ? 6 : ((wpnIsRifle() || singlePistol) ? 1 : 2);
         float nearDist = 32.0f * 1024.0f;
         vec3  nearPos;
         int   shots = 0, hits = 0;
@@ -1594,25 +1792,45 @@ struct Lara : Character {
             int room;
             vec3 hit = trace(getRoomIndex(), p, t, room, false);
 
-        // a window in the way stops the bullet and breaks, a bell rings and the bullet ricochets off it
+        // a window in the way stops the bullet and breaks, a bell rings and the bullet ricochets off it, the hanging
+        // raptor carcass of TR3 falls down
             Controller *object = getShotHit(level, p, hit, hit, true);
             bool bell = object && object->getEntity().type == TR::Entity::BELL;
             if (bell)
                 ((Bell*)object)->ring();
 
-            if (object && !bell) {
+            if (object && (object->getEntity().type == TR::Entity::ENEMY_RAPTOR_HUNG || object->getEntity().type == TR::Entity::ELECTRIC_SWITCH)) {
+                object->hit(wpnGetDamage(), this);
+                hits++;
+            } else if (object && !bell && object->getEntity().type != TR::Entity::WINDOW_2) { // the bullets ricochet off that one
                 ((BreakableWindow*)object)->smash();
                 hits++;
             } else if (!bell && arm->target && checkHit(arm->target, p, hit, hit)) {
-                hits++;
-                TR::Entity::Type type = arm->target->getEntity().type;
-                ((Character*)arm->target)->hit(wpnGetDamage(), this);
+                Character *target = (Character*)arm->target;
                 hit -= d * 64.0f;
-                if (type != TR::Entity::SCION_TARGET)
-                    game->addEntity(TR::Entity::BLOOD, room, hit);
+                if (target->deflectsShot(this)) {
+                    if (!target->onDeflect(hit, wpnCurrent)) {
+                        Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, room, hit);
+                        if (spark && (level->version & TR::VER_TR3))
+                            spark->velocity = -d;
+                    }
+                    float dist = (hit - p).length();
+                    if (dist < nearDist) {
+                        nearPos  = hit;
+                        nearDist = dist;
+                    }
+                } else {
+                    hits++;
+                    TR::Entity::Type type = arm->target->getEntity().type;
+                    target->hit(wpnGetDamage(), this);
+                    if (type != TR::Entity::SCION_TARGET && type != TR::Entity::ASSAULT_TARGET && type != TR::Entity::ENEMY_PUNA)
+                        game->addEntity(TR::Entity::BLOOD, room, hit);
+                }
             } else {
                 hit -= d * 64.0f;
-                game->addEntity(TR::Entity::RICOCHET, room, hit);
+                Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, room, hit);
+                if (spark && (level->version & TR::VER_TR3))
+                    spark->velocity = -d;
 
                 float dist = (hit - p).length();
                 if (dist < nearDist) {
@@ -1623,7 +1841,7 @@ struct Lara : Character {
         }
 
         if (shots) {
-            saveStats.ammoUsed += (wpnIsRifle() ? 1 : 2);
+            saveStats.ammoUsed += ((wpnIsRifle() || singlePistol) ? 1 : 2);
 
             if (!wpnUseStates()) // TR2+ rifles play their sounds by animation commands
                 game->playSound(wpnGetSound(), pos, Sound::PAN);
@@ -1665,6 +1883,7 @@ struct Lara : Character {
 
         if (!emptyHands()) {
             bool isRifle = wpnIsRifle();
+            bool single  = isRifle || wpnCurrent == TR::Entity::DESERT_EAGLE;
 
             for (int i = 0; i < 2; i++) {
                 Arm &arm = arms[i];
@@ -1676,7 +1895,7 @@ struct Lara : Character {
                     if (arm.anim == Weapon::Anim::AIM)
                         arm.animation.dir = -1.0f;
 
-                if (isRifle) break;
+                if (single) break;
             }
 
             for (int i = 0; i < 2; i++)
@@ -1695,7 +1914,10 @@ struct Lara : Character {
         for (int i = 0; i < 2; i++) {
             Arm &arm = arms[i];
 
-            if (!arm.animation.isEnded) continue;
+            if (!arm.animation.isEnded) {
+                if (wpnCurrent == TR::Entity::DESERT_EAGLE) break;
+                continue;
+            }
 
             if (arm.animation.dir >= 0.0f)
                 switch (arm.anim) {
@@ -1718,6 +1940,8 @@ struct Lara : Character {
                     case Weapon::Anim::AIM       : wpnSetAnim(arm, Weapon::IS_ARMED,  Weapon::Anim::HOLD,    0.0f, 1.0f, false);    break;
                     default : ;
                 };
+
+            if (wpnCurrent == TR::Entity::DESERT_EAGLE) break;
         }
     }
 
@@ -1770,14 +1994,14 @@ struct Lara : Character {
     }
 
     bool wpnCanFireMoving() {
-        return wpnCurrent == TR::Entity::M16 || wpnCurrent == TR::Entity::HARPOON;
+        return wpnCurrent == TR::Entity::M16 || wpnCurrent == TR::Entity::MP5 || wpnCurrent == TR::Entity::HARPOON;
     }
 
-    // the weapon is held low for the shots while moving (M16) or swimming (harpoon)
+    // the weapon is held low for the shots while moving (M16/MP5) or swimming (harpoon)
     bool wpnRifleLow() {
         if (stand == STAND_UNDERWATER)
             return true;
-        return wpnCurrent == TR::Entity::M16 && (velocity.x != 0.0f || velocity.z != 0.0f);
+        return (wpnCurrent == TR::Entity::M16 || wpnCurrent == TR::Entity::MP5) && (velocity.x != 0.0f || velocity.z != 0.0f);
     }
 
     void wpnRifleDraw(bool instant) {
@@ -1807,7 +2031,7 @@ struct Lara : Character {
         if (!uzis)
             Sound::stop(TR::SND_UZIS_SHOT);
 
-        if (wpnAuto && (wpnCurrent != TR::Entity::M16 || emptyHands()))
+        if (wpnAuto && ((wpnCurrent != TR::Entity::M16 && wpnCurrent != TR::Entity::MP5) || emptyHands()))
             wpnRifleStopAuto();
         else if (!wpnAuto)
             Sound::stop(SND_TR2_M16_FIRE);
@@ -1826,6 +2050,7 @@ struct Lara : Character {
                 doShot(true, false);
                 break;
             case TR::Entity::M16 :
+            case TR::Entity::MP5 :
                 doShot(true, false);
                 game->playSound(SND_TR2_M16_FIRE, pos, Sound::PAN);
                 wpnAuto = true;
@@ -1833,6 +2058,10 @@ struct Lara : Character {
             case TR::Entity::GRENADE :
                 if (low) return false;
                 wpnFireProjectile(TR::Entity::GRENADE_BULLET);
+                break;
+            case TR::Entity::ROCKET :
+                if (low) return false;
+                wpnFireProjectile(TR::Entity::BULLET_ROCKET);
                 break;
             case TR::Entity::HARPOON :
                 wpnFireProjectile(TR::Entity::HARPOON_BULLET);
@@ -2010,7 +2239,7 @@ struct Lara : Character {
 
         // update hit anim
         if (hitDir >= 0) {
-            Animation hitAnim = Animation(level, getModel());
+            Animation hitAnim = Animation(level, animModel);
             switch (hitDir) {
                 case 0 : hitAnim.setAnim(ANIM_HIT_FRONT, 0, false); break;
                 case 1 : hitAnim.setAnim(ANIM_HIT_LEFT,  0, false); break;
@@ -2037,9 +2266,9 @@ struct Lara : Character {
 
         // arms
         if (!emptyHands() && wpnUseStates()) {
-            // TR2+ two-handed weapons animate the arms relative to the torso, M16 animates the torso too while it's held high
+            // TR2+ two-handed weapons animate the arms relative to the torso, M16/MP5 animate the torso too while held high
             Animation &wa = arms[0].animation;
-            if (wpnCurrent == TR::Entity::M16 && (wa.state == Weapon::RIFLE_AIM || wa.state == Weapon::RIFLE_RECOIL))
+            if ((wpnCurrent == TR::Entity::M16 || wpnCurrent == TR::Entity::MP5) && (wa.state == Weapon::RIFLE_AIM || wa.state == Weapon::RIFLE_RECOIL))
                 animation.overrides[JOINT_CHEST] = wa.getJointRot(JOINT_CHEST);
             for (int j = JOINT_ARM_R1; j <= JOINT_ARM_L3; j++)
                 animation.overrides[j] = wa.getJointRot(j);
@@ -2051,7 +2280,7 @@ struct Lara : Character {
             animation.overrides[JOINT_ARM_R2] = arm->animation.getJointRot(JOINT_ARM_R2);
             animation.overrides[JOINT_ARM_R3] = arm->animation.getJointRot(JOINT_ARM_R3);
             // left arm
-            if (!wpnIsRifle()) arm = &arms[1];
+            if (!wpnIsRifle() && wpnCurrent != TR::Entity::DESERT_EAGLE) arm = &arms[1];
 
             animation.overrides[JOINT_ARM_L1] = animation.overrides[JOINT_CHEST].inverse() * animation.overrides[JOINT_HIPS].inverse() * arm->animation.getJointRot(JOINT_ARM_L1);
             animation.overrides[JOINT_ARM_L2] = arm->animation.getJointRot(JOINT_ARM_L2);
@@ -2100,7 +2329,8 @@ struct Lara : Character {
     // both hands are busy, no new flare can be lit and the arm follows the body animation
     bool flareHandsBusy() {
         return stand == STAND_HANG || isLadderState() || state == STATE_HANG_UP || state == STATE_HANDSTAND
-            || state == STATE_PUSH_BLOCK || state == STATE_PULL_BLOCK || state == STATE_PUSH_PULL_READY || zipline;
+            || state == STATE_HANG_TO_DUCK || state == STATE_CRAWL_TO_HANG
+            || state == STATE_PUSH_BLOCK || state == STATE_PULL_BLOCK || state == STATE_PUSH_PULL_READY || zipline || inVehicle();
     }
 
     bool flareInHand() {
@@ -2113,7 +2343,7 @@ struct Lara : Character {
     }
 
     bool flareUse() {
-        if (level->extra.laraFlare < 0 || stand == STAND_HANG || isLadderState())
+        if (level->extra.laraFlare < 0 || stand == STAND_HANG || isLadderState() || inVehicle())
             return true; // keep the flare in the inventory
 
         if (flareState != FLARE_NONE) { // throw the current one and light a new one
@@ -2316,7 +2546,7 @@ struct Lara : Character {
         if (wpnReady() && !emptyHands()) {
             if (wpnUseStates())
                 aimRifle();
-            else if (wpnIsRifle())
+            else if (wpnIsRifle() || wpnCurrent == TR::Entity::DESERT_EAGLE)
                 aimShotgun();
             else
                 aimPistols();
@@ -2421,7 +2651,7 @@ struct Lara : Character {
                 }
         }
 
-        int count = !wpnIsRifle() ? 2 : 1;
+        int count = (!wpnIsRifle() && wpnCurrent != TR::Entity::DESERT_EAGLE) ? 2 : 1;
         if (!(input & ACTION) || retarget) {
             getTargets(arms[0].tracking, arms[1].tracking);
             if (count == 1)
@@ -2633,9 +2863,23 @@ struct Lara : Character {
             case TR::Effect::MESH_SWAP_2    : 
             case TR::Effect::MESH_SWAP_3    : Character::cmdEffect(fx);
             case 26 : break; // TODO TR2 reset_hair
-            case 32 : break; // TODO TR3 footprint
             default : LOG("unknown effect command %d (anim %d)\n", fx, animation.index); ASSERT(false);
         }
+    }
+
+    // as in the original (AddFootprint): the floor is the one under the foot (left on the land flag, else right) and
+    // its material picks the step sound, stone, marble, concrete and puddles have none of their own; the plain step of
+    // the sound command plays besides it (a material step took its place before, from a table out of the order of the
+    // sounds: grass gave the gravel step)
+    virtual void cmdFootprint(bool left) {
+        static const int  SND_FOOTSTEPS_MUD = 288; // then ice, gravel, sand & grass, wood, snow, metal
+        static const int8 FOOT_SOUNDS[14]   = { 0, 5, 3, 2, 1, -1, -1, 4, 6, -1, 3, -1, 4, 6 };
+        vec3 foot = getJoint(left ? JOINT_LEG_L3 : JOINT_LEG_R3).pos;
+        int16 roomIndex = getRoomIndex();
+        TR::Room::Sector *s = level->getSector(roomIndex, foot);
+        if (!s || s->material >= COUNT(FOOT_SOUNDS) || FOOT_SOUNDS[s->material] < 0)
+            return;
+        game->playSound(SND_FOOTSTEPS_MUD + FOOT_SOUNDS[s->material], pos, Sound::PAN);
     }
 
     virtual void hit(float damage, Controller *enemy = NULL, TR::HitType hitType = TR::HIT_DEFAULT) {
@@ -2655,7 +2899,10 @@ struct Lara : Character {
             case TR::HIT_SPIKES    : addBloodSpikes(); break;
             case TR::HIT_SWORD     : addBloodBlade(); break;
             case TR::HIT_SLAM      : addBloodSlam(enemy); break;
-            case TR::HIT_LIGHTNING : lightning = (Lightning*)enemy; break;
+            case TR::HIT_LIGHTNING :
+                if (enemy && enemy->getEntity().type == TR::Entity::LIGHTNING) // the tripwires of TR3 hit like that too
+                    lightning = (Lightning*)enemy;
+                break;
             default                : ;
         }
 
@@ -2671,6 +2918,7 @@ struct Lara : Character {
         animation.overrideMask = 0;
         int oldState = state;
 
+        if (!boat && !skidoo && !quad && !bigGun && !kayak && !ride)
         switch (hitType) {
             case TR::HIT_FALL : {
                 animation.setState(STATE_DEATH);
@@ -2729,6 +2977,10 @@ struct Lara : Character {
                 animation.setAnim(level->models[TR::MODEL_LARA_SPEC].animation);
                 break;
             }
+            case TR::HIT_TRAIN : // on the front of a train
+                angle = vec3(0.0f, enemy->angle.y, 0.0f);
+                extraStart(LARA_EXTRA_TRAIN);
+                break;
             case TR::HIT_SHARK : // in the jaws of the shark, as it shakes her
             case TR::HIT_YETI  :   // in the hands of the yeti, as it beats her
             case TR::HIT_GUARD : { // on the spear of a Xian spearman
@@ -2742,13 +2994,19 @@ struct Lara : Character {
             default : ;
         }
 
-        if (hitType != TR::HIT_LAVA) {
+        if (hitType != TR::HIT_LAVA && hitType != TR::HIT_RAPIDS && hitType != TR::HIT_ELECTRIC) {
             TR::Level::FloorInfo info;
             getFloorInfo(getRoomIndex(), pos, info);
 
             if (info.lava && info.floor == pos.y)
-                hitType = TR::HIT_LAVA;
+                hitType = level->getDeathTile();
         }
+
+        if (hitType == TR::HIT_RAPIDS)
+            rapidsDrown();
+
+        if (hitType == TR::HIT_ELECTRIC)
+            electricFX.start();
 
         if (hitType == TR::HIT_LAVA) {
             Flame::add(game, this, 0);
@@ -2760,6 +3018,72 @@ struct Lara : Character {
             velocity = vec3(0.0f);
     };
 
+    void stopElectric() {
+        if (electricFX.isActive()) {
+            electricLight.off(level, entity);
+            Sound::stop(SND_TR3_ELECTRIC_LOOP, &pos);
+            Sound::stop(SND_TR3_ELECTRIC_CRACKLES, &pos);
+        }
+        electricFX.reset();
+    }
+
+    void updateElectric() {
+        if (!electricFX.isActive()) return;
+
+        if (health > 0.0f) { // she is alive again (the cheats, the second player)
+            stopElectric();
+            return;
+        }
+
+        if (electricFX.update()) {
+            vec3  color;
+            float radius;
+            electricFX.getLight(color, radius);
+            electricLight.set(level, entity, getRoomIndex(), pos - vec3(0.0f, 128.0f, 0.0f), color, radius);
+            game->playSound(SND_TR3_ELECTRIC_CRACKLES, pos, Sound::PAN | Sound::UNIQUE);
+        }
+        game->playSound(SND_TR3_ELECTRIC_LOOP, pos, Sound::PAN);
+    }
+
+    // the rapids whirl her around, the floor is the surface of them (LaraRapidsDrown)
+    void rapidsDrown() {
+        const TR::Model *model = getLaraModel(TR::Entity::LARA_UPV);
+        if (!model || extraAnim || inVehicle())
+            return;
+
+        TR::Level::FloorInfo info;
+        getFloorInfo(getRoomIndex(), pos, info);
+
+        animation.setModel(model);
+        animation.setAnim(Kayak::ANIM_RAPIDS_DROWN);
+        extraState      = -1;
+        extraAnim       = true;
+        stand           = STAND_GROUND;
+        pos.y           = info.floor + LARA_RAPIDS_SINK;
+        angle.x         = angle.z = 0.0f;
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        hitDir          = -1;
+    }
+
+    bool isRapidsDrowning() const {
+        return extraAnim && health <= 0.0f && level->id == TR::LVL_TR3_RAPIDS && animation.state == LARA_EXTRA_RAPIDS;
+    }
+
+    void updateRapidsDrown() {
+        Controller::updateAnimation(true);
+
+        angle.y  = clampAngle(angle.y + (1024.0f * 30.0f) * (PI / 32768.0f) * Core::deltaTime);
+        velocity = vec3(0.0f);
+
+        if (game->getWaterFX()) {
+            float a = randf() * PI2;
+            game->getWaterFX()->addFallMist(pos - vec3(0.0f, LARA_RAPIDS_SINK, 0.0f), vec3(sinf(a), 0.0f, cosf(a)));
+        }
+    }
+
     bool useItem(TR::Entity::Type item) {
         if (game->isCutscene()) return false;
 
@@ -2768,10 +3092,13 @@ struct Lara : Character {
             case TR::Entity::INV_SHOTGUN       : wpnChange(TR::Entity::SHOTGUN); break;
             case TR::Entity::INV_MAGNUMS       : wpnChange(TR::Entity::MAGNUMS); break;
             case TR::Entity::INV_UZIS          : wpnChange(TR::Entity::UZIS);    break;
-            case TR::Entity::INV_AUTOPISTOLS   : wpnChange(TR::Entity::AUTOPISTOLS); break;
-            case TR::Entity::INV_HARPOON       : wpnChange(TR::Entity::HARPOON); break;
-            case TR::Entity::INV_M16           : wpnChange(TR::Entity::M16);     break;
-            case TR::Entity::INV_GRENADE       : wpnChange(TR::Entity::GRENADE); break;
+            case TR::Entity::INV_AUTOPISTOLS   : wpnChange(TR::Entity::AUTOPISTOLS);  break;
+            case TR::Entity::INV_DESERT_EAGLE  : wpnChange(TR::Entity::DESERT_EAGLE); break;
+            case TR::Entity::INV_HARPOON       : wpnChange(TR::Entity::HARPOON);      break;
+            case TR::Entity::INV_M16           : wpnChange(TR::Entity::M16);          break;
+            case TR::Entity::INV_MP5           : wpnChange(TR::Entity::MP5);          break;
+            case TR::Entity::INV_GRENADE       : wpnChange(TR::Entity::GRENADE);      break;
+            case TR::Entity::INV_ROCKET        : wpnChange(TR::Entity::ROCKET);       break;
             case TR::Entity::INV_FLARES        : return flareUse();
             case TR::Entity::INV_MEDIKIT_SMALL :
             case TR::Entity::INV_MEDIKIT_BIG   :
@@ -2861,6 +3188,20 @@ struct Lara : Character {
         game->waterDrop(pos, 256.0f, 0.2f);
         stand = STAND_UNDERWATER;
         return animation.setAnim(ANIM_TO_UNDERWATER);
+    }
+
+    // TR3: an item in reach of her on all fours, she ducks first to take it (PickUpCollision of the original)
+    bool pickupInReach() {
+        int room = getRoomIndex();
+        for (int i = 0; i < level->entitiesCount; i++) {
+            TR::Entity &entity = level->entities[i];
+            if (!entity.controller || !entity.isPickup() || entity.type == TR::Entity::CRYSTAL || entity.type == TR::Entity::FLARE)
+                continue;
+            Controller *controller = (Controller*)entity.controller;
+            if (isNearRoom(room, controller->getRoomIndex()) && !controller->flags.invisible && canPickup(controller, false))
+                return true;
+        }
+        return false;
     }
 
     bool doPickUp() {
@@ -3073,7 +3414,11 @@ struct Lara : Character {
     }
 
     bool checkInteraction(Controller *controller, const TR::Limits::Limit *limit, bool action, bool align = true) {
-        if ((state != STATE_STOP && state != STATE_TREAD && state != STATE_PUSH_PULL_READY) || !action || !emptyHands())
+        if (boat || skidoo || quad || bigGun || kayak || ride)
+            return false;
+        // TR3: ducked or on all fours she picks up too (with the same box)
+        bool ducked = limit == &TR::Limits::PICKUP_TR2 && (state == STATE_DUCK || state == STATE_ALL4S);
+        if ((state != STATE_STOP && state != STATE_TREAD && state != STATE_PUSH_PULL_READY && !ducked) || !action || !emptyHands())
             return false;
 
         vec3 tmpAngle = controller->angle;
@@ -3183,8 +3528,10 @@ struct Lara : Character {
         TR::Level::FloorInfo info;
         getFloorInfo(controller->getRoomIndex(), controller->pos, info);
 
-        if (!heavy && getEntity().isLara() && info.lava && info.floor == pos.y) {
-            hit(LARA_MAX_HEALTH + 1, NULL, TR::HIT_LAVA);
+    // the kayak carries her over the deadly floor of the rapids, whatever the height she sits at
+        if (!heavy && getEntity().isLara() && info.lava && !kayak &&
+            (info.floor == pos.y || ((level->version & TR::VER_TR3) && (stand == STAND_UNDERWATER || stand == STAND_ONWATER || stand == STAND_WADE)))) {
+            hit(LARA_MAX_HEALTH + 1, NULL, level->getDeathTile());
             return;
         }
 
@@ -3285,7 +3632,8 @@ struct Lara : Character {
 
                     keyHole = controller;
 
-                    if (game->invUse(camera->cameraIndex, usedItem)) {
+                    // TR3 leaves no key in the hole (as in the original), its keys have too many shapes to look right there
+                    if (game->invUse(camera->cameraIndex, usedItem) && !(level->version & TR::VER_TR3)) {
                         keyItem = game->addEntity(usedItem, getRoomIndex(), pos, 0);
                         keyItem->lockMatrix = true;
                         keyItem->pos     = keyHole->pos + vec3(0, -590, 484).rotateY(-keyHole->angle.y);
@@ -3345,18 +3693,55 @@ struct Lara : Character {
                     ASSERT(controller);
                     TR::Entity::Flags &flags = controller->flags;
 
-                    if (flags.once)
+                    bool isAnti = (info.trigger == TR::Level::Trigger::ANTIPAD || info.trigger == TR::Level::Trigger::ANTITRIGGER);
+                    bool isSpent = flags.once;
+                    if (level->version & TR::VER_TR3) { // a door shut by a one-shot trigger still opens by its switches
+                        if (isAnti)
+                            isSpent = (controller->onceSpent & ONCE_ANTI) != 0;
+                        else if (info.trigger == TR::Level::Trigger::SWITCH)
+                            isSpent = (controller->onceSpent & ONCE_SWITCH) != 0;
+                    }
+                    if (isSpent)
                         break;
-                    controller->timer = timer;
 
-                    if (info.trigger == TR::Level::Trigger::SWITCH)
+                    if (level->version & TR::VER_TR3) {
+                        // tomb3 control.cpp:1152-1203: timer-as-config for spikes/pendulum/firehead, dart emitter re-trigger guard, earthquake antitrigger reset
+                        if (!isAnti && e.type == TR::Entity::TRAP_DART_EMITTER && flags.active == TR::ACTIVE)
+                            break;
+                        if (isAnti && e.type == TR::Entity::EARTHQUAKE) {
+                            controller->timer = 0.0f;
+                            flags.unused = 0;
+                        }
+                        if (!isAnti && (e.type == TR::Entity::TRAP_SPIKES_CEILING || e.type == TR::Entity::TRAP_SPIKES_VERT ||
+                                        e.type == TR::Entity::TRAP_SWING_THING ||
+                                        e.type == TR::Entity::DRAGON_STATUE)) {
+                            controller->setTriggerTime(int(info.trigInfo.timer));
+                            controller->timer = 0.0f;
+                        } else {
+                            controller->timer = timer;
+                        }
+                    } else {
+                        controller->timer = timer;
+                    }
+
+                    if (info.trigger == TR::Level::Trigger::SWITCH) {
                         flags.active ^= info.trigInfo.mask;
-                    else if (info.trigger == TR::Level::Trigger::ANTIPAD || info.trigger == TR::Level::Trigger::ANTITRIGGER) {
-                        flags.active &= ~info.trigInfo.mask;
-                    // a one-shot antitrigger of TR1 and TR2 turns the item off for good (as in the original, see
-                    // Item_Trigger of TRX), the blade statues of Bartoli's Hideout stay still once passed
-                        if (info.trigInfo.once && (level->version & (TR::VER_TR1 | TR::VER_TR2)))
-                            flags.once = 1;
+                        if (info.trigInfo.once && (level->version & TR::VER_TR3))
+                            controller->onceSpent |= ONCE_SWITCH;
+                    } else if (isAnti) {
+                        if (level->version & TR::VER_TR3) {
+                            // TR3 ANTITRIGGER/ANTIPAD clears all codebits and IFL_REVERSE unconditionally (tomb3 TestTriggers)
+                            flags.active  = 0;
+                            flags.reverse = 0;
+                            if (info.trigInfo.once)
+                                controller->onceSpent |= ONCE_ANTI;
+                        } else {
+                            flags.active &= ~info.trigInfo.mask;
+                            // a one-shot antitrigger of TR1 and TR2 turns the item off for good (as in the original, see
+                            // Item_Trigger of TRX), the blade statues of Bartoli's Hideout stay still once passed
+                            if (info.trigInfo.once && (level->version & (TR::VER_TR1 | TR::VER_TR2)))
+                                flags.once = 1;
+                        }
                     } else
                         flags.active |= info.trigInfo.mask;
 
@@ -3435,6 +3820,30 @@ struct Lara : Character {
 
                     if (track == 0) break;
 
+                    if (level->version & TR::VER_TR3) {
+                        // TR3 looping atmosphere tracks bypass cd_flags so revisiting zones restores ambient audio (tomb3 TriggerCDTrack)
+                        bool isAtmosphere = (track >= 26 && track <= 36) || (track >= 73 && track <= 78) || track == 117;
+                        if (isAtmosphere) {
+                            if (info.trigger != TR::Level::Trigger::ANTIPAD && info.trigger != TR::Level::Trigger::ANTITRIGGER)
+                                game->playTrack(track);
+                            break;
+                        }
+
+                    // as in the original (TriggerNormalCDTrack): a track plays once for the code bits of its trigger (the
+                    // one shot bit among them), whatever the type of the trigger; it played again whenever any bit was
+                    // on, so standing on the trigger once the track was over (the ambient track back) played it again
+                    // and again (the stinger of the raptors of Crash Site)
+                        SaveState::ByteFlags &flags = level->state.tracks[track];
+                        bool once = info.trigInfo.once != 0;
+                        if ((flags.active & info.trigInfo.mask) == info.trigInfo.mask && (!once || flags.once))
+                            break;
+                        flags.active |= info.trigInfo.mask;
+                        if (once)
+                            flags.once = 1;
+                        game->playTrack(track);
+                        break;
+                    }
+
                 // check trigger
                     SaveState::ByteFlags &flags = level->state.tracks[track];
 
@@ -3467,11 +3876,20 @@ struct Lara : Character {
                         break;
                     if (!(saveStats.secrets & (1 << cmd.args))) {
                         saveStats.secrets |= 1 << cmd.args;
-                        if (!game->playSound(TR::SND_SECRET, pos))
+                        if (level->version & TR::VER_TR3)
+                            game->playTrack(TR::TRACK_TR3_SECRET, true);
+                        else if (!game->playSound(TR::SND_SECRET, pos))
                             game->playTrack(TR::TRACK_TR1_SECRET, true);
                     }
                     break;
                 case TR::Action::CLEAR_BODIES :
+                    if (level->version & TR::VER_TR3) {
+                        for (Controller *c = Controller::first; c; c = c->next) {
+                            const TR::Entity &e = c->getEntity();
+                            if (e.isEnemy() && ((Character*)c)->health <= 0.0f && c->flags.state != TR::Entity::asActive)
+                                c->flags.invisible = true;
+                        }
+                    }
                     break;
                 case TR::Action::FLYBY :
                     cmdIndex++; // TODO
@@ -3553,7 +3971,19 @@ struct Lara : Character {
         if (state == STATE_BACK_JUMP && animation.index == ANIM_LADDER_BACKFLIP)
             return STAND_HANG; // push off the wall at the end of the animation
 
-        if (state == STATE_HANG || state == STATE_HANG_LEFT || state == STATE_HANG_RIGHT) {
+        if (inMonkey()) {
+            if ((input & ACTION) && health > 0.0f)
+                return STAND_HANG;
+            onMonkey = false;
+            velocity = vec3(0.0f);
+            if (animation.canSetState(STATE_FALL))
+                animation.setState(STATE_FALL);
+            else
+                animation.setAnim(ANIM_FALL_HANG);
+            return STAND_AIR;
+        }
+
+        if (isHangState()) {
             if (input & ACTION)
                 return STAND_HANG;
             animation.setAnim(ANIM_FALL_HANG);
@@ -3562,17 +3992,21 @@ struct Lara : Character {
             return STAND_AIR;
         }
 
-        if (state == STATE_HANDSTAND || (state == STATE_HANG_UP && animation.index != ANIM_CLIMB_JUMP))
+        if (state == STATE_HANDSTAND || (state == STATE_HANG_UP && animation.index != ANIM_CLIMB_JUMP)
+            || state == STATE_HANG_TO_DUCK || state == STATE_CRAWL_TO_HANG) // moved by the animation, as the climb up
             return STAND_HANG;
 
         // in the mud of a swamp she neither falls nor swims nor slides: she wades and sinks slowly down to the floor
-        if (inSwamp() && stand != STAND_HANG) {
+        // tomb3 laramisc.cpp:473,518-534,620-626: only enters swamp wade when depth > 256; swan-dive plunges deep
+        if (inSwamp() && stand != STAND_HANG && (pos.y - getSwampLevel() > 256.0f || stand == STAND_AIR)) {
             TR::Level::FloorInfo info;
             getFloorInfo(getRoomIndex(), pos, info);
             float h = Core::deltaTime * 30.0f;
 
             if (stand != STAND_WADE) {
                 swampFall = (stand == STAND_AIR) ? max(0.0f, velocity.y) : 0.0f;
+                if (stand == STAND_AIR && (state == STATE_SWAN_DIVE || state == STATE_FAST_DIVE))
+                    pos.y = min(info.floor, getSwampLevel() + 1000.0f);
                 stopScreaming();
                 if (health > 0.0f && state != STATE_WADE)
                     animation.setAnim(ANIM_WADE);
@@ -3749,8 +4183,11 @@ struct Lara : Character {
             velocity.x = velocity.z = 0.0f;
 
         if ((state == STATE_REACH || state == STATE_UP_JUMP) && (input & ACTION) && emptyHands()) {
-            if (state == STATE_REACH && velocity.y < 0.0f)
+            if (state == STATE_REACH && velocity.y < 0.0f) {
+                if (level->version & TR::VER_TR3)
+                    testMonkeyGrab();
                 return state;
+            }
 
             Box bounds = animation.getBoundingBox(pos, 0);
 
@@ -3774,88 +4211,106 @@ struct Lara : Character {
 
             Collision c = Collision(this, getRoomIndex(), p, vec3(step.x, 0.0f, step.z), vec3(0.0f), LARA_RADIUS, angleExt, 0, 0, 0, 0);
 
-            if (c.side != Collision::FRONT)
-                return state;
+            if (c.side == Collision::FRONT) {
+                float floor   = c.info[Collision::FRONT].floor;
+                float ceiling = c.info[Collision::FRONT].ceiling;
+                float hands   = bounds.min.y;
 
-            float floor   = c.info[Collision::FRONT].floor;
-            float ceiling = c.info[Collision::FRONT].ceiling;
-            float hands   = bounds.min.y;
+                // the ledge is caught as in the original (Lara_Col_TestEdgeCatch): only on the frame the hands pass its
+                // edge, on the way up or down. They don't snap to a ledge still above them (it was caught from up to 64 below)
+                bool catchEdge = false;
+                if (fabsf(floor - hands) < 256 && int(floor) != int(ceiling)) {
+                    vec3  opos   = pos;
+                    float oangle = angle.y;
 
-            // the ledge is caught as in the original (Lara_Col_TestEdgeCatch): only on the frame the hands pass its
-            // edge, on the way up or down. They don't snap to a ledge still above them (it was caught from up to 64 below)
-            bool catchEdge = false;
-            if (fabsf(floor - hands) < 256 && int(floor) != int(ceiling)) {
-                vec3  opos   = pos;
-                float oangle = angle.y;
+                    alignToWall(-LARA_RADIUS);
 
-                alignToWall(-LARA_RADIUS);
+                // the floor above was sampled deeper inside the ledge, re-sample it at the edge so hands match slanted ledges
+                    {
+                        TR::Level::FloorInfo info;
+                        getLedgeInfo(pos + getDir() * (LARA_RADIUS + 2.0f), floor, info);
+                        if (fabsf(info.floor - floor) < 256.0f)
+                            floor = info.floor;
+                    }
 
-            // the floor above was sampled deeper inside the ledge, re-sample it at the edge so hands match slanted ledges
-                {
-                    TR::Level::FloorInfo info;
-                    getLedgeInfo(pos + getDir() * (LARA_RADIUS + 2.0f), floor, info);
-                    if (fabsf(info.floor - floor) < 256.0f)
-                        floor = info.floor;
-                }
+                    float h1 = floor - hands;                                                    // > 0 with the hands above the edge
+                    float h2 = h1 + (velocity.y < 0.0f ? min(velocity.y, -1.0f) : max(velocity.y, 1.0f)); // a frame (1/30 s) on
+                    catchEdge = !((h1 < 0.0f && h2 < 0.0f) || (h1 > 0.0f && h2 > 0.0f));
 
-                float h1 = floor - hands;                                                    // > 0 with the hands above the edge
-                float h2 = h1 + (velocity.y < 0.0f ? min(velocity.y, -1.0f) : max(velocity.y, 1.0f)); // a frame (1/30 s) on
-                catchEdge = !((h1 < 0.0f && h2 < 0.0f) || (h1 > 0.0f && h2 > 0.0f));
+                // a ceiling over her own place too close to her head (mid_ceiling of the original) keeps her from it: under a
+                // platform that goes on over the next sector she took its top there for a ledge and climbed up through it
+                    if (catchEdge) {
+                        TR::Level::FloorInfo info;
+                        getFloorInfo(getRoomIndex(), opos, info);
+                        if (info.ceiling - (opos.y - (state == STATE_UP_JUMP ? LARA_HEIGHT_JUMP : LARA_HEIGHT)) > -LARA_HEAD_SPACE)
+                            catchEdge = false;
+                    }
 
-            // a ceiling over her own place too close to her head (mid_ceiling of the original) keeps her from it: under a
-            // platform that goes on over the next sector she took its top there for a ledge and climbed up through it
-                if (catchEdge) {
-                    TR::Level::FloorInfo info;
-                    getFloorInfo(getRoomIndex(), opos, info);
-                    if (info.ceiling - (opos.y - (state == STATE_UP_JUMP ? LARA_HEIGHT_JUMP : LARA_HEIGHT)) > -LARA_HEAD_SPACE)
+                // a solid static mesh in her body where she would hang keeps her from catching it (hit_static of the original)
+                    if (catchEdge && hitStatic(vec3(pos.x, floor + LARA_HANG_OFFSET, pos.z), LARA_HEIGHT))
                         catchEdge = false;
+
+                    if (!catchEdge) {
+                        pos     = opos;
+                        angle.y = oangle;
+                    }
                 }
 
-            // a solid static mesh in her body where she would hang keeps her from catching it (hit_static of the original)
-                if (catchEdge && hitStatic(vec3(pos.x, floor + LARA_HANG_OFFSET, pos.z), LARA_HEIGHT))
-                    catchEdge = false;
+                if (catchEdge) {
+                    // tested from where she is at the wall, her feet still at the height she caught it from
+                    bool swingIn = state == STATE_REACH && (level->version & TR::VER_TR3) && testHangSwingIn(pos);
 
-                if (!catchEdge) {
+                    pos.y = float(floor + LARA_HANG_OFFSET);
+                    stand = STAND_HANG;
+                    onMonkey = false;
+
+                    if (state == STATE_REACH && (level->version & TR::VER_TR3)) {
+                        velocity = vec3(0.0f);
+                        if (!swingIn)
+                            return animation.setAnim(ANIM_HANG);
+                        animation.setAnim(ANIM_SWING_IN_TR3);
+                        // its hands are not where those of the reach to hang are: put them on the edge
+                        pos.y = floor - animation.getBoundingBox(vec3(0.0f), 0).min.y;
+                        return state;
+                    }
+
+                    if (state == STATE_REACH) {
+                        velocity = vec3(0.0f);
+                        TR::Level::FloorInfo info;
+                        getLedgeInfo(pos + getDir() * 256.0f, floor, info);
+                        int h = int(info.ceiling - floor);
+                        return animation.setAnim((h > 0 && h < 400) ? ANIM_HANG_SWING : ANIM_HANG);
+                    } else
+                        return animation.setAnim(ANIM_HANG, -15);
+                }
+
+            // TR2+ climbable wall can be grabbed at any height, but only falling: the hands catch the grid line they pass in the
+            // next frame (1/30 s) of the original (Lara_TestEdgeCatch), not the one above them
+            // (a line right under the top of the jump goes by between two frames there, whatever the frame rate is here)
+                float line = floorf((hands + velocity.y) / 256.0f) * 256.0f;
+                if (velocity.y > GRAVITY + 1.0f && hands < line && getClimbStatus()) {
+                    vec3  opos   = pos;
+                    float oangle = angle.y;
+                    int   height = int(bounds.max.y - bounds.min.y);
+
+                    alignToWall(-LARA_RADIUS);
+                    pos.y = line + LARA_HANG_OFFSET;
+
+                    if (testLadderHang(-LARA_HANG_OFFSET, height)) {
+                        stand    = STAND_HANG;
+                        onMonkey = false;
+                        velocity = vec3(0.0f);
+                        return (state == STATE_REACH) ? animation.setAnim(ANIM_HANG) : animation.setAnim(ANIM_HANG, -15);
+                    }
+
                     pos     = opos;
                     angle.y = oangle;
                 }
             }
 
-            if (catchEdge) {
-                pos.y = float(floor + LARA_HANG_OFFSET);
-                stand = STAND_HANG;
-
-                if (state == STATE_REACH) {
-                    velocity = vec3(0.0f);
-                    TR::Level::FloorInfo info;
-                    getLedgeInfo(pos + getDir() * 256.0f, floor, info);
-                    int h = int(info.ceiling - floor);
-                    return animation.setAnim((h > 0 && h < 400) ? ANIM_HANG_SWING : ANIM_HANG);
-                } else
-                    return animation.setAnim(ANIM_HANG, -15);
-            }
-
-        // TR2+ climbable wall can be grabbed at any height, but only falling: the hands catch the grid line they pass in the
-        // next frame (1/30 s) of the original (Lara_TestEdgeCatch), not the one above them
-        // (a line right under the top of the jump goes by between two frames there, whatever the frame rate is here)
-            float line = floorf((hands + velocity.y) / 256.0f) * 256.0f;
-            if (velocity.y > GRAVITY + 1.0f && hands < line && getClimbStatus()) {
-                vec3  opos   = pos;
-                float oangle = angle.y;
-                int   height = int(bounds.max.y - bounds.min.y);
-
-                alignToWall(-LARA_RADIUS);
-                pos.y = line + LARA_HANG_OFFSET;
-
-                if (testLadderHang(-LARA_HANG_OFFSET, height)) {
-                    stand    = STAND_HANG;
-                    velocity = vec3(0.0f);
-                    return (state == STATE_REACH) ? animation.setAnim(ANIM_HANG) : animation.setAnim(ANIM_HANG, -15);
-                }
-
-                pos     = opos;
-                angle.y = oangle;
-            }
+            // TR3 overhead monkey bars: checked whether or not a front wall is present
+            if ((level->version & TR::VER_TR3) && testMonkeyGrab())
+                return state;
         }
 
         if ((level->version & TR::VER_VERSION) > TR::VER_TR1) {
@@ -3964,9 +4419,21 @@ struct Lara : Character {
         game->addEntity(TR::Entity::GONG_STICK, getRoomIndex(), pos, angle.y);
     }
 
+    // a ring of Sophia throws her back
+    virtual void knockBack(const vec3 &center) {
+        if (health <= 0.0f || extraAnim || inKayak())
+            return;
+        float a  = atan2f(pos.x - center.x, pos.z - center.z);
+        angle    = vec3(0.0f, fabsf(clampAngle(angle.y - a)) < PIH ? a : a + PI, 0.0f);
+        velocity = vec3(sinf(a) * 75.0f, -50.0f, cosf(a) * 75.0f);
+        angleExt = a;
+        stand    = STAND_AIR;
+        animation.setAnim(ANIM_FALL_FORTH);
+    }
+
     // a sphere of doom throws her out of it as from a fall start (as in the original)
     virtual void blastAway(const vec3 &center, float radius) {
-        if (health <= 0.0f || extraAnim || boat || skidoo)
+        if (health <= 0.0f || extraAnim || boat || skidoo || quad || bigGun || kayak || ride)
             return;
         float a = atan2f(pos.x - center.x, pos.z - center.z);
         angle   = vec3(0.0f, fabsf(clampAngle(angle.y - a)) < PIH ? a : a + PI, 0.0f);
@@ -4118,6 +4585,12 @@ struct Lara : Character {
             skidoo->pos.y = float(skidoo->y);
             return true;
         }
+        if (quad) {
+            quad->fallSpeed = -200;
+            quad->y -= 256;
+            quad->pos.y = float(quad->y);
+            return true;
+        }
         if (stand == STAND_AIR)
             return false; // on it once her feet are on it: it throws her the frame after she lands, as the original
 
@@ -4156,7 +4629,7 @@ struct Lara : Character {
             return false;
 
         const TR::Animation &breath = level->anims[model->animation];
-        bool exists = false;
+        bool exists = breath.state == extra; // the one of the trains is alone
         for (int i = 0; i < breath.scCount; i++)
             if (level->states[breath.scOffset + i].state == extra)
                 exists = true;
@@ -4175,6 +4648,11 @@ struct Lara : Character {
     void updateExtra() {
         lastInput = input;
         input = 0;
+
+        if (isRapidsDrowning()) {
+            updateRapidsDrown();
+            return;
+        }
 
         if (extraState >= 0) {
             if (animation.state == extraState)
@@ -4210,7 +4688,7 @@ struct Lara : Character {
             extraAnim = false;
             if (camera->mode == Camera::MODE_CUTSCENE) // the cinematic of the special animation ends with it (as in the original)
                 camera->mode = Camera::MODE_FOLLOW;
-            animation.setModel(getModel());
+            animation.setModel(animModel);
             animation.setAnim(ANIM_STAND);
             airlock = NULL;
             if (detonator) { // the key trigger goes off now, then the box is spent
@@ -4222,6 +4700,13 @@ struct Lara : Character {
         }
 
         velocity = vec3(0.0f);
+        if (animation.state == LARA_EXTRA_TRAIN && (level->version & TR::VER_TR3)) { // thrown along the track
+            vec3 p = pos + getDir() * (animation.getSpeed() * 30.0f * Core::deltaTime);
+            TR::Level::FloorInfo info;
+            getFloorInfo(getRoomIndex(), p, info);
+            if (fabsf(info.floor - p.y) < 512.0f && info.ceiling < p.y - 256.0f)
+                pos = vec3(p.x, info.floor, p.z);
+        }
         updateRoom();
     }
 
@@ -4265,7 +4750,8 @@ struct Lara : Character {
     }
 
     void mountBoat(SpeedBoat *b, int getOn) {
-        const TR::Model *model = getLaraModel(TR::Entity::LARA_BOAT);
+        // TR3 has the animations of the vehicle of the level in one slot (LARA_UPV), the ones of the boat are those of TR2
+        const TR::Model *model = getLaraModel((level->version & TR::VER_TR3) ? TR::Entity::LARA_UPV : TR::Entity::LARA_BOAT);
         if (!model) return;
 
         boat = b;
@@ -4285,10 +4771,12 @@ struct Lara : Character {
         pos       = boat->pos + vec3(0.0f, float(BOAT_SHIFT_Y), 0.0f);
         angle     = vec3(0.0f, boat->angle.y, 0.0f);
         roomIndex = boat->getRoomIndex();
-        velocity  = vec3(0.0f);
-        speed     = 0.0f;
-        stand     = STAND_GROUND;
-        hitDir    = -1;
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
     }
 
     void dismountBoat() {
@@ -4299,7 +4787,7 @@ struct Lara : Character {
         boat->dismount();
         boat = NULL;
 
-        animation.setModel(getModel());
+        animation.setModel(animModel);
         animation.setAnim(ANIM_JUMP_FORWARD);
         stand    = STAND_AIR;
         angleExt = angle.y;
@@ -4417,10 +4905,12 @@ struct Lara : Character {
         pos       = skidoo->pos;
         angle     = vec3(0.0f, skidoo->angle.y, 0.0f);
         roomIndex = skidoo->getRoomIndex();
-        velocity  = vec3(0.0f);
-        speed     = 0.0f;
-        stand     = STAND_GROUND;
-        hitDir    = -1;
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
     }
 
     // she's back on her feet beside it
@@ -4433,7 +4923,7 @@ struct Lara : Character {
         skidoo->dismount();
         skidoo = NULL;
 
-        animation.setModel(getModel());
+        animation.setModel(animModel);
         animation.setAnim(ANIM_STAND);
         stand    = STAND_GROUND;
         velocity = vec3(0.0f);
@@ -4446,7 +4936,7 @@ struct Lara : Character {
         Snowmobile *s = skidoo;
         skidoo = NULL;
 
-        animation.setModel(getModel());
+        animation.setModel(animModel);
         animation.setAnim(ANIM_FREE_FALL);
         stand    = STAND_AIR;
         angle.x  = angle.z = 0.0f;
@@ -4502,10 +4992,20 @@ struct Lara : Character {
             int room;
             vec3 hit = trace(getRoomIndex(), p, t, room, false);
             if (target && checkHit(target, p, hit, hit)) {
-                ((Character*)target)->hit(SKIDOO_GUN_DAMAGE, this);
-                game->addEntity(TR::Entity::BLOOD, room, hit - d * 64.0f);
-            } else
-                game->addEntity(TR::Entity::RICOCHET, room, hit - d * 64.0f);
+                Character *enemy = (Character*)target;
+                if (enemy->deflectsShot(this)) {
+                    Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, room, hit - d * 64.0f);
+                    if (spark && (level->version & TR::VER_TR3))
+                        spark->velocity = -d;
+                } else {
+                    enemy->hit(SKIDOO_GUN_DAMAGE, this);
+                    game->addEntity(TR::Entity::BLOOD, room, hit - d * 64.0f);
+                }
+            } else {
+                Sprite *spark = (Sprite*)game->addEntity(TR::Entity::RICOCHET, room, hit - d * 64.0f);
+                if (spark && (level->version & TR::VER_TR3))
+                    spark->velocity = -d;
+            }
         }
         game->playSound(SND_TR2_UZI_FIRE, pos, Sound::PAN);
     }
@@ -4641,6 +5141,586 @@ struct Lara : Character {
             letGoSkidoo();
     }
 
+// TR3 quadbike
+    int quadGetOn(Quadbike *q) {
+        if (!(input & ACTION) || !emptyHands() || health <= 0.0f || q->driver || !q->isCollider())
+            return 0;
+        if ((stand != STAND_GROUND && stand != STAND_WADE) || isCrouchState() || onMonkey || isLadderState())
+            return 0;
+
+        TR::Level::FloorInfo info;
+        getFloorInfo(q->getRoomIndex(), q->pos, info);
+        if (info.floor == TR::NO_FLOOR * 256.0f)
+            return 0;
+
+        float rot = shortAngle(angle.y, q->angle.y); // quadbike - Lara
+        if (rot < -PI * 0.25f && rot > -PI * 0.75f)
+            return Quadbike::ANIM_GET_ON_L;
+        if (rot > PI * 0.25f && rot < PI * 0.75f)
+            return Quadbike::ANIM_GET_ON_R;
+        return 0;
+    }
+
+    void mountQuad(Quadbike *q, int anim) {
+        // TR3 shares slot 11 (LARA_UPV) for Lara's active level vehicle animations
+        const TR::Model *model = getLaraModel(TR::Entity::LARA_UPV);
+        if (!model) return;
+
+        quad = q;
+        quad->mount(this);
+
+        animation.setModel(model);
+        animation.setAnim(anim);
+
+        pos       = quad->pos;
+        angle     = vec3(0.0f, quad->angle.y, 0.0f);
+        roomIndex = quad->getRoomIndex();
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
+    }
+
+    void dismountQuad(bool waterBail = false) {
+        int s = animation.state;
+        angle.x = angle.z = 0.0f;
+        if (waterBail) {
+            pos       = quad->pos;
+            roomIndex = quad->getRoomIndex();
+        } else {
+            angle.y += (s == Quadbike::STATE_GET_OFF_L) ? PI * 0.5f : -PI * 0.5f;
+            pos -= vec3(sinf(angle.y), 0.0f, cosf(angle.y)) * float(QUAD_GET_OFF_DIST);
+        }
+
+        quad->dismount();
+        quad = NULL;
+
+        animation.setModel(animModel);
+        if (waterBail) {
+            animation.setAnim(ANIM_UNDERWATER);
+            stand = STAND_UNDERWATER;
+        } else {
+            animation.setAnim(ANIM_STAND);
+            stand = STAND_GROUND;
+        }
+        velocity = vec3(0.0f);
+        speed    = 0.0f;
+        updateRoom();
+    }
+
+    void updateQuad() {
+        lastInput = input;
+        input = getInput();
+        if (!quad) // fly cheat took her off in getInput
+            return;
+
+        Quadbike *q = quad;
+        if (q->isSubmerged()) {
+            // tomb3 quadbike.cpp:1167-1172: entering water or swamp explodes the quadbike and kills Lara
+            bool inWater = q->getRoom().flags.water;
+            q->explode();
+            dismountQuad(inWater);
+            hit(LARA_MAX_HEALTH + 1.0f, q, TR::HIT_EXPLOSION);
+            return;
+        }
+
+        int  s        = animation.state;
+        bool mounting = animation.index == Quadbike::ANIM_GET_ON_L || animation.index == Quadbike::ANIM_GET_ON_R;
+        bool dismount = s == Quadbike::STATE_GET_OFF_L || s == Quadbike::STATE_GET_OFF_R;
+        bool dead     = health <= 0.0f || s == Quadbike::STATE_DEATH || s == Quadbike::STATE_FALLOFF || s == Quadbike::STATE_FALL_DEATH;
+        bool hitState = s >= Quadbike::STATE_HIT_L && s <= Quadbike::STATE_HIT_B;
+
+        q->control = !mounting && !dismount && !dead;
+
+        if (q->y < q->floor - 256 && q->fallSpeed > 0 && s != Quadbike::STATE_FALL && s != Quadbike::STATE_LAND && !dead) {
+            animation.setAnim(Quadbike::ANIM_FALL);
+            q->goal = Quadbike::STATE_FALL;
+        } else if (q->collide && !dead && !mounting && !dismount && s != Quadbike::STATE_FALL && s != Quadbike::STATE_LAND) {
+            if (!hitState) {
+                animation.setAnim(q->collide);
+                q->goal = q->collide;
+            }
+            q->collide = 0;
+        } else {
+            int &goal = q->goal;
+            int  pid   = camera->cameraIndex;
+            bool gas   = (input & ACTION) != 0;
+            bool brake = (input & JUMP) != 0;
+            bool roll  = (input & (FORTH | BACK)) == (FORTH | BACK) || Input::state[pid][cRoll];
+            bool offL  = (input & LEFT)  != 0 || Input::state[pid][cLeft];
+            bool offR  = (input & RIGHT) != 0 || Input::state[pid][cRight];
+
+            switch (s) {
+                case Quadbike::STATE_DRIVE :
+                    if (dead)
+                        goal = Quadbike::STATE_DEATH;
+                    else if (q->speed == 0 && !gas && !brake && !(input & (LEFT | RIGHT | DASH)))
+                        goal = Quadbike::STATE_STILL;
+                    else if (q->speed < 0)
+                        goal = Quadbike::STATE_REVERSE;
+                    else if (input & LEFT)
+                        goal = Quadbike::STATE_LEFT;
+                    else if (input & RIGHT)
+                        goal = Quadbike::STATE_RIGHT;
+                    else
+                        goal = Quadbike::STATE_DRIVE;
+                    break;
+                case Quadbike::STATE_LEFT :
+                    if (!(input & LEFT))
+                        goal = (q->speed == 0) ? Quadbike::STATE_STILL : Quadbike::STATE_DRIVE;
+                    break;
+                case Quadbike::STATE_RIGHT :
+                    if (!(input & RIGHT))
+                        goal = (q->speed == 0) ? Quadbike::STATE_STILL : Quadbike::STATE_DRIVE;
+                    break;
+                case Quadbike::STATE_REVERSE :
+                    if (q->speed >= 0)
+                        goal = Quadbike::STATE_DRIVE;
+                    break;
+                case Quadbike::STATE_FALL :
+                    if (q->fallSpeed <= 0 || q->leftFall <= 0 || q->rightFall <= 0) {
+                        if (q->fallSpeed > QUAD_FATAL_FALL && level->id != TR::LVL_TR3_HOUSE) {
+                            q->explode();
+                            dismountQuad(false);
+                            hit(LARA_MAX_HEALTH + 1.0f, q, TR::HIT_EXPLOSION);
+                            return;
+                        } else {
+                            goal = Quadbike::STATE_LAND;
+                        }
+                    } else if (q->fallSpeed > QUAD_FATAL_FALL && level->id != TR::LVL_TR3_HOUSE) {
+                        health = 0.0f;
+                        goal   = Quadbike::STATE_FALL_DEATH;
+                    }
+                    break;
+                case Quadbike::STATE_LAND :
+                    goal = (q->speed == 0) ? Quadbike::STATE_STILL : Quadbike::STATE_DRIVE;
+                    break;
+                case Quadbike::STATE_STILL :
+                    if (dead) {
+                        goal = Quadbike::STATE_DEATH;
+                        break;
+                    }
+                    goal = Quadbike::STATE_STILL;
+                    if (roll && q->speed == 0) {
+                        if (offR && q->canGetOff(false)) {
+                            goal       = Quadbike::STATE_GET_OFF_R;
+                            q->speed   = 0;
+                            q->control = false;
+                        } else if (offL && q->canGetOff(true)) {
+                            goal       = Quadbike::STATE_GET_OFF_L;
+                            q->speed   = 0;
+                            q->control = false;
+                        }
+                    } else if (gas || brake || q->speed != 0) {
+                        goal = Quadbike::STATE_DRIVE;
+                    }
+                    break;
+                default :
+                    if (hitState)
+                        goal = Quadbike::STATE_DRIVE;
+                    break;
+            }
+            animation.setState(goal);
+        }
+
+        Controller::updateAnimation(true);
+
+        s = animation.state;
+        int  fr     = max(int(animation.anims[animation.index].frameRate), 1);
+        bool getOff = (s == Quadbike::STATE_GET_OFF_L || s == Quadbike::STATE_GET_OFF_R) && animation.frameIndex >= animation.framesCount - fr;
+
+        pos       = q->pos;
+        roomIndex = q->getRoomIndex();
+        if (mounting || dismount || s == Quadbike::STATE_FALLOFF)
+            angle = vec3(0.0f, q->angle.y, 0.0f);
+        else
+            angle = q->angle;
+        velocity = vec3(0.0f);
+
+        q->syncAnim(animation.index, animation.frameIndex);
+
+        checkTrigger(this, false);
+        game->checkTrigger(q, true);
+        updateLights();
+
+        if (camera->mode == ICamera::MODE_FOLLOW)
+            camera->setAngle(-20, 0);
+
+        if (getOff)
+            dismountQuad(false);
+    }
+
+// TR3 Crash Site mounted cannon (BigGunControl)
+    void mountBigGun(BigGun *bg) {
+        const TR::Model *model = getLaraModel(TR::Entity::LARA_UPV);
+        if (!model) return;
+        bigGun = bg;
+        bigGun->mount(this);
+        animation.setModel(model);
+        animation.setAnim(0);
+        pos             = bg->pos;
+        angle           = vec3(0.0f, bg->angle.y, 0.0f);
+        roomIndex       = bg->getRoomIndex();
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
+    }
+
+    void dismountBigGun() {
+        if (!bigGun) return;
+        bigGun->dismount();
+        bigGun = NULL;
+        animation.setModel(animModel);
+        animation.setAnim(ANIM_STAND);
+        angle.x  = angle.z = 0.0f;
+        velocity = vec3(0.0f);
+        speed    = 0.0f;
+        stand    = STAND_GROUND;
+        updateRoom();
+    }
+
+    void updateBigGun() {
+        lastInput = input;
+        input = getInput();
+        if (!bigGun) return;
+
+        BigGun *bg = bigGun;
+        if (bg->fireCount > 0.0f)
+            bg->fireCount = max(0.0f, bg->fireCount - Core::deltaTime);
+
+        bool rollInput = (input & (FORTH | BACK)) == (FORTH | BACK) || Input::state[camera->cameraIndex][cRoll];
+        bg->tickAccum += Core::deltaTime * 30.0f;
+        while (bg->tickAccum >= 1.0f) {
+            bg->tickAccum -= 1.0f;
+            if (bg->gunFlags & 1) {
+                if (health <= 0.0f || rollInput) {
+                    bg->gunFlags = 2;
+                } else if ((input & ACTION) && bg->fireCount <= 0.0f) {
+                    bg->fireRocket();
+                    bg->fireCount = 26.0f / 30.0f;
+                } else {
+                    if (input & LEFT) {
+                        if (bg->rotYAdd > 0) bg->rotYAdd >>= 1;
+                        bg->rotYAdd = max(-64, bg->rotYAdd - 8);
+                    } else if (input & RIGHT) {
+                        if (bg->rotYAdd < 0) bg->rotYAdd >>= 1;
+                        bg->rotYAdd = min(64, bg->rotYAdd + 8);
+                    } else {
+                        bg->rotYAdd -= bg->rotYAdd >> 2;
+                        if (abs(bg->rotYAdd) < 8) bg->rotYAdd = 0;
+                    }
+                    bg->rotY = clamp(bg->rotY + (bg->rotYAdd >> 2), -544, 544);
+                    if (abs(bg->rotY) >= 544) bg->rotYAdd = 0;
+
+                    if ((input & FORTH) && bg->rotX < 59)
+                        bg->rotX++;
+                    else if ((input & BACK) && bg->rotX > 0)
+                        bg->rotX--;
+                }
+            } else if (bg->gunFlags & 2) {
+                if (bg->rotX < 30) bg->rotX++;
+                else if (bg->rotX > 30) bg->rotX--;
+                else {
+                    animation.setAnim(1);
+                    bg->gunFlags = 4;
+                }
+            }
+        }
+
+        if (animation.state == BigGun::STATE_UPDOWN) {
+            animation.setAnim(2, -bg->rotX);
+            bg->syncAnim(2, bg->rotX);
+            if (!(bg->gunFlags & 6))
+                bg->gunFlags = 1;
+        } else {
+            updateAnimation(true);
+            bg->syncAnim(animation.index, animation.frameIndex);
+            if ((bg->gunFlags & 4) && (animation.isEnded || animation.state != BigGun::STATE_GETOFF)) { // it goes on into getting on
+                dismountBigGun();
+                return;
+            }
+        }
+
+        bg->angle.y = bg->startAngleY + float(bg->rotY * 45) * (PI * 2.0f / 65536.0f);
+        pos         = bg->pos;
+        angle       = vec3(0.0f, bg->angle.y, 0.0f);
+        roomIndex   = bg->getRoomIndex();
+        updateLights();
+        if (camera->mode == ICamera::MODE_FOLLOW)
+            camera->setAngle(-15, 0);
+    }
+
+// TR3 Madubu Gorge kayak (KayakControl)
+    void mountKayak(Kayak *ky, int side) {
+        const TR::Model *model = getLaraModel(TR::Entity::LARA_UPV);
+        if (!model) return;
+        kayak = ky;
+        kayak->mount(this);
+        animation.setModel(model);
+        animation.setAnim(side > 0 ? Kayak::ANIM_CLIMBIN_R : Kayak::ANIM_CLIMBIN_L);
+        pos             = ky->pos;
+        angle           = vec3(0.0f, ky->angle.y, 0.0f);
+        roomIndex       = ky->getRoomIndex();
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
+    }
+
+    // back into the kayak of the save, once all the items are read
+    void restoreKayak() {
+        int index = kayakSaved - 1;
+        kayakSaved = 0;
+        if (index < 0 || index >= level->entitiesBaseCount)
+            return;
+        TR::Entity::Type type = level->entities[index].type;
+        if (type == TR::Entity::VEHICLE_MINECART || type == TR::Entity::HYDRO_PROPELLER) {
+            Ride *r = (Ride*)level->entities[index].controller;
+            if (r && r->hasSave) {
+                velocity = vec3(0.0f);
+                mountRide(r, 0);
+                if (ride)
+                    ride->restore(ride->saved);
+            }
+            return;
+        }
+        if (type != TR::Entity::VEHICLE_KAYAK)
+            return;
+        vec3 motion = velocity;
+        velocity = vec3(0.0f);
+        Kayak *ky = (Kayak*)level->entities[index].controller;
+        if (!ky)
+            return;
+        mountKayak(ky, 1);
+        if (!kayak)
+            return;
+        animation.setAnim(Kayak::ANIM_POSE);
+        kayak->restore(motion);
+    }
+
+    void dismountKayak(int dirSign) {
+        if (!kayak) return;
+        angle.x = angle.z = 0.0f;
+        angle.y += (dirSign < 0) ? -PI * 0.5f : PI * 0.5f;
+        pos     += vec3(sinf(angle.y), 0.0f, cosf(angle.y)) * 400.0f;
+        kayak->dismount();
+        kayak = NULL;
+        animation.setModel(animModel);
+        animation.setAnim(ANIM_FALL_FORTH);
+        velocity = vec3(0.0f);
+        speed    = 0.0f;
+        stand    = STAND_AIR;
+        updateRoom();
+    }
+
+    void updateKayak() {
+        lastInput = input;
+        input = getInput();
+        if (!kayak) return;
+
+        Kayak *ky = kayak;
+        ky->trackFrame(animation.index, animation.frameIndex);
+        ky->turnDir = 0;
+        bool moving     = ky->vel != 0 || ky->curVelX != 0 || ky->curVelZ != 0;
+        int  pid        = camera->cameraIndex;
+        bool rollInput  = (input & (FORTH | BACK)) == (FORTH | BACK) || Input::state[pid][cRoll];
+        int  exitSide   = 0;
+        if (rollInput) { // she stops paddling to get out, getInput drops the arrows for the roll key
+            if ((input & LEFT) || Input::state[pid][cLeft])
+                exitSide = -1;
+            else if ((input & RIGHT) || Input::state[pid][cRight])
+                exitSide = 1;
+            input &= ~(FORTH | BACK | LEFT | RIGHT);
+        }
+        bool stepLInput = (input & (WALK | LEFT))  == (WALK | LEFT);
+        bool stepRInput = (input & (WALK | RIGHT)) == (WALK | RIGHT);
+
+    // the paddle is in the water at these frames, they are checked before the state (and the frame) changes
+        bool stroke      = ky->passedFrame(7);
+        bool strokeBackL = animation.index == Kayak::ANIM_BACK && ky->passedFrame(8);
+        bool strokeBackR = animation.index == Kayak::ANIM_BACK && ky->passedFrame(31);
+
+        if (health <= 0.0f && animation.state != Kayak::STATE_DEATHIN) // no state leads there
+            animation.setAnim(Kayak::ANIM_DEATH);
+
+        switch (animation.state) {
+            case Kayak::STATE_POSE :
+                if (rollInput) {
+                    if (exitSide && ky->canGetOut(exitSide)) { // she puts the paddle down first
+                        ky->exitSide = exitSide;
+                        animation.setState(Kayak::STATE_JUMPOUT);
+                    }
+                } else if (input & FORTH) {
+                    ky->forwardMode = true;
+                    ky->turnMode    = false;
+                    animation.setState(Kayak::STATE_RIGHT);
+                } else if (input & BACK) {
+                    animation.setState(Kayak::STATE_BACK);
+                } else if (stepLInput && moving) { // before the strokes, the walk key comes with the same arrows
+                    animation.setState(Kayak::STATE_TURNL);
+                } else if (stepRInput && moving) {
+                    animation.setState(Kayak::STATE_TURNR);
+                } else if (input & (LEFT | RIGHT)) {
+                    ky->forwardMode = false;
+                    ky->turnMode    = ky->vel == 0; // turns on the spot
+                    animation.setState((input & LEFT) ? Kayak::STATE_LEFT : Kayak::STATE_RIGHT);
+                }
+                break;
+
+            case Kayak::STATE_LEFT :
+            case Kayak::STATE_RIGHT : {
+                bool left = animation.state == Kayak::STATE_LEFT;
+                int  side = input & (left ? LEFT : RIGHT);
+
+                if (!ky->forwardMode) {
+                    if (!side)
+                        animation.setState(Kayak::STATE_POSE);
+                } else if (!(input & FORTH)) {
+                    animation.setState(Kayak::STATE_POSE);
+                } else if (!side || ky->strokes >= 2) // two strokes on the side she steers from, one on the other
+                    animation.setState(left ? Kayak::STATE_RIGHT : Kayak::STATE_LEFT);
+
+                if (stroke)
+                    ky->stroke(left ? -1 : 1);
+                break;
+            }
+
+            case Kayak::STATE_BACK :
+                if (!(input & BACK))
+                    animation.setState(Kayak::STATE_POSE);
+                if (strokeBackL || strokeBackR) {
+                    ky->rot += strokeBackL ? 0x800000 : -0x800000;
+                    ky->vel -= 0x180000;
+                }
+                break;
+
+            case Kayak::STATE_TURNL :
+                if (!stepLInput || !moving)
+                    animation.setState(Kayak::STATE_POSE);
+                else if (animation.index == Kayak::ANIM_TURNL)
+                    ky->turnDir = -1;
+                break;
+
+            case Kayak::STATE_TURNR :
+                if (!stepRInput || !moving)
+                    animation.setState(Kayak::STATE_POSE);
+                else if (animation.index == Kayak::ANIM_TURNR)
+                    ky->turnDir = 1;
+                break;
+
+            case Kayak::STATE_CLIMBIN :
+                if (animation.index == Kayak::ANIM_SIT_DOWN && ky->passedFrame(24))
+                    ky->paddle = true;
+                break;
+
+            case Kayak::STATE_JUMPOUT :
+                if (ky->passedFrame(27))
+                    ky->paddle = false;
+                animation.setState(ky->exitSide < 0 ? Kayak::STATE_CLIMBOUTL : Kayak::STATE_CLIMBOUTR);
+                break;
+
+            case Kayak::STATE_CLIMBOUTL :
+                if (animation.frameIndex >= 83 || animation.isEnded) {
+                    dismountKayak(-1);
+                    return;
+                }
+                break;
+
+            case Kayak::STATE_CLIMBOUTR :
+                if (animation.frameIndex >= 83 || animation.isEnded) {
+                    dismountKayak(1);
+                    return;
+                }
+                break;
+        }
+
+        updateAnimation(true);
+        ky->syncAnim(animation.index, animation.frameIndex);
+
+        pos       = ky->pos + vec3(0.0f, 32.0f, 0.0f);
+        angle     = vec3(ky->angle.x, ky->angle.y, ky->angle.z * 0.5f);
+        roomIndex = ky->getRoomIndex();
+
+        checkTrigger(this, false);
+        game->checkTrigger(ky, true);
+        updateLights();
+
+        if (camera->mode == ICamera::MODE_FOLLOW)
+            camera->setAngle(-30, 0);
+    }
+
+// TR3 mine cart and propeller
+    void mountRide(Ride *r, int anim) {
+        const TR::Model *model = getLaraModel(TR::Entity::LARA_UPV);
+        if (!model) return;
+        ride = r;
+        ride->mount(this);
+        animation.setModel(model);
+        animation.setAnim(anim);
+        pos             = r->pos;
+        angle           = vec3(0.0f, r->angle.y, 0.0f);
+        roomIndex       = r->getRoomIndex();
+        velocity        = vec3(0.0f);
+        collisionOffset = vec3(0.0f);
+        flowVelocity    = vec3(0.0f);
+        speed           = 0.0f;
+        stand           = STAND_GROUND;
+        hitDir          = -1;
+        ride->begin(this);
+    }
+
+    // she goes on by herself with an animation of her own
+    void leaveRide(const vec3 &p, float angleY, int anim, Stand newStand) {
+        if (!ride) return;
+        roomIndex = ride->getRoomIndex();
+        ride->dismount();
+        ride = NULL;
+        animation.setModel(animModel);
+        animation.setAnim(anim);
+        pos      = p;
+        angle    = vec3(0.0f, angleY, 0.0f);
+        velocity = vec3(0.0f);
+        speed    = 0.0f;
+        stand    = newStand;
+        updateRoom();
+    }
+
+    void updateRide() {
+        lastInput = input;
+        input = getInput();
+        if (!ride) return;
+
+        Ride *r = ride;
+        r->stepTime += Core::deltaTime;
+        for (int i = 0; i < 4 && r->stepTime >= 1.0f / 30.0f - EPS; i++) {
+            r->stepTime = max(0.0f, r->stepTime - 1.0f / 30.0f);
+            r->keepLast();
+            r->trackFrame(animation.index, animation.frameIndex);
+            r->tick(this);
+            if (!ride) return;
+        }
+
+        updateAnimation(true);
+        if (!ride) return;
+        r->syncAnim(animation.index, animation.frameIndex);
+        r->place();
+
+        pos       = r->pos;
+        angle     = r->angle;
+        roomIndex = r->getRoomIndex();
+
+        checkTrigger(this, false);
+        updateLights();
+        if (ride)
+            r->follow(this);
+    }
+
     Zipline* getZipline() {
         for (int i = 0; i < level->entitiesCount; i++) {
             TR::Entity &e = level->entities[i];
@@ -4660,7 +5740,7 @@ struct Lara : Character {
         zipline = NULL;
         if (state != STATE_DEATH_SLIDE)
             return;
-        animation.setAnim(ANIM_ZIPLINE_FALL);
+        animation.setAnim(animZiplineFall());
         angleExt   = angle.y;
         velocity   = getDir() * speed;
         velocity.y = speed * 0.25f;
@@ -5217,6 +6297,77 @@ struct Lara : Character {
         return collision.side != Collision::FRONT;
     }
 
+    // TR3: from the hang she climbs up into a crawlspace (the col of the hang, LS_CLIMB_TO_CRAWL of TRX): the ledge
+    // 650..850 above her feet with at least 256 less than her height of room over it ahead and at the both sides
+    bool testHangToCrawl() {
+        vec3 dir  = getDir();
+        vec3 side = vec3(dir.z, 0.0f, -dir.x) * LARA_RADIUS;
+        vec3 p    = pos + dir * (LARA_RADIUS + 2.0f);
+        for (int i = -1; i <= 1; i++) {
+            TR::Level::FloorInfo info;
+            getLedgeInfo(p + side * float(i), pos.y - LARA_HANG_OFFSET, info);
+            float h = info.floor - pos.y;
+            if (h <= -850.0f || h >= -650.0f || info.floor - info.ceiling < LARA_HEIGHT - 256)
+                return false;
+        }
+        return !hitStaticHang();
+    }
+
+    // TR3: the end of the way back off a crawlspace, she takes the ledge as from the reach (M_CrawlToClimb of TRX)
+    // or swings in under a thin one, without an edge there she falls
+    int catchCrawlToHang() {
+        velocity = vec3(0.0f);
+        float hands = pos.y - LARA_HANG_OFFSET;
+        vec3  opos  = pos;
+        alignToWall(-LARA_RADIUS);
+        TR::Level::FloorInfo info;
+        getLedgeInfo(pos + getDir() * (LARA_RADIUS + 2.0f), hands, info);
+        if (fabsf(info.floor - hands) < 256.0f && int(info.floor) != int(info.ceiling)
+            && !hitStatic(vec3(pos.x, info.floor + LARA_HANG_OFFSET, pos.z), LARA_HEIGHT)) {
+            bool swingIn = testHangSwingIn(pos);
+            pos.y = info.floor + LARA_HANG_OFFSET;
+            if (!swingIn)
+                return animation.setAnim(ANIM_HANG);
+            animation.setAnim(ANIM_SWING_IN_TR3);
+            pos.y = info.floor - animation.getBoundingBox(vec3(0.0f), 0).min.y;
+            return state;
+        }
+        pos = opos;
+        pos.y += 128.0f;
+        return animation.setAnim(ANIM_FALL_HANG);
+    }
+
+    // TR3: on all fours she backs off a ledge into the hang (M_CrawlIdle of TRX): a drop of more than 768 behind,
+    // no wall nor static mesh there, then she turns square to the edge and stands 225 off it
+    bool testCrawlToHang() {
+        vec3 back = pos - getDir() * 300.0f;
+        TR::Level::FloorInfo info;
+        int16 room = int16(getRoomIndex());
+        level->getSector(room, vec3(back.x, pos.y - 128.0f, back.z));
+        getFloorInfo(room, vec3(back.x, pos.y - 128.0f, back.z), info);
+        if (info.ceiling > pos.y + 128.0f || info.floor - pos.y <= 768.0f)
+            return false;
+        if (hitStatic(pos - getDir() * 512.0f, 300.0f))
+            return false;
+
+        vec3  opos   = pos;
+        float oangle = angle.y;
+        int   q      = angleQuadrant(angle.y, 0.25f);
+        angle.y = q * (PI * 0.5f);
+        switch (q) {
+            case 0 : pos.z = floorf(pos.z / 1024.0f) * 1024.0f + 225.0f;  break;
+            case 1 : pos.x = floorf(pos.x / 1024.0f) * 1024.0f + 225.0f;  break;
+            case 2 : pos.z = floorf(pos.z / 1024.0f) * 1024.0f + 1023.0f - 225.0f; break;
+            case 3 : pos.x = floorf(pos.x / 1024.0f) * 1024.0f + 1023.0f - 225.0f; break;
+        }
+        getFloorInfo(getRoomIndex(), pos, info);
+        if (fabsf(info.floor - pos.y) < 255.0f && abs(info.slantX) <= 2 && abs(info.slantZ) <= 2) // no big slope
+            return true;
+        pos     = opos;
+        angle.y = oangle;
+        return false;
+    }
+
     // TR3: the states of ducking, crawling and the sprint, -1 for the others
     int getStateGroundTR3() {
         bool duck    = (input & DUCK) != 0;
@@ -5276,10 +6427,12 @@ struct Lara : Character {
                     if (testCrawl(false)) TRY_STATE(STATE_CRAWL);
                 } else if (input & BACK) {
                     if (!(input & FORTH) && testCrawl(true)) TRY_STATE(STATE_CRAWL_BACK);
-                } else if (input & LEFT) {
-                    TRY_STATE(STATE_ALL4_TURN_LEFT);
-                } else if (input & RIGHT) {
-                    TRY_STATE(STATE_ALL4_TURN_RIGHT);
+                    if (!(input & FORTH) && (input & ACTION) && animation.canSetState(STATE_CRAWL_TO_HANG) && testCrawlToHang())
+                        return STATE_CRAWL_TO_HANG;
+                } else if ((input & LEFT) && (animation.index == ANIM_ALL4S || animation.index == ANIM_ALL4S2)) {
+                    return animation.setAnim(ANIM_ALL4_TURN_LEFT); // tomb3 lara_col_all4s: direct anim switch (no state-change entry)
+                } else if ((input & RIGHT) && (animation.index == ANIM_ALL4S || animation.index == ANIM_ALL4S2)) {
+                    return animation.setAnim(ANIM_ALL4_TURN_RIGHT);
                 }
                 return state;
             case STATE_CRAWL :
@@ -5315,8 +6468,13 @@ struct Lara : Character {
         if (waterDepth > 0.0f && !(animation.frameIndex % 4))
             game->waterDrop(getJoint(jointChest).pos + vec3(randf(), 0.0f, randf()) * 64.0f, 96.0f, 0.02f);
 
-        if ((input == ACTION || input == (ACTION | DUCK)) && (state == STATE_STOP || state == STATE_DUCK || state == STATE_ALL4S) && emptyHands() && doPickUp())
-            return state;
+        if ((input == ACTION || input == (ACTION | DUCK)) && (state == STATE_STOP || state == STATE_DUCK || state == STATE_ALL4S) && emptyHands()) {
+            if (state == STATE_ALL4S) {
+                if (pickupInReach() && animation.canSetState(STATE_DUCK))
+                    return STATE_DUCK;
+            } else if (doPickUp())
+                return state;
+        }
 
         if (level->version & TR::VER_TR3) {
             int s = getStateGroundTR3();
@@ -5413,7 +6571,7 @@ struct Lara : Character {
                 if (z) {
                     zipline = z;
                     zipline->grab();
-                    return animation.setAnim(ANIM_ZIPLINE_GRAB);
+                    return animation.setAnim(animZiplineGrab());
                 }
             }
 
@@ -5579,6 +6737,217 @@ struct Lara : Character {
             getFloorInfo(info.roomAbove, p, info);
     }
 
+    // TR3 monkey swing (overhead climbable ceiling): grab from jump, swing forward, shimmy sideways, turn in place
+    bool testMonkeyGrab() {
+        if (!(level->version & TR::VER_TR3))
+            return false;
+
+        TR::Level::FloorInfo info;
+        int16 room = getRoomIndex();
+        level->getSector(room, pos - vec3(0.0f, LARA_HEIGHT * 0.5f, 0.0f));
+        getFloorInfo(room, pos, info);
+        if (!info.monkey || int(info.ceiling) == TR::NO_FLOOR * 256 || int(info.floor) == TR::NO_FLOOR * 256)
+            return false;
+
+        Box bounds = animation.getBoundingBox(pos, 0);
+        float hangOffset = getMonkeyHangOffset();
+        float dist = bounds.min.y - info.ceiling; // > 0: hands still below ceiling
+        if (dist > 100.0f || dist < -256.0f)
+            return false;
+        if (info.floor - info.ceiling < hangOffset + 200.0f)
+            return false;
+
+        vec3 targetPos(pos.x, info.ceiling + hangOffset, pos.z);
+        if (hitStatic(targetPos, LARA_HEIGHT))
+            return false;
+
+        pos.y        = targetPos.y;
+        stand        = STAND_HANG;
+        onMonkey     = true;
+        velocity     = vec3(0.0f);
+        jumpVelocity = vec3(0.0f);
+
+        int grabAnim = ANIM_MONKEY_HANG_TR3;
+        if (animation.anims && animation.model &&
+            int(animation.model->animation) + ANIM_MONKEY_GRAB_TR3 < level->animsCount &&
+            animation.anims[ANIM_MONKEY_GRAB_TR3].state == STATE_MONKEY_HANG)
+            grabAnim = ANIM_MONKEY_GRAB_TR3;
+        animation.setAnim(grabAnim);
+        updateRoom();
+        return true;
+    }
+
+    // body clearance at a point while hanging under a monkey ceiling (no wall, beam or raised floor)
+    bool testMonkeyBody(const vec3 &p, float curCeiling) {
+        float hangOffset = getMonkeyHangOffset();
+        int16 room = getRoomIndex();
+        vec3 probe(p.x, curCeiling + hangOffset * 0.5f, p.z);
+        level->getSector(room, probe);
+        TR::Level::FloorInfo info;
+        getFloorInfo(room, probe, info);
+        if (int(info.floor) == TR::NO_FLOOR * 256 || int(info.ceiling) == TR::NO_FLOOR * 256)
+            return false;
+        if (info.ceiling > curCeiling + 128.0f)
+            return false;
+        if (info.floor - curCeiling < hangOffset + 200.0f)
+            return false;
+        return true;
+    }
+
+    // center point has climbable monkey bars without a sharp ceiling step or static overlap
+    bool testMonkeyPos(const vec3 &p, float curCeiling, float &nextCeiling) {
+        float hangOffset = getMonkeyHangOffset();
+        int16 room = getRoomIndex();
+        vec3 probe(p.x, curCeiling + hangOffset * 0.5f, p.z);
+        level->getSector(room, probe);
+        TR::Level::FloorInfo info;
+        getFloorInfo(room, probe, info);
+        if (!info.monkey || int(info.floor) == TR::NO_FLOOR * 256 || int(info.ceiling) == TR::NO_FLOOR * 256)
+            return false;
+        if (fabsf(info.ceiling - curCeiling) > 50.0f)
+            return false;
+        if (info.floor - info.ceiling < hangOffset + 200.0f)
+            return false;
+        if (hitStatic(vec3(p.x, info.ceiling + hangOffset, p.z), LARA_HEIGHT))
+            return false;
+        nextCeiling = info.ceiling;
+        return true;
+    }
+
+    bool testMonkeyStep(const vec3 &np, const vec3 &dir, float curCeiling, float &nextCeiling) {
+        if (!testMonkeyPos(np, curCeiling, nextCeiling))
+            return false;
+        float dummy;
+        if (!testMonkeyPos(np + dir * LARA_RADIUS, nextCeiling, dummy))
+            return false;
+        vec3 side(dir.z, 0.0f, -dir.x);
+        if (!testMonkeyBody(np + side * LARA_RADIUS, nextCeiling) ||
+            !testMonkeyBody(np - side * LARA_RADIUS, nextCeiling))
+            return false;
+        return true;
+    }
+
+    bool testMonkeyMove(float moveAngle) {
+        float hangOffset = getMonkeyHangOffset();
+        float curCeiling = pos.y - hangOffset;
+        vec3  dir(sinf(moveAngle), 0.0f, cosf(moveAngle));
+        float nextCeiling;
+        return testMonkeyStep(pos + dir * 32.0f, dir, curCeiling, nextCeiling);
+    }
+
+    int getStateMonkey() {
+        #define TRY_STATE(s) if (animation.canSetState(s)) return s
+
+        switch (state) {
+            case STATE_MONKEY_HANG :
+                if ((input & (FORTH | BACK)) == (FORTH | BACK)) {
+                    TRY_STATE(STATE_MONKEY_180);
+                    return state;
+                }
+                if (input & FORTH) {
+                    if (testMonkeyMove(angle.y))
+                        TRY_STATE(STATE_MONKEY_SWING);
+                    return state;
+                }
+                if (input & WALK) {
+                    if (input & LEFT) {
+                        if (testMonkeyMove(angle.y - PI * 0.5f))
+                            TRY_STATE(STATE_MONKEY_LEFT);
+                        return state;
+                    }
+                    if (input & RIGHT) {
+                        if (testMonkeyMove(angle.y + PI * 0.5f))
+                            TRY_STATE(STATE_MONKEY_RIGHT);
+                        return state;
+                    }
+                } else {
+                    if (input & LEFT)  { TRY_STATE(STATE_HANG_TURN_LEFT);  return state; }
+                    if (input & RIGHT) { TRY_STATE(STATE_HANG_TURN_RIGHT); return state; }
+                }
+                return state;
+
+            case STATE_MONKEY_SWING :
+                if (input & FORTH)
+                    return state;
+                return STATE_MONKEY_HANG;
+
+            case STATE_MONKEY_LEFT :
+                if ((input & WALK) && (input & LEFT))
+                    return state;
+                return STATE_MONKEY_HANG;
+
+            case STATE_MONKEY_RIGHT :
+                if ((input & WALK) && (input & RIGHT))
+                    return state;
+                return STATE_MONKEY_HANG;
+
+            case STATE_HANG_TURN_LEFT :
+                if ((input & LEFT) && !(input & WALK))
+                    return state;
+                return STATE_MONKEY_HANG;
+
+            case STATE_HANG_TURN_RIGHT :
+                if ((input & RIGHT) && !(input & WALK))
+                    return state;
+                return STATE_MONKEY_HANG;
+
+            case STATE_MONKEY_180 :
+                return state;
+        }
+
+        #undef TRY_STATE
+        return STATE_MONKEY_HANG;
+    }
+
+    void moveMonkey() {
+        float hangOffset = getMonkeyHangOffset();
+        float curCeiling = pos.y - hangOffset;
+
+        if (state != STATE_MONKEY_SWING && state != STATE_MONKEY_LEFT && state != STATE_MONKEY_RIGHT) {
+            float ceiling;
+            if (testMonkeyPos(pos, curCeiling, ceiling))
+                pos.y = ceiling + hangOffset;
+            return;
+        }
+
+        vec3 opos = pos;
+        vec3 vel  = velocity * Core::deltaTime * 30.0f;
+        vec3 dir(sinf(angleExt), 0.0f, cosf(angleExt));
+        float nextCeiling;
+
+        vec3 np(pos.x + vel.x, pos.y, pos.z + vel.z);
+        if (testMonkeyStep(np, dir, curCeiling, nextCeiling)) {
+            pos.x = np.x;
+            pos.z = np.z;
+            pos.y = nextCeiling + hangOffset;
+            return;
+        }
+
+        // slide along a single axis when approaching the monkey bar border or a wall diagonally
+        if (fabsf(vel.x) > EPS) {
+            vec3 npX(pos.x + vel.x, pos.y, pos.z);
+            vec3 dirX(sign(vel.x), 0.0f, 0.0f);
+            if (testMonkeyStep(npX, dirX, curCeiling, nextCeiling)) {
+                pos.x = npX.x;
+                pos.y = nextCeiling + hangOffset;
+                return;
+            }
+        }
+        if (fabsf(vel.z) > EPS) {
+            vec3 npZ(pos.x, pos.y, pos.z + vel.z);
+            vec3 dirZ(0.0f, 0.0f, sign(vel.z));
+            if (testMonkeyStep(npZ, dirZ, curCeiling, nextCeiling)) {
+                pos.z = npZ.z;
+                pos.y = nextCeiling + hangOffset;
+                return;
+            }
+        }
+
+        pos = opos;
+        velocity = vec3(0.0f);
+        animation.setAnim(ANIM_MONKEY_HANG_TR3);
+    }
+
     virtual int getStateHang() {
         if (zipline)
             return state;
@@ -5586,8 +6955,19 @@ struct Lara : Character {
         if (isLadderState())
             return getStateLadder();
 
-        if (state == STATE_HANG && animation.index == ANIM_HANG && animation.frameIndex >= 21 && getClimbStatus()) {
-            if (testClimbStance())
+        if (inMonkey())
+            return getStateMonkey();
+
+        if (state == STATE_CRAWL_TO_HANG && animation.index == ANIM_CRAWL_TO_HANG_END)
+            return catchCrawlToHang();
+
+        if (state == STATE_HANG_TO_DUCK || state == STATE_CRAWL_TO_HANG)
+            return state;
+
+        bool hangIdle = (state == STATE_HANG && animation.index == ANIM_HANG && animation.frameIndex >= 21)
+                     || (state == STATE_MONKEY_HANG && animation.index == ANIM_MONKEY_HANG_TR3);
+        if (hangIdle && getClimbStatus()) {
+            if (state == STATE_HANG && testClimbStance())
                 return STATE_CLIMB_START;
 
             Box bounds = animation.getBoundingBox(vec3(0.0f), 0);
@@ -5603,7 +6983,7 @@ struct Lara : Character {
                 pos = opos;
                 if (canMove)
                     return animation.setAnim(ANIM_LADDER_UP_HANG);
-            } else if (input & BACK) {
+            } else if ((input & BACK) && state == STATE_HANG) { // from the swing in only up (M_CanClimb)
                 pos.y += 256.0f;
                 bool canMove = testLadderHang(origin, height);
                 pos = opos;
@@ -5623,6 +7003,9 @@ struct Lara : Character {
             if (onLedge && info.floor - info.ceiling >= LARA_HEIGHT && !hitStaticHang())
                 return (input & WALK) ? STATE_HANDSTAND : STATE_HANG_UP;
         }
+        // TR3: too low to stand up there (or ducking), she climbs up on all fours (including thin-ledge hang2, tomb3 lara_col_hang2)
+        if ((level->version & TR::VER_TR3) && (input & (FORTH | DUCK)) && (state == STATE_HANG || (state == STATE_MONKEY_HANG && !onMonkey)) && testHangToCrawl())
+            return STATE_HANG_TO_DUCK;
         return STATE_HANG;
     }
 
@@ -5633,6 +7016,8 @@ struct Lara : Character {
         if (state == STATE_RUN || state == STATE_BACK || state == STATE_FAST_BACK || state == STATE_FORWARD_JUMP || state == STATE_UP_JUMP || state == STATE_BACK_JUMP || state == STATE_LEFT_JUMP || state == STATE_RIGHT_JUMP || state == STATE_FALL || state == STATE_REACH || state == STATE_SLIDE || state == STATE_SLIDE_BACK) {
             game->waterDrop(pos, 256.0f, 0.2f);
             waterSplash();
+            if (level->version & TR::VER_TR3)
+                game->playSound(TR::SND_WATER_SPLASH, vec3(pos.x, waterLevel, pos.z), Sound::PAN);
             pos.y += 100.0f;
             angle.x = -45.0f * DEG2RAD;
             velocity.y *= 1.5f;
@@ -5650,6 +7035,8 @@ struct Lara : Character {
             velocity.y *= 2.0f;
             game->waterDrop(pos, 128.0f, 0.2f);
             waterSplash();
+            if (level->version & TR::VER_TR3)
+                game->playSound(TR::SND_WATER_SPLASH, vec3(pos.x, waterLevel, pos.z), Sound::PAN);
             return STATE_DIVE;
         }
 
@@ -5827,7 +7214,7 @@ struct Lara : Character {
             return STATE_UNDERWATER_DEATH;
         if (state == STATE_MIDAS_DEATH)
             return STATE_MIDAS_DEATH;
-        if (state == STATE_HANG || state == STATE_HANG_LEFT || state == STATE_HANG_RIGHT || state == STATE_UP_JUMP || isLadderState())
+        if (isHangState() || inMonkey() || state == STATE_UP_JUMP || isLadderState())
             return STATE_FALL;
         return STATE_DEATH;
     }
@@ -5838,7 +7225,7 @@ struct Lara : Character {
         if (state == STATE_DIVE || (state == STATE_RUN && (input & JUMP)) ) return state;
         switch (stand) {
             case STAND_GROUND     : return STATE_STOP;
-            case STAND_HANG       : return STATE_HANG;
+            case STAND_HANG       : return inMonkey() ? STATE_MONKEY_HANG : STATE_HANG;
             case STAND_ONWATER    : return STATE_SURF_TREAD;
             case STAND_UNDERWATER : return STATE_TREAD;
             case STAND_WADE       : return STATE_STOP;
@@ -5887,6 +7274,15 @@ struct Lara : Character {
             case STATE_HANG_LEFT  :
             case STATE_HANG_RIGHT :
                 camera->setAngle(-60, 0);
+                break;
+            case STATE_MONKEY_HANG :
+                camera->setAngle(onMonkey ? 0 : -60, 0);
+                break;
+            case STATE_MONKEY_LEFT     :
+            case STATE_MONKEY_RIGHT    :
+            case STATE_HANG_TURN_LEFT  :
+            case STATE_HANG_TURN_RIGHT :
+                camera->setAngle(isMonkeyState() ? 10 : 0, 0); // from a little below (as in the original)
                 break;
             case STATE_PUSH_BLOCK :
             case STATE_PULL_BLOCK :
@@ -6047,8 +7443,8 @@ struct Lara : Character {
 
         vec2 L = joy.L;
 
-        if (!((state == STATE_STOP || state == STATE_SURF_TREAD || state == STATE_HANG) && fabsf(L.x) < 0.5f && fabsf(L.y) < 0.5f)) {
-            bool moving = state == STATE_RUN || state == STATE_WALK || state == STATE_BACK || state == STATE_FAST_BACK || state == STATE_SURF_SWIM || state == STATE_SURF_BACK || state == STATE_FORWARD_JUMP;
+        if (!((state == STATE_STOP || state == STATE_SURF_TREAD || state == STATE_HANG || state == STATE_MONKEY_HANG) && fabsf(L.x) < 0.5f && fabsf(L.y) < 0.5f)) {
+            bool moving = state == STATE_RUN || state == STATE_WALK || state == STATE_BACK || state == STATE_FAST_BACK || state == STATE_SURF_SWIM || state == STATE_SURF_BACK || state == STATE_FORWARD_JUMP || state == STATE_MONKEY_SWING;
 
             if (!moving) {
                 if (fabsf(L.x) < fabsf(L.y))
@@ -6095,6 +7491,8 @@ struct Lara : Character {
             || state == STATE_HANG_UP
             || state == STATE_HANG_LEFT
             || state == STATE_HANG_RIGHT
+            || state == STATE_MONKEY_HANG
+            || isMonkeyState()
             || state == STATE_PUSH_BLOCK
             || state == STATE_PULL_BLOCK
             || state == STATE_PUSH_PULL_READY
@@ -6134,6 +7532,8 @@ struct Lara : Character {
             }
             case STATE_PICK_UP : {
                 int pickupFrame = stand == STAND_UNDERWATER ? PICKUP_FRAME_UNDERWATER : PICKUP_FRAME_GROUND;
+                if ((level->version & TR::VER_TR3) && (animation.index == ANIM_CROUCH_PICKUP || animation.index == ANIM_CRAWL_PICKUP))
+                    pickupFrame = PICKUP_FRAME_CROUCH;
                 if (animation.isFrameActive(pickupFrame)) {
                     camera->setup(true);
 
@@ -6141,6 +7541,8 @@ struct Lara : Character {
                         Controller *item = pickupList[i];
 
                         if (item->getEntity().type == TR::Entity::SCION_PICKUP_HOLDER)
+                            continue;
+                        if (item->flags.invisible) // already taken (e.g. by a TR3 monkey during pickup anim), as in PickupCollision
                             continue;
                         item->deactivate();
                         item->flags.invisible = true;
@@ -6172,6 +7574,14 @@ struct Lara : Character {
 
                         UI::addPickup(item->getEntity().type, camera->cameraIndex, vec2(p.x, p.y));
                         saveStats.pickups++;
+
+                        // TR3 boss artifacts end their level upon collection (as in the original)
+                        if ((level->version & TR::VER_TR3) &&
+                            ((type == TR::Entity::STONE_ITEM_1 && level->id == TR::LVL_TR3_TONYBOSS) ||
+                             (type == TR::Entity::STONE_ITEM_2 && level->id == TR::LVL_TR3_AREA51)   ||
+                             (type == TR::Entity::STONE_ITEM_3 && level->id == TR::LVL_TR3_OFFICE)   ||
+                             (type == TR::Entity::STONE_ITEM_4 && level->id == TR::LVL_TR3_TRIBOSS)))
+                            game->loadNextLevel();
                     }
                     pickupListCount = 0;
                 }
@@ -6185,7 +7595,7 @@ struct Lara : Character {
                         if (keyItem) {
                             if (state == STATE_USE_KEY) {
                                 keyItem->lockMatrix = false;
-                                keyItem->flags.invisible = false; // TR2 and TR3 show it from here, posed by KeyItemInv
+                                keyItem->flags.invisible = false; // TR2 shows it from here, posed by KeyItemInv
                             }
                             else
                                 game->removeEntity(keyItem);
@@ -6218,6 +7628,24 @@ struct Lara : Character {
             TR::Entity::Type type = TR::Entity::Type(laraStartPos.give[i]);
             int n = laraStartPos.giveCount[i];
             if (n > 0) { // NAME:N, the count as it is in the inventory (the F11 info of a run)
+                // if an ammo item is given with :N while its weapon is already owned, top up the weapon's rounds directly
+                TR::Entity::Type wpn = TR::Entity::NONE;
+                switch (type) {
+                    case TR::Entity::AMMO_SHOTGUN      : wpn = TR::Entity::SHOTGUN;      break;
+                    case TR::Entity::AMMO_MAGNUMS      : wpn = TR::Entity::MAGNUMS;      break;
+                    case TR::Entity::AMMO_UZIS         : wpn = TR::Entity::UZIS;         break;
+                    case TR::Entity::AMMO_AUTOPISTOLS  : wpn = TR::Entity::AUTOPISTOLS;  break;
+                    case TR::Entity::AMMO_DESERT_EAGLE : wpn = TR::Entity::DESERT_EAGLE; break;
+                    case TR::Entity::AMMO_HARPOON      : wpn = TR::Entity::HARPOON;      break;
+                    case TR::Entity::AMMO_M16          : wpn = TR::Entity::M16;          break;
+                    case TR::Entity::AMMO_MP5          : wpn = TR::Entity::MP5;          break;
+                    case TR::Entity::AMMO_GRENADE      : wpn = TR::Entity::GRENADE;      break;
+                    case TR::Entity::AMMO_ROCKET       : wpn = TR::Entity::ROCKET;       break;
+                    default : ;
+                }
+                if (wpn != TR::Entity::NONE && game->invCount(wpn))
+                    type = wpn;
+
                 int *have = game->invCount(type);
                 if (n > (have ? *have : 0))
                     game->invAdd(type, n - (have ? *have : 0), false);
@@ -6264,9 +7692,10 @@ struct Lara : Character {
             switch (usedItem) {
                 case TR::Entity::INV_MEDIKIT_SMALL :
                 case TR::Entity::INV_MEDIKIT_BIG   :
-                    if (health < LARA_MAX_HEALTH) {
+                    if (health < LARA_MAX_HEALTH || poison > 0.0f) {
                         damageTime = LARA_DAMAGE_TIME;
                         health = min(LARA_MAX_HEALTH, health + (usedItem == TR::Entity::INV_MEDIKIT_SMALL ? LARA_MAX_HEALTH / 2 : LARA_MAX_HEALTH));
+                        poison = 0.0f;
                         game->playSound(TR::SND_HEALTH, pos, Sound::PAN);
                         inventory->remove(usedItem);
                     }
@@ -6278,6 +7707,14 @@ struct Lara : Character {
                 updateBoat();
             else if (skidoo)
                 updateSkidoo();
+            else if (quad)
+                updateQuad();
+            else if (bigGun)
+                updateBigGun();
+            else if (kayak)
+                updateKayak();
+            else if (ride)
+                updateRide();
             else if (extraAnim)
                 updateExtra();
             else
@@ -6305,6 +7742,8 @@ struct Lara : Character {
         if (level->isCutsceneLevel())
             return;
 
+        updateElectric();
+
         if (damageTime > 0.0f)
             damageTime = max(0.0f, damageTime - Core::deltaTime);
 
@@ -6320,17 +7759,45 @@ struct Lara : Character {
                 else
                     hit(Core::deltaTime * LARA_SWAMP_DAMAGE);
             }
-        } else
+        } else if (!(ride && ride->getEntity().type == TR::Entity::HYDRO_PROPELLER))
             if (oxygen < LARA_MAX_OXYGEN && health > 0.0f)
                 oxygen = min(LARA_MAX_OXYGEN, oxygen + Core::deltaTime * 10.0f);
 
         if (level->version & TR::VER_TR3) {
+            if (poison > 0.0f) {
+                if (health <= 0.0f || dozy) {
+                    poison = 0.0f;
+                } else {
+                    // tomb3 control.cpp:252-259: capped at 256, does not auto-grow, deals (poison/16) every 64 frames (~7.5 HP/s max)
+                    poison = min(LARA_POISON_MAX, poison);
+                    float drain = (poison / 16.0f) * (30.0f / 64.0f) * Core::deltaTime;
+                    health = max(0.0f, health - drain);
+                    if (health <= 0.0f) {
+                        poison = 0.0f;
+                        hit(1.0f);
+                    }
+                }
+            }
+            // tomb3 laramisc.cpp:731-796: cold water exposure meter (Antarctica / RX-Tech Mines)
+            if ((level->id == TR::LVL_TR3_ANTARC || level->id == TR::LVL_TR3_MINES) && !dozy && health > 0.0f) {
+                float ticks = Core::deltaTime * 30.0f;
+                if (stand == STAND_UNDERWATER)
+                    exposure = max(0.0f, exposure - 2.0f * ticks);
+                else if (stand == STAND_ONWATER || (stand == STAND_WADE && !inSwamp()))
+                    exposure = max(0.0f, exposure - 1.0f * ticks);
+                else
+                    exposure = min(LARA_MAX_EXPOSURE, exposure + 1.0f * ticks);
+                if (exposure <= 0.0f)
+                    hit(10.0f * ticks);
+            }
             // the sprint runs out in 4 seconds and comes back as fast, it starts with all of it only (as in the original)
             if (state == STATE_DASH)
                 dash = max(0.0f, dash - Core::deltaTime);
             else
                 dash = min(LARA_DASH_TIME, dash + Core::deltaTime);
-            keepDucked = stand == STAND_GROUND && isCrouchState() && testKeepDucked();
+            // out of the climb into a crawlspace she is ducked still on the stand of the hang
+            keepDucked = state == STATE_HANG_TO_DUCK
+                      || ((stand == STAND_GROUND || stand == STAND_HANG) && isCrouchState() && testKeepDucked());
         }
 
         usedItem = TR::Entity::NONE;
@@ -6343,7 +7810,7 @@ struct Lara : Character {
         }
 
         if (keyItem && !(level->version & TR::VER_TR1)) {
-            // the hand of TR2 and TR3 holds nothing (as in the original), the alignment below is for
+            // the hand of TR2 holds nothing (as in the original), the alignment below is for
             // the models of TR1; the key shows in its hole from KEY_FRAME on
             keyItem->flags.invisible = true;
         } else if (keyItem) {
@@ -6416,7 +7883,10 @@ struct Lara : Character {
             } else if (flowActive) {
                 flowActive = false;
             } else {
-                flowVelocity = flowVelocity * powf(15.0f / 16.0f, Core::deltaTime * 30.0f);
+                float decay = powf(15.0f / 16.0f, Core::deltaTime * 30.0f);
+                flowVelocity.x *= decay;
+                flowVelocity.y  = 0.0f; // tomb3 LaraWaterCurrent: vertical sink pull stops immediately when leaving sink
+                flowVelocity.z *= decay;
                 if (flowVelocity.length2() < SQR(4.0f / 256.0f))
                     flowVelocity = vec3(0);
             }
@@ -6443,10 +7913,11 @@ struct Lara : Character {
         else if (state == STATE_CRAWL || state == STATE_CRAWL_BACK || state == STATE_ALL4_TURN_LEFT || state == STATE_ALL4_TURN_RIGHT)
             w *= (state == STATE_CRAWL_BACK) ? -LARA_TURN_CRAWL : LARA_TURN_CRAWL;
         else if (state == STATE_RUN || state == STATE_DASH) {
+            float turnFast = (state == STATE_DASH) ? (TURN_FAST * 0.5f) : TURN_FAST; // tomb3 lara_as_dash: half run turn rate
             if (Core::settings.detail.stereo == Core::Settings::STEREO_VR)
-                w *= TURN_FAST;
+                w *= turnFast;
             else
-                w *= sign(w) != sign(tilt) ? 0.0f : w * TURN_FAST * tilt / LARA_TILT_MAX;
+                w *= sign(w) != sign(tilt) ? 0.0f : w * turnFast * tilt / LARA_TILT_MAX;
         } else if (state == STATE_FAST_TURN)
             w *= TURN_FAST;
         else if (state == STATE_FAST_BACK)
@@ -6455,8 +7926,12 @@ struct Lara : Character {
             w *= TURN_NORMAL;
         else if (state == STATE_FORWARD_JUMP)
             w *= TURN_JUMP;
-        else if (state == STATE_BACK || state == STATE_WADE)
+        else if (state == STATE_BACK || state == STATE_WADE || state == STATE_MONKEY_SWING)
             w *= TURN_SLOW;
+        else if (state == STATE_HANG_TURN_LEFT)
+            w = -TURN_SLOW;
+        else if (state == STATE_HANG_TURN_RIGHT)
+            w =  TURN_SLOW;
         else
             w = 0.0f;
 
@@ -6483,6 +7958,7 @@ struct Lara : Character {
             case STATE_SURF_LEFT  :
             case STATE_HANG_LEFT  :
             case STATE_CLIMB_LEFT :
+            case STATE_MONKEY_LEFT :
                 angleExt -= PI * 0.5f;
                 break;
             case STATE_RIGHT_JUMP :
@@ -6490,6 +7966,7 @@ struct Lara : Character {
             case STATE_SURF_RIGHT :
             case STATE_HANG_RIGHT  :
             case STATE_CLIMB_RIGHT :
+            case STATE_MONKEY_RIGHT :
                 angleExt +=  PI * 0.5f;
                 break;
         }
@@ -6527,7 +8004,7 @@ struct Lara : Character {
                             speed *= 0.5f;
                 }
 
-                if (stand == STAND_ONWATER || isLadderState()) {
+                if (stand == STAND_ONWATER || isLadderState() || inMonkey()) {
                     velocity.x = sinf(angleExt) * speed;
                     velocity.z = cosf(angleExt) * speed;
                     velocity.y = 0.0f;
@@ -6607,7 +8084,11 @@ struct Lara : Character {
 
         collisionOffset = vec3(0.0f);
 
-        if (checkCollisions() || (velocity + flowVelocity + collisionOffset).length2() >= 1.0f) { // TODO: stop & smash anim
+        bool hitWall = checkCollisions();
+        if (boat || skidoo || quad || bigGun || kayak || ride)
+            return;
+
+        if (hitWall || (velocity + flowVelocity + collisionOffset).length2() >= 1.0f) { // TODO: stop & smash anim
             vec3 oldPos = pos;
 
             move();
@@ -6640,6 +8121,29 @@ struct Lara : Character {
                 return false;
         }
         return true;
+    }
+
+    // ObjectCollision of TR3: the glass over a button keeps her away from it, open it's above her head
+    void pushOutOf(Controller *controller) {
+        if (stand == STAND_HANG)
+            return;
+
+        vec3 d    = pos + collisionOffset - controller->pos;
+        Box  box  = controller->getBoundingBoxLocal();
+        Box  body = getBoundingBoxLocal();
+        if (d.y + body.max.y <= box.min.y || d.y + body.min.y >= box.max.y)
+            return;
+
+        vec3 p = d.rotateY(controller->angle.y);
+        box.expand(vec3(LARA_RADIUS, 0.0f, LARA_RADIUS));
+        if (p.x <= box.min.x || p.x >= box.max.x || p.z <= box.min.z || p.z >= box.max.z || !collide(controller, false))
+            return;
+
+        p += box.pushOut2D(p);
+        p  = (p.rotateY(-controller->angle.y) + controller->pos) - pos;
+        p.y = 0.0f;
+        if (canPushTo(p))
+            collisionOffset = vec3(p.x, collisionOffset.y, p.z);
     }
 
     bool checkCollisions() {
@@ -6712,6 +8216,11 @@ struct Lara : Character {
                 }
             }
 
+            if (e.isAnimating()) {
+                pushOutOf(controller);
+                continue;
+            }
+
             vec3 dir = pos - vec3(0.0f, 128.0f, 0.0f) - controller->pos;
             vec3 p   = dir.rotateY(controller->angle.y);
 
@@ -6720,6 +8229,10 @@ struct Lara : Character {
             box.max.y += LARA_HEIGHT;
 
             if (!box.contains(p)) // TODO: Box vs Box or check Lara's head point? (check thor hammer handle)
+                continue;
+
+            // ducking or on all fours she passes under what is over her: a door raised over a low passage pushed her out of it
+            if (stand == STAND_GROUND && isCrouchState() && pos.y - LARA_HEIGHT_DUCK >= controller->pos.y + box.max.y - LARA_HEIGHT)
                 continue;
 
             // the dragon lying down reaches as far as its bounds, its spheres lie up off the floor (as the original
@@ -6741,10 +8254,43 @@ struct Lara : Character {
             controller->touchedBy(controller->collide(this, false));
 
 
-            if ((e.type == TR::Entity::VEHICLE_SNOWMOBILE_RED || e.type == TR::Entity::VEHICLE_SNOWMOBILE_BLACK) && !skidoo && !boat) {
+            if ((e.type == TR::Entity::VEHICLE_SNOWMOBILE_RED || e.type == TR::Entity::VEHICLE_SNOWMOBILE_BLACK) && !inVehicle()) {
                 int anim = skidooGetOn((Snowmobile*)controller);
                 if (anim) {
                     mountSkidoo((Snowmobile*)controller, anim);
+                    return false;
+                }
+            }
+
+            if (e.type == TR::Entity::VEHICLE_QUADBIKE && !inVehicle()) {
+                int anim = quadGetOn((Quadbike*)controller);
+                if (anim) {
+                    mountQuad((Quadbike*)controller, anim);
+                    return false;
+                }
+            }
+
+            if (e.type == TR::Entity::BIG_GUN && !inVehicle()) {
+                BigGun *bg = (BigGun*)controller;
+                if ((input & ACTION) && emptyHands() && bg->canMount(this)) {
+                    mountBigGun(bg);
+                    return false;
+                }
+            }
+
+            if (e.type == TR::Entity::VEHICLE_KAYAK && !inVehicle()) {
+                Kayak *ky = (Kayak*)controller;
+                int side = ((input & ACTION) && emptyHands()) ? ky->canMount(this) : 0;
+                if (side) {
+                    mountKayak(ky, side);
+                    return false;
+                }
+            }
+
+            if ((e.type == TR::Entity::VEHICLE_MINECART || e.type == TR::Entity::HYDRO_PROPELLER) && !inVehicle()) {
+                int anim = ((input & ACTION) && emptyHands() && health > 0.0f) ? ((Ride*)controller)->getOn(this) : -1;
+                if (anim >= 0) {
+                    mountRide((Ride*)controller, anim);
                     return false;
                 }
             }
@@ -6825,7 +8371,7 @@ struct Lara : Character {
     // trapdoor) she stays in the room above, jumping up to a ledge over a lower opening she meets it from the room above
     virtual void updateRoom() {
         // climbing up onto a ledge on the room border ends with the feet right on it, the body tells the room above
-        if (stand == STAND_GROUND || stand == STAND_AIR || state == STATE_HANG_UP || state == STATE_HANDSTAND) {
+        if (stand == STAND_GROUND || stand == STAND_AIR || inMonkey() || state == STATE_HANG_UP || state == STATE_HANDSTAND || state == STATE_HANG_TO_DUCK) {
             level->getSector(roomIndex, pos - vec3(0.0f, LARA_HEIGHT * 0.5f, 0.0f));
             level->getWaterInfo(getRoomIndex(), pos, waterLevel, waterDepth);
         } else
@@ -6835,6 +8381,12 @@ struct Lara : Character {
     void move() {
         if (stand == STAND_HANG && isLadderState()) {
             moveLadder();
+            updateRoom();
+            return;
+        }
+
+        if (stand == STAND_HANG && inMonkey()) {
+            moveMonkey();
             updateRoom();
             return;
         }
@@ -6891,7 +8443,7 @@ struct Lara : Character {
             offset.y  = -1;
         }
 
-        bool standHang = stand == STAND_HANG && state != STATE_HANG_UP && state != STATE_HANDSTAND;
+        bool standHang = stand == STAND_HANG && state != STATE_HANG_UP && state != STATE_HANDSTAND && state != STATE_HANG_TO_DUCK && state != STATE_CRAWL_TO_HANG;
 
         if (standHang) {
             maxHeight = 0;
@@ -7073,8 +8625,6 @@ struct Lara : Character {
             flowVelocity.z += (v.z - flowVelocity.z) * k;
             flowVelocity.y  = (float(sink.y) - pos.y) / 16.0f;
             flowActive = true;
-            if (stand == STAND_ONWATER)
-                goUnderwater();
             return;
         }
 
@@ -7144,11 +8694,51 @@ struct Lara : Character {
         return mask;
     }
 
+    // the right hand with the paddle is a part of the model of the ride, her legs are in the hull
+    const TR::Model* getRideHand() {
+        return ((kayak && kayak->paddle) || (ride && ride->hand)) ? getLaraModel(TR::Entity::LARA_UPV) : NULL;
+    }
+
+    // TR3: back-mounted two-handed weapon is stored in slot JOINT_HEAD (14) of the weapon model, -1 for none
+    int getBackModel() {
+        if (!(level->version & TR::VER_TR3))
+            return -1;
+        TR::Entity::Type back = getItemBack();
+        int index = back != TR::Entity::NONE ? level->extra.weapons[back] : -1;
+        if (index < 0 || level->models[index].mCount <= JOINT_HEAD || !level->meshOffsets[level->models[index].mStart + JOINT_HEAD])
+            return -1;
+        return index;
+    }
+
+    virtual bool hasGeometry(MeshBuilder *mesh) {
+        if (Character::hasGeometry(mesh))
+            return true;
+        const TR::Model *hand = getRideHand();
+        int back = getBackModel();
+        return (hand && mesh->hasGeometry(hand->index)) || (back > -1 && mesh->hasGeometry(back));
+    }
+
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
         uint32 visMask = visibleMask;
         if (Core::pass != Core::passShadow && (camera->firstPerson || camera->eyeAtHead) && camera->viewIndex == -1 && game->getCamera() == camera) // hide head in first person view // TODO: fix for firstPerson with viewIndex always == -1
             visibleMask &= ~JOINT_MASK_HEAD;
+
+        const TR::Model *paddle = getRideHand();
+        if (paddle)
+            visibleMask &= ~((kayak ? JOINT_MASK_LOWER : 0) | JOINT_MASK_ARM_R3);
+
+        bool rendered = flags.rendered;
+        flags.rendered = false;
         Controller::render(frustum, mesh, type, caustics);
+        bool visible   = flags.rendered; // not culled in this pass
+        flags.rendered |= rendered;
+
+        if (paddle && visible) {
+            for (int i = 0; i < paddle->mCount; i++)
+                joints[i].w = (i == JOINT_ARM_R3) ? 1.0f : 0.0f;
+            Core::setBasis(joints, paddle->mCount);
+            mesh->renderModel(int(paddle - level->models), caustics);
+        }
 
         if (level->extra.laraJoints > -1) {
             const TR::Model *model = getModel();
@@ -7157,6 +8747,19 @@ struct Lara : Character {
             }
             Core::setBasis(joints, model->mCount);
             mesh->renderModel(level->extra.laraJoints, caustics); 
+        }
+
+        if (visibleMask & JOINT_MASK_CHEST) {
+            int backModel = getBackModel();
+            if (backModel > -1) {
+                Basis backJoints[JOINT_MAX];
+                memset(backJoints, 0, sizeof(backJoints));
+                backJoints[JOINT_HEAD].rot = joints[JOINT_CHEST].rot;
+                backJoints[JOINT_HEAD].pos = joints[JOINT_HEAD].pos;
+                backJoints[JOINT_HEAD].w   = 1.0f;
+                Core::setBasis(backJoints, JOINT_MAX);
+                mesh->renderModel(backModel, caustics);
+            }
         }
 
         visibleMask = visMask;

@@ -1,6 +1,6 @@
 # 컷씬 자막 싱크 편집기
 
-TR2 컷씬(CUT1~CUT3)의 대사 자막을 음성에 맞추는 도구입니다. 음성 파형을 보면서 대사가 시작되는 시각을 고치고, 고친 결과를 소스에 바로 반영합니다.
+TR2 컷씬(CUT1~CUT3)과 TR3 컷씬(11개)의 대사 자막을 음성에 맞추는 도구입니다. 음성 파형을 보면서 대사가 시작되는 시각을 고치고, 고친 결과를 소스에 바로 반영합니다.
 
 | 파일 | 역할 |
 |---|---|
@@ -10,23 +10,25 @@ TR2 컷씬(CUT1~CUT3)의 대사 자막을 음성에 맞추는 도구입니다. �
 ## 준비
 
 - Python 3
+- TR3 음성을 들으려면 ffmpeg. TR3 음성은 `audio/cdaudio.wad` 안에 MS ADPCM WAV로 들어 있어 브라우저가 바로 재생하지 못하므로, 서버가 ffmpeg로 16비트 PCM(모노, 22050Hz)으로 바꿔서 넘깁니다.
 - 한국어 자막을 반영하려면 Pillow (`pip3 install Pillow`)
 - 한국어 대사에 새 글자가 생길 때 그 글자를 그릴 폰트. 기존 글자와 같은 모양이 되려면 맑은 고딕(`malgun.ttf`)이 필요합니다. `serve.py`는 아래 순서로 폰트를 찾고, 없으면 `--font`로 지정해야 합니다.
   `C:/Windows/Fonts`, `/Library/Fonts`, `~/Library/Fonts`의 `malgun.ttf` → Apple SD Gothic Neo → 나눔고딕
 
 ## 실행
 
-저장소 루트에서 실행합니다. `--music`에 게임의 `music` 폴더를 주면 컷씬을 고를 때 음성이 자동으로 열립니다.
+저장소 루트에서 실행합니다. `--music`에 TR2의 `music` 폴더를, `--wad`에 TR3의 `audio/cdaudio.wad`를 주면 컷씬을 고를 때 음성이 자동으로 열립니다. 둘 중 하나만 줘도 됩니다.
 
 ```bash
-python3 src/tools/subtitles/serve.py --music ~/Downloads/TR2/music
+python3 src/tools/subtitles/serve.py --music ~/Downloads/TR2/music --wad ~/Downloads/TR3/audio/cdaudio.wad
 ```
 
 브라우저에서 `http://127.0.0.1:8765/`가 열립니다. 서버는 `Ctrl+C`로 끕니다.
 
 | 옵션 | 기본값 | 설명 |
 |---|---|---|
-| `--music <폴더>` | 없음 | 게임의 `music` 폴더 (`Track02.ogg` …). 없으면 음성 파일을 직접 고릅니다. |
+| `--music <폴더>` | 없음 | TR2의 `music` 폴더 (`Track02.ogg` …). 없으면 음성 파일을 직접 고릅니다. |
+| `--wad <파일>` | 없음 | TR3의 `audio/cdaudio.wad`. 없으면 음성 파일을 직접 고릅니다. |
 | `--font <파일>` | 자동 탐색 | 새 한글 글자를 그릴 폰트 |
 | `--port <번호>` | `8765` | 서버 포트 |
 | `--src <폴더>` | 저장소의 `src` | 다른 작업 사본의 `src`에 반영할 때 |
@@ -36,22 +38,38 @@ python3 src/tools/subtitles/serve.py --music ~/Downloads/TR2/music
 
 1. **컷씬과 언어를 고릅니다.** 자막은 서버가 소스에서 읽어 오므로 항상 최신입니다.
 
-   | 컷씬 | 장면 | 음성 파일 |
+   컷씬 목록은 게임별로 `TR2 · …`, `TR3 · …`로 나뉘고, 이야기 순서로 놓입니다.
+
+   | 컷씬 | 장면 | 음성 |
    |---|---|---|
-   | CUT1 | 만리장성 이후 | `music/Track02.ogg` |
-   | CUT2 | 오페라 극장 이후 | `music/Track03.ogg` |
-   | CUT3 | 다이빙 구역 마지막, 죽어가는 수도승 | `music/Track04.ogg` |
+   | TR2 CUT1 | 만리장성 이후 | `music/Track02.ogg` |
+   | TR2 CUT2 | 오페라 극장 이후 | `music/Track03.ogg` |
+   | TR2 CUT3 | 다이빙 구역 마지막, 죽어가는 수도승 | `music/Track04.ogg` |
+   | TR3 CUT6 | 정글 캠프 | `cdaudio.wad` 64번 |
+   | TR3 CUT9 | 사원 출구 | `cdaudio.wad` 69번 |
+   | TR3 CUT1 | 나무 오두막 | `cdaudio.wad` 68번 |
+   | TR3 CUT4 | 숭배의 방 | `cdaudio.wad` 65번 |
+   | TR3 CUT2 | 옥상 | `cdaudio.wad` 67번 |
+   | TR3 CUT5 | 동굴 하수도 | `cdaudio.wad` 63번 |
+   | TR3 CUT11 | 펜트하우스 | `cdaudio.wad` 71번 |
+   | TR3 CUT7 | 협곡 | `cdaudio.wad` 72번 |
+   | TR3 CUT8 | 배달 트럭 | `cdaudio.wad` 70번 |
+   | TR3 CUT3 | 스콧의 오두막 | `cdaudio.wad` 62번 |
+   | TR3 CUT12 | 동굴 | `cdaudio.wad` 66번 |
+
+   서버 없이 TR3 음성을 직접 열려면 ffmpeg로 트랙을 뽑습니다. 트랙 `N`의 이름·크기·위치는 `cdaudio.wad` 앞쪽 `N × 268`바이트에 있습니다(이름 260바이트, 크기, 위치).
 
 2. **시각을 맞춥니다.** 재생하면서 게임 화면처럼 나오는 자막과 파형을 봅니다.
    - 대사가 시작되는 순간 **M**을 누르면 다음 대사의 시작 시각이 지금 위치로 정해집니다. 처음부터 재생하며 M을 차례로 누르면 한 번에 맞출 수 있습니다.
    - 타임라인의 세로 경계선을 끌어 옮길 수 있습니다.
    - 대사 목록에서 −0.1 / +0.1, "지금"(현재 위치로), ▶(그 대사 직전부터 재생)을 쓰거나 숫자를 직접 고칩니다.
    - "선택 이후 전체 이동"은 선택한 줄부터 끝까지를 한꺼번에 밀거나 당깁니다.
+   - "대사 추가"는 선택한 줄 뒤에 재생 위치를 시작으로 새 줄을 넣고, 줄의 ✕는 그 줄을 지웁니다. 아직 자막이 없는 TR3 컷씬은 이것으로 대사를 채웁니다.
    - 단축키: Space 재생/정지, ←/→ 0.1초 이동 (Shift와 함께 1초)
 
 3. **소스에 반영합니다.** 맨 아래 "소스에 반영"을 누르면 다음을 차례로 처리합니다.
-   - 영어: `src/lang.h`의 `STR_TR2_SUBS` 안 `/* CUTn */` 블록을 바꿉니다.
-   - 한국어: `src/lang/ko.h`의 `#if 0` 안 UTF-8 원문 블록을 바꾼 다음, `src/tools/glyphs/ko_glyphs.py`로 실제 빌드되는 글리프 문자열과 글리프 이미지(`glyph_ko.h`, `glyph_ko.bmp`, `glyph_ko.txt`)를 다시 만듭니다.
+   - 영어: `src/lang.h`의 `STR_TR2_SUBS`(TR2)나 `STR_TR3_SUBS`(TR3) 안 `/* CUTn */` 블록을 바꿉니다.
+   - 한국어: `src/lang/ko.h`의 `#if 0` 안 UTF-8 원문 중 `// TR2 subtitles`나 `// TR3 subtitles` 아래 블록을 바꾼 다음, `src/tools/glyphs/ko_glyphs.py`로 실제 빌드되는 글리프 문자열과 글리프 이미지(`glyph_ko.h`, `glyph_ko.bmp`, `glyph_ko.txt`)를 다시 만듭니다.
    - "빌드까지"를 켜면 이어서 macOS 빌드(`src/platform/osx/build.sh`, Release와 Debug)를 실행합니다. 배포(앱 복사)는 하지 않습니다.
 
    시작 시각이 앞 대사보다 빠른 줄이 있으면 반영하지 않습니다. 편집 중인 내용은 브라우저에 저장되고, 반영하고 나면 지워집니다.
@@ -71,6 +89,7 @@ python3 src/tools/subtitles/serve.py --music ~/Downloads/TR2/music
 - 시각은 음성 트랙이 시작된 때부터의 밀리초입니다. 한 대사는 다음 줄의 시각까지 표시됩니다.
 - 대사 없이 `"[ms]"`만 있는 줄은 앞 대사가 끝나는 지점(빈 구간)입니다.
 - `@`는 화면의 줄바꿈입니다. 대사 안에 `[`, `]`는 쓸 수 없습니다.
+- 대사가 하나도 없는 컷씬은 빈 문자열 `""` 하나로 자리만 지킵니다. 게임은 이때 아무것도 보여 주지 않습니다.
 - `lang.h`는 매크로라 줄 끝에 `\`가 붙고, `ko.h`는 배열이라 붙지 않습니다. 반영할 때 각 파일의 형식에 맞춰 씁니다.
 
 ## 서버 없이 쓰기
@@ -87,5 +106,5 @@ python3 src/tools/glyphs/ko_glyphs.py src/lang /Library/Fonts/malgun.ttf
 
 ## 주의
 
-- 컷씬을 확인하려고 `data/cut3.TR2`처럼 컷씬 레벨을 바로 실행하면, 컷씬이 끝날 때 다음 레벨로 넘어가며 자동 저장됩니다. 이때 기존 체크포인트 세이브가 지워질 수 있으니, 확인만 할 때는 컷씬이 끝나기 전에 종료하거나 세이브 파일(`~/Library/Application Support/OpenLara/tr2/savegame.dat`)을 미리 백업하세요.
+- 컷씬을 확인하려고 `data/cut3.TR2`(TR3는 `cuts/CUT3.TR2`)처럼 컷씬 레벨을 바로 실행하면, 컷씬이 끝날 때 다음 레벨로 넘어가며 자동 저장됩니다. 이때 기존 체크포인트 세이브가 지워질 수 있으니, 확인만 할 때는 컷씬이 끝나기 전에 종료하거나 세이브 파일(`~/Library/Application Support/OpenLara/tr2/savegame.dat`)을 미리 백업하세요.
 - 게임은 자막 설정이 켜져 있고 언어가 맞을 때만 자막을 보여 줍니다.

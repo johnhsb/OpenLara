@@ -61,7 +61,7 @@ struct SaveEntity {
             uint16 itemBack;
             uint16 itemHolster;
             union {
-                struct { uint16 wet:1, burn:1; };
+                struct { uint16 wet:1, burn:1, kayak:10; }; // the entity of the kayak she rides + 1
                 uint16 value;
             } spec;
         } lara;
@@ -73,6 +73,9 @@ struct SaveEntity {
                 uint16 value;
             } spec;
         } enemy;
+        struct { // the mine cart and the propeller of TR3 with Lara on
+            int32  value[10];
+        } ride;
         struct { // an enemy with more to keep, the head is the one of an enemy
             float  health;
             uint16 targetBox;
@@ -268,6 +271,25 @@ int getSaveSlot(TR::LevelID levelID, bool checkpoint) {
     }
 
     return -1;
+}
+
+// TR3: the secrets kept with the finished levels open the bonus level (STPAUL), one of them may be missed as in the original
+bool isBonusLevelOpen() {
+    int found = 0, total = 0;
+
+    for (int id = TR::LVL_TR3_JUNGLE; id <= TR::LVL_TR3_CHAMBER; id++) {
+        total += TR::LEVEL_INFO[id].secrets;
+
+        int index = getSaveSlot(TR::LevelID(id), false);
+        if (index == -1)
+            continue;
+
+        uint32 secrets = ((SaveStats*)saveSlots[index].data)->secrets;
+        for (; secrets; secrets &= secrets - 1)
+            found++;
+    }
+
+    return found >= total - 1;
 }
 
 #endif

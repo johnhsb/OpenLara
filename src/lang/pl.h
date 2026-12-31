@@ -83,6 +83,7 @@ const char *STR_PL[] = { ""
     , "Black"
     , "Blue Gray"
     , "Sand"
+    , "Weather"
 // sound options
     , "Ustaw g}lo)sno)s)c"
     , "Pog}los"
@@ -136,6 +137,7 @@ const char *STR_PL[] = { ""
     , "Skarabeusz"
     , "Klucz do piramidy"
     STR_TR2_ITEMS
+    STR_TR3_ITEMS
     STR_TR2_STATS
 // TR1 subtitles
     /* CAFE */ ,
@@ -299,6 +301,7 @@ const char *STR_PL[] = { ""
     /* 56 */ , "Strzelasz do mnie? Czy ty do mnie strzelasz?@Nie ma tu nikogo innego,@wi|ec to ty musisz do mnie strzela)c!"
 // TR2 subtitles
     STR_TR2_SUBS
+    STR_TR3_SUBS
 // TR1 levels
     , "Posiad}lo)s)c Lary"
     , "G)orskie jaskinie"

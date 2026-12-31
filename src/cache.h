@@ -111,6 +111,8 @@ struct ShaderCache {
             compile(Core::passWater, Shader::WATER_LAVA, fx, RS_COLOR_WRITE | RS_DEPTH_TEST | RS_DEPTH_WRITE);
         if (Core::lavaShader())
             compile(Core::passWater, Shader::WATER_FLAME, fx, RS_COLOR_WRITE | RS_DEPTH_TEST | RS_BLEND_ADD);
+        if (Core::lavaShader())
+            compile(Core::passWater, Shader::WATER_MIST, fx, RS_COLOR_WRITE | RS_DEPTH_TEST | RS_BLEND_PREMULT);
     }
 
     void prepareFilter(int fx) {

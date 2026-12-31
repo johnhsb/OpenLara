@@ -9,6 +9,8 @@
 
 #define SND_TR2_SPIKE_WALL      204
 #define SND_TR2_FLESH_WOUND     205
+#define SND_TR3_SPIKE_MOVE      147
+#define SND_TR3_SPIKE_HIT       145
 #define SND_TR2_ROLLING_BLADE   231
 #define SND_TR2_ZIPLINE_GO      280
 #define SND_TR2_ZIPLINE_STOP    281
@@ -147,8 +149,13 @@ struct TrapBladeStatue : Controller {
 // the end of a swing once the trigger is off
 struct TrapPendulum : Controller {
     int touchBits;
+    EffectLight light;
 
     TrapPendulum(IGame *game, int entity) : Controller(game, entity), touchBits(0) {}
+
+    virtual ~TrapPendulum() {
+        light.off(level, entity);
+    }
 
     virtual void touchedBy(int mask) {
         touchBits |= mask;
@@ -158,15 +165,20 @@ struct TrapPendulum : Controller {
         if (!isActive() && animation.frameIndex >= animation.framesCount - 1) {
             animation.setAnim(0);
             touchBits = 0;
+            light.off(level, entity);
             deactivate(true);
             return;
         }
+
+        bool flaming = (level->version & TR::VER_TR3) && (flags.unused != 0); // tomb3 traps.cpp:1058-1082
+        if (flaming)
+            light.set(level, entity, getRoomIndex(), getBoundingBox().center(), FIRE_LIGHT_COLOR, 2560.0f);
 
         Character *lara = (Character*)game->getLara(pos);
         int touch = touchBits | touchLara(this, lara);
         touchBits = 0;
         if (touch && lara->health > 0.0f)
-            lara->hit(PENDULUM_DAMAGE * 30.0f * Core::deltaTime, this, TR::HIT_BLADE);
+            lara->hit(PENDULUM_DAMAGE * 30.0f * Core::deltaTime, this, flaming ? TR::HIT_LAVA : TR::HIT_BLADE);
 
         updateAnimation(true);
     }
@@ -425,30 +437,35 @@ struct TrapSpikeWall : Controller {
     TrapSpikeWall(IGame *game, int entity) : Controller(game, entity), finished(false) {}
 
     virtual void update() {
+        int sndMove = (level->version & TR::VER_TR3) ? SND_TR3_SPIKE_MOVE : SND_TR2_SPIKE_WALL;
+        int sndHit  = (level->version & TR::VER_TR3) ? SND_TR3_SPIKE_HIT  : SND_TR2_FLESH_WOUND;
+
         if (!isActive()) {
-            const TR::Entity &e = getEntity();
-            roomIndex = e.room;
-            pos       = vec3(float(e.x), float(e.y), float(e.z));
-            finished  = false;
-            Sound::stop(SND_TR2_SPIKE_WALL);
+            if (!(level->version & TR::VER_TR3)) { // tomb3 traps.cpp:484-508: TR3 spike wall does not reset when deactivated
+                const TR::Entity &e = getEntity();
+                roomIndex = e.room;
+                pos       = vec3(float(e.x), float(e.y), float(e.z));
+                finished  = false;
+            }
+            Sound::stop(sndMove, &pos);
         } else if (!finished) {
             int16 roomIdx = getRoomIndex();
             vec3 p = pos + getDir() * (SPIKE_WALL_SPEED * 30.0f * Core::deltaTime);
             TR::Room::Sector *sector = level->getSector(roomIdx, p);
             if (level->getFloor(sector, p) != pos.y) {
                 finished = true;
-                Sound::stop(SND_TR2_SPIKE_WALL);
+                Sound::stop(sndMove, &pos);
             } else {
                 pos = p;
                 roomIndex = roomIdx;
-                game->playSound(SND_TR2_SPIKE_WALL, pos, Sound::PAN | Sound::UNIQUE);
+                game->playSound(sndMove, pos, Sound::PAN | Sound::UNIQUE);
             }
         }
 
         Character *lara = (Character*)game->getLara(pos);
         if (lara->health > 0.0f && touchLara(this, lara)) {
             lara->hit(SPIKE_WALL_DAMAGE * 30.0f * Core::deltaTime, this, TR::HIT_SPIKES);
-            game->playSound(SND_TR2_FLESH_WOUND, lara->pos, Sound::PAN | Sound::UNIQUE);
+            game->playSound(sndHit, lara->pos, Sound::PAN | Sound::UNIQUE);
         }
     }
 };
@@ -464,23 +481,32 @@ struct TrapSpikeCeiling : Controller {
     TrapSpikeCeiling(IGame *game, int entity) : Controller(game, entity), finished(false) {}
 
     virtual void update() {
+        int sndMove = (level->version & TR::VER_TR3) ? SND_TR3_SPIKE_MOVE : SND_TR2_SPIKE_WALL;
+        int sndHit  = (level->version & TR::VER_TR3) ? SND_TR3_SPIKE_HIT  : SND_TR2_FLESH_WOUND;
+
         if (!isActive()) {
-            const TR::Entity &e = getEntity();
-            roomIndex = e.room;
-            pos       = vec3(float(e.x), float(e.y), float(e.z));
-            finished  = false;
-            Sound::stop(SND_TR2_SPIKE_WALL);
+            if (!(level->version & TR::VER_TR3)) { // tomb3 traps.cpp:529-564: TR3 ceiling spikes do not reset when deactivated
+                const TR::Entity &e = getEntity();
+                roomIndex = e.room;
+                pos       = vec3(float(e.x), float(e.y), float(e.z));
+                finished  = false;
+            }
+            Sound::stop(sndMove, &pos);
         } else if (!finished) {
+            bool fastMode = (level->version & TR::VER_TR3) && (flags.unused == 1);
+            float spd = fastMode ? 10.0f : SPIKE_CEILING_SPEED;
+            if (fastMode)
+                updateAnimation(true);
             int16 roomIdx = getRoomIndex();
-            vec3 p = pos + vec3(0.0f, SPIKE_CEILING_SPEED * 30.0f * Core::deltaTime, 0.0f);
+            vec3 p = pos + vec3(0.0f, spd * 30.0f * Core::deltaTime, 0.0f);
             TR::Room::Sector *sector = level->getSector(roomIdx, p);
             if (level->getFloor(sector, p) < p.y + 1024.0f) {
                 finished = true;
-                Sound::stop(SND_TR2_SPIKE_WALL);
+                Sound::stop(sndMove, &pos);
             } else {
                 pos = p;
                 roomIndex = roomIdx;
-                game->playSound(SND_TR2_SPIKE_WALL, pos, Sound::PAN | Sound::UNIQUE);
+                game->playSound(sndMove, pos, Sound::PAN | Sound::UNIQUE);
             }
         }
 
@@ -488,7 +514,7 @@ struct TrapSpikeCeiling : Controller {
         if (lara->health > 0.0f && touchLara(this, lara)) {
             lara->hit(SPIKE_CEILING_DAMAGE * 30.0f * Core::deltaTime, this, TR::HIT_SPIKES);
             game->addEntity(TR::Entity::BLOOD, lara->getRoomIndex(), vec3(lara->pos.x, pos.y + 762.0f, lara->pos.z)); // her height under the spikes
-            game->playSound(SND_TR2_FLESH_WOUND, lara->pos, Sound::PAN | Sound::UNIQUE);
+            game->playSound(sndHit, lara->pos, Sound::PAN | Sound::UNIQUE);
         }
     }
 };
@@ -855,6 +881,11 @@ struct Vehicle : Controller {
 #define BOAT_SLOW_SPEED     (BOAT_MAX_SPEED / 3)
 #define BOAT_FAST_SPEED     (BOAT_MAX_SPEED + 50)
 #define BOAT_MAX_BACK       (-20)
+#define RUBBER_MAX_SPEED    110     // the boat of TR3
+#define RUBBER_SLOW_SPEED   36
+#define RUBBER_FAST_SPEED   185
+#define RUBBER_REVERSE      (-2)
+#define RUBBER_JOINT_PROP   2
 #define BOAT_ACCEL          5
 #define BOAT_BRAKE          5
 #define BOAT_REVERSE        (-5)
@@ -895,9 +926,34 @@ struct SpeedBoat : Vehicle {
     enum { FLAG_DESTROYED = 1 };
 
     int   turnSpeed, leftFall, rightFall, water, tilt, extraRot;
+    int   propRot;
+
+    // the rubber boat of TR3 goes faster than the speedboat of TR2
+    int   maxSpeed, slowSpeed, fastSpeed;
 
     SpeedBoat(IGame *game, int entity) : Vehicle(game, entity),
-        turnSpeed(0), leftFall(0), rightFall(0), water(0), tilt(0), extraRot(0) {}
+        turnSpeed(0), leftFall(0), rightFall(0), water(0), tilt(0), extraRot(0), propRot(0),
+        maxSpeed(BOAT_MAX_SPEED), slowSpeed(BOAT_SLOW_SPEED), fastSpeed(BOAT_FAST_SPEED) {
+        if (isRubber()) {
+            maxSpeed  = RUBBER_MAX_SPEED;
+            slowSpeed = RUBBER_SLOW_SPEED;
+            fastSpeed = RUBBER_FAST_SPEED;
+        }
+    }
+
+    bool isRubber() const {
+        return (level->version & TR::VER_TR3) != 0;
+    }
+
+    // the propeller of the boat of TR3 is a mesh of its own, it turns all the time the boat is in use
+    void updatePropeller() {
+        if (!isRubber() || !getModel() || getModel()->mCount <= RUBBER_JOINT_PROP)
+            return;
+        if (!animation.overrides)
+            animation.initOverrides();
+        animation.overrides[RUBBER_JOINT_PROP] = animation.getJointRot(RUBBER_JOINT_PROP) * quat(vec3(0.0f, 0.0f, 1.0f), propRot * (PI / 32768.0f));
+        animation.overrideMask |= (1 << RUBBER_JOINT_PROP);
+    }
 
     int getWaterHeight(int16 &room, const vec3 &p) {
         int16 r = room;
@@ -960,6 +1016,7 @@ struct SpeedBoat : Vehicle {
 
         x += (speed * tsin(rotY)) >> 14;
         z += (speed * tcos(rotY)) >> 14;
+        propRot = (propRot + (speed < 0 ? 6006 : 546 * speed + 364)) & 0xFFFF;
 
         int slip = (tsin(rotZ) * 30) >> 14;
         if (!slip && rotZ)
@@ -1012,11 +1069,17 @@ struct SpeedBoat : Vehicle {
             int dx = x - old.x, dz = z - old.z;
             int newSpeed = (dx * tsin(rotY) + dz * tcos(rotY)) >> 14;
 
-            if (driver && speed > BOAT_MAX_SPEED + BOAT_ACCEL && newSpeed < speed - 10)
-                driver->hit(float((speed - newSpeed) / 2));
+            if (driver && speed > maxSpeed + BOAT_ACCEL && newSpeed < speed - 10) {
+                if (isRubber()) {
+                    driver->hit(float(speed));
+                    newSpeed >>= 1;
+                    speed    >>= 1;
+                } else
+                    driver->hit(float((speed - newSpeed) / 2));
+            }
 
             if (slip) {
-                if (speed <= BOAT_MAX_SPEED + 10)
+                if (speed <= maxSpeed + 10)
                     speed = newSpeed;
             } else {
                 if ((speed > 0 && newSpeed < speed) || (speed < 0 && newSpeed > speed))
@@ -1095,12 +1158,12 @@ struct SpeedBoat : Vehicle {
             if (speed > 0)
                 speed -= BOAT_BRAKE;
             else if (speed > BOAT_MAX_BACK)
-                speed += BOAT_REVERSE;
+                speed += isRubber() ? RUBBER_REVERSE : BOAT_REVERSE;
         } else if (input & Character::FORTH) {
-            int maxSpeed = (input & Character::ACTION) ? BOAT_FAST_SPEED : ((input & Character::WALK) ? BOAT_SLOW_SPEED : BOAT_MAX_SPEED);
-            if (speed < maxSpeed)
-                speed += BOAT_ACCEL / 2 + BOAT_ACCEL * speed / (2 * maxSpeed);
-            else if (speed > maxSpeed + BOAT_SLOWDOWN)
+            int limit = (input & Character::ACTION) ? fastSpeed : ((input & Character::WALK) ? slowSpeed : maxSpeed);
+            if (speed < limit)
+                speed += BOAT_ACCEL / 2 + BOAT_ACCEL * speed / (2 * limit);
+            else if (speed > limit + BOAT_SLOWDOWN)
                 speed -= BOAT_SLOWDOWN;
         } else if (speed >= 0 && speed < BOAT_MIN_SPEED && (left || right)) {
             speed = BOAT_MIN_SPEED;
@@ -1183,7 +1246,7 @@ struct SpeedBoat : Vehicle {
     // and at the bow, each step (30 times a second) and the harder the faster it goes, the waves spread from there
     // (a V behind it) and the surface shows them in its reflection, its refraction and its caustics
     void doRipples() {
-        float k = min(1.0f, abs(speed) / float(BOAT_MAX_SPEED));
+        float k = min(1.0f, abs(speed) / float(maxSpeed));
         if (k < 0.1f)
             return;
 
@@ -1334,6 +1397,7 @@ struct SpeedBoat : Vehicle {
         }
 
         updateSteps();
+        updatePropeller();
         updateLights();
     }
 };
@@ -1351,6 +1415,7 @@ struct SpeedBoat : Vehicle {
 #define SND_TR2_STAGE_BACKDROP  330
 #define SND_TR2_STONE_DOOR_SLIDE 331
 #define SND_TR2_BOILER          338
+#define SND_TR3_RUMBLE          149
 
 // the mines in the Venice canal: a boat coming over one blows up with Lara on it, then all of them go off
 struct TrapMine : Controller {
@@ -2285,7 +2350,8 @@ struct DetonatorBox : Controller {
 #define WINDOW_SMASH_SPEED      50.0f
 
 // TR2 smashable windows: the first mesh is the whole pane, the other ones are its pieces
-// WINDOW_1 breaks when shot or when Lara runs into it, WINDOW_2 when triggered
+// WINDOW_1 breaks when shot or when Lara runs into it, WINDOW_2 when triggered; in TR3 the WINDOW_2 are the two walls of
+// Crash Site, that only the rockets of the mounted gun there break
 struct BreakableWindow : Controller {
     enum { FLAG_SMASHED = 1 };
 
@@ -2296,6 +2362,10 @@ struct BreakableWindow : Controller {
 
     bool isSmashed() const {
         return (flags.unused & FLAG_SMASHED) != 0;
+    }
+
+    bool isRocketWall() const {
+        return (level->version & TR::VER_TR3) && getEntity().type == TR::Entity::WINDOW_2;
     }
 
     virtual bool isCollider() {
@@ -2312,7 +2382,8 @@ struct BreakableWindow : Controller {
         flags.unused |= FLAG_SMASHED;
         layers[0].mask = ~1;
         explode(~((1 << 0) | (1 << 8)), 0.0f); // the frame (mesh 8) stays
-        game->playSound(SND_TR2_GLASS_BREAK, pos, Sound::PAN);
+        if (!isRocketWall())
+            game->playSound(SND_TR2_GLASS_BREAK, pos, Sound::PAN);
         activate(); // to animate the pieces
     }
 
@@ -2330,8 +2401,9 @@ struct BreakableWindow : Controller {
     }
 };
 
-// the nearest object on the way from -> to that stops a shot: an unbroken window, or a bell for the shots of Lara
-inline Controller* getShotHit(TR::Level *level, const vec3 &from, const vec3 &to, vec3 &point, bool bells) {
+// the nearest object on the way from -> to that stops a shot: an unbroken window, for the shots of Lara a bell, the
+// raptor carcass of TR3 still hanging, its fuse box or a wall of TR3 for the rockets, too
+inline Controller* getShotHit(TR::Level *level, const vec3 &from, const vec3 &to, vec3 &point, bool byLara) {
     Controller *object = NULL;
     float nearT = 1.0f;
     vec3  v = to - from;
@@ -2343,7 +2415,14 @@ inline Controller* getShotHit(TR::Level *level, const vec3 &from, const vec3 &to
         if (e.type == TR::Entity::WINDOW_1) {
             if (((BreakableWindow*)e.controller)->isSmashed())
                 continue;
-        } else if (!(bells && e.type == TR::Entity::BELL))
+        } else if (e.type == TR::Entity::ENEMY_RAPTOR_HUNG || e.type == TR::Entity::ELECTRIC_SWITCH) {
+            if (!byLara || ((Controller*)e.controller)->flags.active == TR::ACTIVE)
+                continue;
+        } else if (e.type == TR::Entity::WINDOW_2) {
+            BreakableWindow *wall = (BreakableWindow*)e.controller;
+            if (!byLara || !wall->isRocketWall() || wall->isSmashed())
+                continue;
+        } else if (!(byLara && e.type == TR::Entity::BELL))
             continue;
 
         Controller *c = (Controller*)e.controller;
@@ -2789,14 +2868,41 @@ struct FlareItem : Controller {
 #define GRENADE_RADIUS      512.0f
 #define HARPOON_SPEED       150.0f
 
+#define ROCKET_SPEED_MIN    64.0f
+#define ROCKET_SPEED_MAX    512.0f
+#define ROCKET_ACCEL        32.0f
+#define ROCKET_RADIUS       1536.0f
+#define SND_TR3_ROCKET_LOOP 79
+
+#define PROJ_MAX_PUFFS      24
+
 struct Projectile : Controller {
+    struct Puff {
+        vec3  pos, vel;
+        float sizeStart, sizeEnd;
+        float life, lifeMax;
+        vec3  colA, colB;
+    };
+
     Controller *owner;
     float      speed;
     float      fallSpeed;
     float      damage;
+    bool       mounted; // a rocket of the mounted gun of TR3: twice the blast, it breaks the walls
+    float      fuse; // TR3 grenade 4-second (120-tick) fuse (tomb3 lara1gun.cpp:444-668)
+    Puff       puffs[PROJ_MAX_PUFFS];
+    int        puffCursor;
+    EffectLight light;
 
-    Projectile(IGame *game, int entity) : Controller(game, entity), owner(NULL), speed(0.0f), fallSpeed(0.0f), damage(0.0f) {
+    Projectile(IGame *game, int entity) : Controller(game, entity), owner(NULL), speed(0.0f), fallSpeed(0.0f), damage(0.0f), mounted(false), fuse(0.0f), puffCursor(0) {
+        memset(puffs, 0, sizeof(puffs));
         activate();
+    }
+
+    virtual ~Projectile() {
+        light.off(level, entity);
+        if (isRocket())
+            Sound::stop(SND_TR3_ROCKET_LOOP, &pos);
     }
 
     virtual bool getSaveData(SaveEntity &data) {
@@ -2807,16 +2913,25 @@ struct Projectile : Controller {
         return getEntity().type == TR::Entity::GRENADE_BULLET;
     }
 
+    bool isRocket() {
+        return getEntity().type == TR::Entity::BULLET_ROCKET;
+    }
+
     void launch(Controller *owner, const vec3 &dir, float damage) {
         this->owner  = owner;
         this->damage = damage;
         angle = vec3(-asinf(clamp(dir.y, -1.0f, 1.0f)), atan2f(dir.x, dir.z), 0.0f);
         if (isGrenade()) {
-            speed     = GRENADE_SPEED;
+            speed     = (level->version & TR::VER_TR3) ? 128.0f : GRENADE_SPEED;
+            fallSpeed = 0.0f;
+            fuse      = 4.0f; // 120 ticks at 30 Hz
+        } else if (isRocket()) {
+            speed     = (level->version & TR::VER_TR3) ? 16.0f : ROCKET_SPEED_MIN; // tomb3 lara1gun.cpp:890
             fallSpeed = 0.0f;
         } else {
-            speed     = HARPOON_SPEED * cosf(angle.x);
-            fallSpeed = HARPOON_SPEED * -sinf(angle.x);
+            float hSpeed = (level->version & TR::VER_TR3) ? (getRoom().flags.water ? 128.0f : 256.0f) : HARPOON_SPEED;
+            speed     = hSpeed * cosf(angle.x);
+            fallSpeed = hSpeed * -sinf(angle.x);
             angle.x   = 0.0f;
         }
     }
@@ -2838,27 +2953,121 @@ struct Projectile : Controller {
     }
 
     void explode(const vec3 &p) {
+        float radius = (level->version & TR::VER_TR3) ? (mounted ? 2048.0f : 1024.0f) : (isRocket() ? ROCKET_RADIUS : GRENADE_RADIUS);
         Controller *c = Controller::first;
         while (c) {
             if (c != owner && c->getEntity().isEnemy() && ((Character*)c)->isActiveTarget()) {
-                if (c->getBoundingBox().intersect(Sphere(p, GRENADE_RADIUS)))
-                    ((Character*)c)->hit(damage, owner);
+                if (c->getBoundingBox().intersect(Sphere(p, radius)))
+                    ((Character*)c)->hit(damage, owner, TR::HIT_EXPLOSION);
             }
             c = c->next;
         }
 
+        // the hanging raptor carcass and the windows aren't among the active ones until they fall or break
+        if (level->version & TR::VER_TR3) {
+            for (int i = 0; i < level->entitiesBaseCount; i++) {
+                const TR::Entity &e = level->entities[i];
+                Controller *object = (Controller*)e.controller;
+                bool window = e.type == TR::Entity::WINDOW_1 || e.type == TR::Entity::WINDOW_2;
+                if (!object || !(window || e.type == TR::Entity::ENEMY_RAPTOR_HUNG || e.type == TR::Entity::ELECTRIC_SWITCH) || !object->getBoundingBox().intersect(Sphere(p, radius)))
+                    continue;
+                if (!window)
+                    object->hit(damage, owner, TR::HIT_EXPLOSION);
+                else if (mounted || !((BreakableWindow*)object)->isRocketWall())
+                    ((BreakableWindow*)object)->smash();
+            }
+        }
+
+        if (level->version & TR::VER_TR3)
+            Character::alertNearbyGuards(p, getRoomIndex());
+
+        if (isRocket())
+            game->shakeCamera(0.7f);
+
         game->addEntity(TR::Entity::EXPLOSION, getRoomIndex(), p);
         game->removeEntity(this);
+    }
+
+    void spawnTrailPuff(const vec3 &p, const vec3 &v, float s0, float s1, float lifeSec, const vec3 &cA, const vec3 &cB) {
+        Puff &q = puffs[puffCursor];
+        puffCursor = (puffCursor + 1) % PROJ_MAX_PUFFS;
+        q.pos = p;
+        q.vel = v;
+        q.sizeStart = s0;
+        q.sizeEnd   = s1;
+        q.life      = lifeSec;
+        q.lifeMax   = lifeSec;
+        q.colA      = cA;
+        q.colB      = cB;
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (type == Shader::SPRITE) {
+            if (Core::pass != Core::passCompose || !(level->version & TR::VER_TR3))
+                return;
+            int16 m = level->getModelIndex(TR::Entity::MISC_SPRITES);
+            if (m >= 0) return;
+            const TR::SpriteSequence &seq = level->spriteSequences[-m - 1];
+            mesh->dynBegin();
+            for (int i = 0; i < PROJ_MAX_PUFFS; i++) {
+                const Puff &q = puffs[i];
+                if (q.life <= 0.0f) continue;
+                float t = 1.0f - (q.life / q.lifeMax);
+                vec3  c = q.colA.lerp(q.colB, t) * (1.0f - t);
+                float s = lerp(q.sizeStart, q.sizeEnd, t);
+                vec3  v = q.pos - Core::viewPos.xyz();
+                if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f) continue;
+                int f = min(int(t * 3.99f), int(seq.sCount) - 1);
+                Color32 col(uint8(clamp(c.x, 0.0f, 255.0f)), uint8(clamp(c.y, 0.0f, 255.0f)), uint8(clamp(c.z, 0.0f, 255.0f)), 255);
+                mesh->addDynSpriteSized(seq.sStart + f, short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(1.0f, s)), col);
+            }
+            mesh->dynEnd();
+            return;
+        }
+        Controller::render(frustum, mesh, type, caustics);
     }
 
     virtual void update() {
         float k = Core::deltaTime * 30.0f;
         bool underwater = getRoom().flags.water;
 
+        for (int i = 0; i < PROJ_MAX_PUFFS; i++) {
+            Puff &q = puffs[i];
+            if (q.life <= 0.0f) continue;
+            q.life -= Core::deltaTime;
+            q.pos  += q.vel * k;
+        }
+
         if (isGrenade()) {
-            speed = max(0.0f, speed - k);
-            if (speed < GRENADE_FALL_SPEED)
-                fallSpeed += k;
+            if (level->version & TR::VER_TR3) {
+                fuse -= Core::deltaTime;
+                fallSpeed += 3.0f * k;
+                speed = max(0.0f, speed - 0.5f * k);
+                if (speed > 4.0f || fabsf(fallSpeed) > 4.0f) {
+                    angle.z += 18.0f * DEG2RAD * k;
+                    spawnTrailPuff(pos, vec3((randf() - 0.5f) * 4.0f, -4.0f, (randf() - 0.5f) * 4.0f),
+                                   24.0f, 72.0f, 0.45f, vec3(190.0f, 190.0f, 190.0f), vec3(70.0f, 70.0f, 70.0f));
+                }
+            } else {
+                speed = max(0.0f, speed - k);
+                if (speed < GRENADE_FALL_SPEED)
+                    fallSpeed += k;
+            }
+        } else if (isRocket()) {
+            float maxSpeed = (underwater && (level->version & TR::VER_TR3)) ? 128.0f : ROCKET_SPEED_MAX;
+            if (level->version & TR::VER_TR3)
+                speed = min(maxSpeed, speed + (speed * 0.25f + 4.0f) * k); // tomb3 lara1gun.cpp:200-222
+            else
+                speed = min(maxSpeed, speed + ROCKET_ACCEL * k);
+            game->playSound(SND_TR3_ROCKET_LOOP, pos, Sound::PAN | Sound::UNIQUE);
+            light.set(level, entity, getRoomIndex(), pos, FIRE_LIGHT_COLOR * 1.2f, 2560.0f);
+            if (level->version & TR::VER_TR3) {
+                vec3 back = pos - getDir() * 48.0f;
+                spawnTrailPuff(back, vec3((randf() - 0.5f) * 8.0f, -6.0f, (randf() - 0.5f) * 8.0f),
+                               36.0f, 112.0f, 0.45f, vec3(255.0f, 180.0f, 64.0f), vec3(110.0f, 110.0f, 110.0f));
+            } else if (randf() < 0.6f) {
+                game->addEntity(underwater ? TR::Entity::BUBBLE : TR::Entity::SMOKE, getRoomIndex(), pos - getDir() * 64.0f);
+            }
         } else {
             if (!underwater)
                 fallSpeed += GRAVITY * 0.5f * k;
@@ -2875,15 +3084,63 @@ struct Projectile : Controller {
 
         Character *target = getTarget(opos, pos, 0.0f);
 
-        if (isGrenade()) {
-            if (target || pos.y >= floor || pos.y <= ceiling)
+        if (level->version & TR::VER_TR3) { // the hanging raptor carcass stops it and falls, a window breaks as it flies on
+            vec3 point;
+            Controller *object = getShotHit(level, opos, pos, point, true);
+            TR::Entity::Type type = object ? object->getEntity().type : TR::Entity::NONE;
+            if (type == TR::Entity::ENEMY_RAPTOR_HUNG || type == TR::Entity::ELECTRIC_SWITCH) {
+                if (isGrenade() || isRocket())
+                    explode(point);
+                else {
+                    object->hit(damage, owner);
+                    game->removeEntity(this);
+                }
+                return;
+            } else if (type == TR::Entity::WINDOW_1) {
+                ((BreakableWindow*)object)->smash();
+            } else if (type == TR::Entity::WINDOW_2 && isRocket()) {
+                explode(point);
+                return;
+            }
+        }
+
+        if (isGrenade() && (level->version & TR::VER_TR3)) {
+            if (target || fuse <= 0.0f) {
+                explode(opos);
+                return;
+            }
+            if (pos.y >= floor) {
+                pos.y     = floor - 8.0f;
+                fallSpeed = -fallSpeed * 0.5f;
+                speed    *= 0.5f;
+                if (fabsf(fallSpeed) < 8.0f) {
+                    fallSpeed = 0.0f;
+                    speed     = 0.0f;
+                }
+            } else if (pos.y <= ceiling) {
+                pos.y     = ceiling + 8.0f;
+                fallSpeed = fabsf(fallSpeed) * 0.5f;
+            }
+            if (!insideRoom(pos, roomIndex)) {
+                pos.x = opos.x;
+                pos.z = opos.z;
+                angle.y += PI;
+                speed *= 0.5f;
+            }
+            return;
+        }
+
+        if (isGrenade() || isRocket()) {
+            if (target || pos.y >= floor || pos.y <= ceiling || !insideRoom(pos, roomIndex))
                 explode(opos);
             return;
         }
 
         if (target) {
+            bool blood = !target->deflectsShot(owner) && target->getEntity().type != TR::Entity::ENEMY_PUNA; // Puna doesn't bleed
             target->hit(damage, owner);
-            game->addEntity(TR::Entity::BLOOD, getRoomIndex(), pos);
+            if (blood)
+                game->addEntity(TR::Entity::BLOOD, getRoomIndex(), pos);
             game->removeEntity(this);
             return;
         }
