@@ -2312,97 +2312,139 @@ struct KillAllTriggers : Controller {
 // TR3 Bat Swarm Emitter (Madubu Gorge, Aldwych, All Hallows): one-shot emitter spawning 32 ambient flapping
 // bats that fly along the emitter heading, accelerate and climb, and play SFX_BATS_1 (tomb3 BatEmitterControl).
 #define BAT_SWARM_COUNT     32
+#define BAT_SWARM_SPRITE    12      // of MISC_SPRITES: the body in a half, a wing in the other
 #define SND_TR3_BATS_1      169
 
 struct BatSwarm : Controller {
     struct Bat {
-        vec3  pos;
-        float angle;
+        vec3  pos, prev;
+        float angle, anglePrev;
         float speed;
-        float wingPhase;
+        float wing, wingPrev; // 64 is a full beat
         float life;
         bool  active;
     };
 
-    Bat  bats[BAT_SWARM_COUNT];
-    bool spawned;
-    int  tickCount;
+    Bat   bats[BAT_SWARM_COUNT];
+    bool  spawned;
+    float tick;
+    int16 leaderRoom; // the swarm is seen while the room of its first bat is
 
-    BatSwarm(IGame *game, int entity) : Controller(game, entity), spawned(false), tickCount(0) {
+    BatSwarm(IGame *game, int entity) : Controller(game, entity), spawned(false), tick(0.0f) {
         memset(bats, 0, sizeof(bats));
+        leaderRoom = getRoomIndex();
     }
 
-    virtual void update() {
-        if (!spawned) {
-            spawned = true;
-            float baseAng = angle.y - PI * 0.5f;
-            for (int i = 0; i < BAT_SWARM_COUNT; i++) {
-                Bat &b = bats[i];
-                b.pos       = pos + vec3((randf() - 0.5f) * 512.0f, 1.0f + randf() * 255.0f, (randf() - 0.5f) * 512.0f);
-                b.angle     = baseAng + (randf() - 0.5f) * (PI / 16.0f);
-                b.speed     = 64.0f + randf() * 31.0f;
-                b.wingPhase = randf() * PI * 2.0f;
-                b.life      = 144.0f + randf() * 7.0f;
-                b.active    = true;
-            }
+    void spawn() {
+        spawned = true;
+        float baseAng = angle.y - PI * 0.5f;
+        for (int i = 0; i < BAT_SWARM_COUNT; i++) {
+            Bat &b = bats[i];
+            b.pos    = pos + vec3((randf() - 0.5f) * 512.0f, 1.0f + randf() * 255.0f, (randf() - 0.5f) * 512.0f);
+            b.angle  = baseAng + (randf() - 0.5f) * (PI / 16.0f);
+            b.speed  = 64.0f + randf() * 31.0f;
+            b.wing   = randf() * 64.0f;
+            b.life   = 144.0f + randf() * 7.0f;
+            b.active = true;
+            b.prev      = b.pos;
+            b.anglePrev = b.angle;
+            b.wingPrev  = b.wing;
         }
+    }
 
-        float dt = Core::deltaTime * 30.0f;
-        tickCount++;
+    bool step() { // a tick of the original, false when all are gone
         bool anyAlive = false;
 
         for (int i = 0; i < BAT_SWARM_COUNT; i++) {
             Bat &b = bats[i];
             if (!b.active) continue;
-            anyAlive = true;
 
-            b.pos.x -= cosf(b.angle) * b.speed * dt;
-            b.pos.z += sinf(b.angle) * b.speed * dt;
-            b.pos.y -= randf() * 3.0f * dt;
-            b.wingPhase += 11.0f * (PI * 2.0f / 64.0f) * dt;
-
-            if (b.life < 128.0f) {
-                b.pos.y -= (4.0f + float(i >> 1)) * dt;
-                if ((rand() & 3) == 0) {
-                    b.angle += (randf() - 0.5f) * (PI / 8.0f);
-                    b.speed += randf() * 3.0f;
-                }
-            }
-            b.speed = min(300.0f, b.speed + 12.0f * dt);
-            b.life -= 0.5f * dt;
+            b.prev      = b.pos;
+            b.anglePrev = b.angle;
+            b.wingPrev  = b.wing;
 
             if ((i & 3) == 0 && (rand() & 7) == 0)
                 game->playSound(SND_TR3_BATS_1, b.pos, Sound::PAN);
 
+            b.pos.x -= cosf(b.angle) * b.speed * 0.25f;
+            b.pos.z += sinf(b.angle) * b.speed * 0.25f;
+            b.pos.y -= float(rand() & 3);
+            b.wing  += 11.0f;
+
+            if (b.life < 128.0f) {
+                b.pos.y -= 4.0f + float(i >> 1);
+                if ((rand() & 3) == 0) {
+                    b.angle += (randf() - 0.5f) * (PI / 8.0f);
+                    b.speed += float(rand() & 3);
+                }
+            }
+            b.speed = min(300.0f, b.speed + 12.0f);
+            b.life -= 0.5f;
+
             if (b.life <= 0.0f)
                 b.active = false;
+            else
+                anyAlive = true;
         }
 
-        if (!anyAlive)
-            deactivate();
+        if (bats[0].active)
+            level->getSector(leaderRoom, bats[0].pos);
+
+        return anyAlive;
     }
 
-    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
-        if (!spawned || Core::pass != Core::passCompose || type != Shader::SPRITE)
+    virtual void update() {
+        if (!spawned)
+            spawn();
+
+        tick += Core::deltaTime * 30.0f;
+        while (tick >= 1.0f) {
+            tick -= 1.0f;
+            if (!step()) {
+                deactivate();
+                return;
+            }
+        }
+    }
+
+    // it has no model, so the level draws it apart from the other items: a body and two beating wings, a triangle each
+    void renderBats(MeshBuilder *mesh, const vec3 &viewPos) {
+        static const vec3  points[5]     = { vec3(-192, 0, -48), vec3(-192, 0, 48), vec3(96, 0, 0), vec3(-144, 0, -192), vec3(-144, 0, 192) };
+        static const uint8 tris[3][3]    = { { 0, 1, 2 }, { 3, 0, 2 }, { 1, 4, 2 } };
+        static const uint8 corners[3][3] = { { 0, 2, 3 }, { 1, 0, 2 }, { 0, 1, 2 } };
+
+        if (!spawned || flags.invisible || !level->rooms[leaderRoom].flags.visible)
             return;
+
         int16 m = level->getModelIndex(TR::Entity::MISC_SPRITES);
         if (m >= 0) return;
         const TR::SpriteSequence &seq = level->spriteSequences[-m - 1];
-        int spriteIdx = seq.sStart + min(12, int(seq.sCount) - 1);
-        if (spriteIdx < 0 || spriteIdx >= level->spriteTexturesCount)
+        if (seq.sCount <= BAT_SWARM_SPRITE)
             return;
 
-        mesh->dynBegin();
         for (int i = 0; i < BAT_SWARM_COUNT; i++) {
             const Bat &b = bats[i];
             if (!b.active) continue;
-            float flap = sinf(b.wingPhase) * 16.0f;
-            vec3 p = b.pos - vec3(0.0f, 512.0f + flap, 0.0f);
-            vec3 rel = p - Core::viewPos.xyz();
-            if (fabsf(rel.x) > 30000.0f || fabsf(rel.y) > 30000.0f || fabsf(rel.z) > 30000.0f) continue;
-            mesh->addDynSpriteSized(spriteIdx, short3(int16(rel.x), int16(rel.y), int16(rel.z)), 48, Color32(248, 160, 96, 255));
+
+            vec3 p = b.prev.lerp(b.pos, tick) - viewPos;
+            if (fabsf(p.x) > 30000.0f || fabsf(p.y) > 30000.0f || fabsf(p.z) > 30000.0f)
+                continue;
+
+            float a    = b.anglePrev + (b.angle - b.anglePrev) * tick;
+            float wing = sinf((b.wingPrev + (b.wing - b.wingPrev) * tick) * (PI * 2.0f / 64.0f));
+            float c = cosf(a), s = sinf(a);
+
+            short3 v[5];
+            for (int j = 0; j < 5; j++) { // the body goes against the wings
+                float y = (j < 3 ? wing * -16.0f : wing * 256.0f) - 512.0f;
+                v[j] = short3(int16(p.x + points[j].x * c + points[j].z * s), int16(p.y + y), int16(p.z + points[j].z * c - points[j].x * s));
+            }
+
+            for (int j = 0; j < 3; j++) {
+                short3 t[3] = { v[tris[j][0]], v[tris[j][1]], v[tris[j][2]] };
+                mesh->addDynSpriteTri(seq.sStart + BAT_SWARM_SPRITE, t, corners[j], Color32(48, 80, 124, 255));
+            }
         }
-        mesh->dynEnd();
     }
 };
 

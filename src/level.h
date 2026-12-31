@@ -4001,6 +4001,23 @@ struct Level : IGame {
             mesh->dynEnd();
         }
 
+        if (transp == 1 && !submergedOnly && Core::pass == Core::passCompose && !Core::isReflection && (level.version & TR::VER_TR3)) {
+            bool ready = false;
+            for (int i = 0; i < level.entitiesBaseCount; i++) {
+                TR::Entity &e = level.entities[i];
+                if (e.type != TR::Entity::ENEMY_BAT_SWARM || !e.controller || !((BatSwarm*)e.controller)->spawned)
+                    continue;
+                if (!ready) {
+                    setupDynSprites(atlasSprites);
+                    mesh->dynBegin();
+                    ready = true;
+                }
+                ((BatSwarm*)e.controller)->renderBats(mesh, Core::viewPos.xyz());
+            }
+            if (ready)
+                mesh->dynEnd();
+        }
+
         if (transp == 2 && !submergedOnly && Core::pass == Core::passCompose && !Core::isReflection) {
             PROFILE_MARKER("WATER_FX");
             for (int i = 0; i < COUNT(players); i++) {

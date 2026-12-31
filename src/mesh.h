@@ -1806,6 +1806,12 @@ struct MeshBuilder {
     }
 
     void addDynSpriteTri(int spriteIndex, const short3 &a, const short3 &b, const short3 &c, bool upper, const Color32 &color) { // a triangle in the world with a half of the sprite cut by its diagonal: a at the corner of the half, the upper left or the lower right one
+        static const uint8 upperCorners[] = { 0, 1, 3 }, lowerCorners[] = { 2, 3, 1 };
+        const short3 v[] = { a, b, c };
+        addDynSpriteTri(spriteIndex, v, upper ? upperCorners : lowerCorners, color);
+    }
+
+    void addDynSpriteTri(int spriteIndex, const short3 *v, const uint8 *corners, const Color32 &color) { // corners - of the sprite, from its upper left one clockwise
         dynCheck(2 * 6);
 
         const TR::TextureInfo &sprite = level->spriteTextures[spriteIndex];
@@ -1813,20 +1819,15 @@ struct MeshBuilder {
         addQuad(dynIndices, dynICount, dynVCount, 0, NULL, NULL, true, false);
 
         Vertex *quad = &dynVertices[dynVCount];
-        quad[0].coord = short4(a.x, a.y, a.z, 0);
-        quad[1].coord = short4(b.x, b.y, b.z, 0);
-        quad[2].coord = quad[3].coord = short4(c.x, c.y, c.z, 0);
-
-        int16 u0 = sprite.texCoordAtlas[0].x, u1 = sprite.texCoordAtlas[1].x;
-        int16 v0 = sprite.texCoordAtlas[0].y, v1 = sprite.texCoordAtlas[1].y;
-        quad[0].texCoord = upper ? short4(u0, v0, 0, 0) : short4(u1, v1, 0, 0);
-        quad[1].texCoord = upper ? short4(u1, v0, 0, 0) : short4(u0, v1, 0, 0);
-        quad[2].texCoord = quad[3].texCoord = upper ? short4(u0, v1, 0, 0) : short4(u1, v0, 0, 0);
 
         for (int i = 0; i < 4; i++) {
-            quad[i].normal = short4(0, 0, 0, 0);
-            quad[i].color  = ubyte4(255, 255, 255, 255);
-            quad[i].light  = ubyte4(color.r, color.g, color.b, color.a);
+            int k = min(i, 2);
+            int c = corners[k];
+            quad[i].coord    = short4(v[k].x, v[k].y, v[k].z, 0);
+            quad[i].texCoord = short4(sprite.texCoordAtlas[(c == 1 || c == 2) ? 1 : 0].x, sprite.texCoordAtlas[c >= 2 ? 1 : 0].y, 0, 0);
+            quad[i].normal   = short4(0, 0, 0, 0);
+            quad[i].color    = ubyte4(255, 255, 255, 255);
+            quad[i].light    = ubyte4(color.r, color.g, color.b, color.a);
         }
 
         dynVCount += 4;
