@@ -1866,9 +1866,12 @@ struct Waterfall : Controller {
 
 struct Bubble : Sprite {
     float speed;
+    float age;
+    float sizeStart;
 
-    Bubble(IGame *game, int entity) : Sprite(game, entity, true, Sprite::FRAME_RANDOM) {
+    Bubble(IGame *game, int entity) : Sprite(game, entity, true, Sprite::FRAME_RANDOM), age(0.0f) {
         speed = (10.0f + randf() * 6.0f) * 30.0f;
+        sizeStart = 6.0f + randf() * 6.0f; // tomb3 TriggerBubble: size 4..12, grows up to 8x (4x half-size)
     // get water height => bubble life time
         int dx, dz;
         int room = getRoomIndex();
@@ -1894,12 +1897,34 @@ struct Bubble : Sprite {
     }
 
     virtual void update() {
+        age += Core::deltaTime;
         pos.y -= speed * Core::deltaTime;
         angle.x += 30.0f * 13.0f * DEG2RAD * Core::deltaTime;
         angle.y += 30.0f *  9.0f * DEG2RAD * Core::deltaTime;
         pos.x += sinf(angle.y) * (11.0f * 30.0f * Core::deltaTime);
         pos.z += cosf(angle.x) * (8.0f  * 30.0f * Core::deltaTime);
         Sprite::update();
+    }
+
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (!(level->version & TR::VER_TR3)) {
+            Sprite::render(frustum, mesh, type, caustics);
+            return;
+        }
+        // TR3 TriggerBubble (effect2.cpp): BUBBLES1 is a black-background additive sprite (TransType=2, dR=dG=dB=144)
+        // scaled down from its raw sprite bounds (sWidth 4..12 -> dWidth sWidth<<3 over ~4s)
+        int seqIdx = -(getEntity().modelIndex + 1);
+        if (seqIdx < 0 || seqIdx >= level->spriteSequencesCount)
+            return;
+        vec3 v = pos - Core::viewPos.xyz();
+        if (fabsf(v.x) > 30000.0f || fabsf(v.y) > 30000.0f || fabsf(v.z) > 30000.0f)
+            return;
+        const TR::SpriteSequence &seq = level->spriteSequences[seqIdx];
+        float t = clamp(age / 4.2f, 0.0f, 1.0f);
+        float halfSize = lerp(sizeStart, sizeStart * 3.5f, t);
+        float fade = clamp(age * 7.5f, 0.0f, 1.0f);
+        uint8 c = uint8(144.0f * fade);
+        mesh->addDynSpriteSized(seq.sStart, short3(int16(v.x), int16(v.y), int16(v.z)), int16(max(2.0f, halfSize)), Color32(c, c, c, 255));
     }
 };
 

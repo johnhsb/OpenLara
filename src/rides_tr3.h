@@ -984,7 +984,7 @@ struct Propeller : Ride {
             float a  = float(rotY) * TR3_ANGLE + PI;
             float sp = float(abs(vel) >> 16);
             vec3  v  = vec3(sinf(a) * sp * 0.25f + randf() * 4.0f - 2.0f, 0.0f, cosf(a) * sp * 0.25f + randf() * 4.0f - 2.0f);
-            float size = (sp * 0.5f + 16.0f + (rand() & 7)) * 8.0f;
+            float size = (sp * 0.5f + 16.0f + (rand() & 7)) * 4.0f;
             puffs.add(p + vec3(float(rand() & 15) - 8.0f, float(rand() & 15) - 8.0f, float(rand() & 15) - 8.0f), v, vec3(12.0f), vec3(48.0f), size * 0.25f, size, 20 + (rand() & 3), 0.0f, 0.12f);
             if (rand() & 1)
                 game->addEntity(TR::Entity::BUBBLE, getRoomIndex(), p + vec3(float(rand() & 63) - 32.0f, 0.0f, float(rand() & 63) - 32.0f));
@@ -1019,8 +1019,8 @@ struct Propeller : Ride {
     }
 
     virtual void follow(Lara *lara) {
-        if (lara->camera->mode == ICamera::MODE_FOLLOW && (flags3 & FLAG_SURFACE))
-            lara->camera->setAngle(-60.0f, 0.0f);
+        if (lara->camera->mode == ICamera::MODE_FOLLOW)
+            lara->camera->setAngle((flags3 & FLAG_SURFACE) ? -60.0f : -10.0f, 0.0f);
     }
 
     virtual bool hasPuffs() const { return puffs.count > 0; }
@@ -1030,9 +1030,7 @@ struct Propeller : Ride {
             Ride::render(frustum, mesh, type, caustics);
             return;
         }
-        mesh->dynBegin();
         puffs.render(level, mesh);
-        mesh->dynEnd();
     }
 };
 

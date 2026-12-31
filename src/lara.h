@@ -1555,7 +1555,7 @@ struct Lara : Character {
     }
 
     bool canDrawWeapon() {
-        if (wpnCurrent == TR::Entity::NONE)
+        if (wpnCurrent == TR::Entity::NONE || inVehicle())
             return false;
 
         if (dozy) return true;
@@ -2330,7 +2330,7 @@ struct Lara : Character {
     bool flareHandsBusy() {
         return stand == STAND_HANG || isLadderState() || state == STATE_HANG_UP || state == STATE_HANDSTAND
             || state == STATE_HANG_TO_DUCK || state == STATE_CRAWL_TO_HANG
-            || state == STATE_PUSH_BLOCK || state == STATE_PULL_BLOCK || state == STATE_PUSH_PULL_READY || zipline;
+            || state == STATE_PUSH_BLOCK || state == STATE_PULL_BLOCK || state == STATE_PUSH_PULL_READY || zipline || inVehicle();
     }
 
     bool flareInHand() {
@@ -2343,7 +2343,7 @@ struct Lara : Character {
     }
 
     bool flareUse() {
-        if (level->extra.laraFlare < 0 || stand == STAND_HANG || isLadderState())
+        if (level->extra.laraFlare < 0 || stand == STAND_HANG || isLadderState() || inVehicle())
             return true; // keep the flare in the inventory
 
         if (flareState != FLARE_NONE) { // throw the current one and light a new one
@@ -7748,7 +7748,7 @@ struct Lara : Character {
                 else
                     hit(Core::deltaTime * LARA_SWAMP_DAMAGE);
             }
-        } else
+        } else if (!(ride && ride->getEntity().type == TR::Entity::HYDRO_PROPELLER))
             if (oxygen < LARA_MAX_OXYGEN && health > 0.0f)
                 oxygen = min(LARA_MAX_OXYGEN, oxygen + Core::deltaTime * 10.0f);
 
