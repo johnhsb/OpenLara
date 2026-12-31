@@ -2475,10 +2475,15 @@ struct ElectricFence : Controller {
 //   KILLER_TRIPWIRE (SECURITY_LASER_KILLER) -> orange-red, instant kill + blood + alerts
 // (tomb3 LaserControl / S_DrawLaser).
 struct SecurityLaser : Controller {
-    int  beamCount;
+    enum { SHADES = 33 }; // the most of the points along a beam
+
+    int   beamCount;
+    float shades[SHADES]; // the flicker along the beams, 0..1
+    float shadeTimer;
     EffectLight light;
 
-    SecurityLaser(IGame *game, int entity) : Controller(game, entity), beamCount(1) {
+    SecurityLaser(IGame *game, int entity) : Controller(game, entity), beamCount(1), shadeTimer(0.0f) {
+        memset(shades, 0, sizeof(shades));
         blockBoxes(false);
     }
 
@@ -2523,16 +2528,39 @@ struct SecurityLaser : Controller {
         }
     }
 
-    vec3 traceBeamEnd(const vec3 &start, const vec3 &stepDir) {
-        int16 room = getRoomIndex();
-        vec3 cur = start;
-        for (int s = 1; s <= 128; s++) {
-            vec3 next = start + stepDir * (float(s) * 128.0f);
-            if (level->isBlocked(room, next))
-                return cur;
-            cur = next;
+    // to the wall, not to the last whole step before it
+    vec3 traceBeamEnd(const vec3 &start, const vec3 &stepDir, int16 &room) {
+        vec3  cur  = start;
+        float step = 128.0f;
+        room = getRoomIndex();
+        for (int s = 0; s < 128 && step >= 4.0f; s++) {
+            int16 r    = room;
+            vec3  next = cur + stepDir * step;
+            if (level->isBlocked(r, next))
+                step *= 0.5f;
+            else {
+                cur  = next;
+                room = r;
+            }
         }
         return cur;
+    }
+
+    void updateShades() {
+        shadeTimer += Core::deltaTime;
+        if (shadeTimer < 1.0f / 30.0f)
+            return;
+        shadeTimer = min(shadeTimer - 1.0f / 30.0f, 1.0f / 30.0f);
+        for (int i = 0; i < SHADES; i++) {
+            float r = randf();
+            if (r < 0.03f)
+                shades[i] += 0.13f;
+            else if (r < 0.23f)
+                shades[i] += randf() * 0.04f;
+            else
+                shades[i] -= shades[i] * 0.125f;
+            shades[i] = clamp(shades[i], 0.0f, 1.0f);
+        }
     }
 
     virtual void update() {
@@ -2546,6 +2574,7 @@ struct SecurityLaser : Controller {
             timer = 0.0f;
         }
         beamCount = max(1, int(flags.unused));
+        updateShades();
 
         Character *lara = (Character*)game->getLara(pos);
         if (!lara || lara->health <= 0.0f)
@@ -2558,7 +2587,8 @@ struct SecurityLaser : Controller {
 
         for (int b = 0; b < beamCount; b++) {
             vec3 s = pos + off - vec3(0.0f, float(b) * 256.0f, 0.0f);
-            vec3 e = traceBeamEnd(s, stepDir);
+            int16 room;
+            vec3 e = traceBeamEnd(s, stepDir, room);
 
             vec3 bmin(min(s.x, e.x) - 24.0f, min(s.y, e.y) - 24.0f, min(s.z, e.z) - 24.0f);
             vec3 bmax(max(s.x, e.x) + 24.0f, max(s.y, e.y) + 24.0f, max(s.z, e.z) + 24.0f);
@@ -2581,42 +2611,72 @@ struct SecurityLaser : Controller {
             triggerSecurityAlarm(game);
     }
 
-    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
-        if (flags.active != TR::ACTIVE || Core::pass != Core::passCompose || type != Shader::SPRITE)
-            return;
-        int16 m = level->getModelIndex(TR::Entity::MISC_SPRITES);
-        if (m >= 0) return;
-        const TR::SpriteSequence &seq = level->spriteSequences[-m - 1];
-        int spriteIdx = seq.sStart + min(11, int(seq.sCount) - 1);
-        if (spriteIdx < 0 || spriteIdx >= level->spriteTexturesCount)
+    static Color32 getShade(const vec3 &color, float k) { // the shader doubles it
+        vec3 c = color * k;
+        return Color32(uint8(clamp(c.x, 0.0f, 1.0f) * 127.0f), uint8(clamp(c.y, 0.0f, 1.0f) * 127.0f), uint8(clamp(c.z, 0.0f, 1.0f) * 127.0f), 255);
+    }
+
+    // a piece of a beam from a to b, na and nb - its half width there; the soft one is dark at the edges
+    static void addStrip(MeshBuilder *mesh, const vec3 &a, const vec3 &b, const vec3 &na, const vec3 &nb, const Color32 &ca, const Color32 &cb, bool soft) {
+        Color32 dark(0, 0, 0, 255);
+        for (int side = -1; side <= 1; side += 2) {
+            vec3   v[4] = { a, a + na * float(side), b + nb * float(side), b };
+            short3 q[4];
+            for (int i = 0; i < 4; i++) {
+                if (fabsf(v[i].x) > 30000.0f || fabsf(v[i].y) > 30000.0f || fabsf(v[i].z) > 30000.0f)
+                    return;
+                q[i] = short3(int16(v[i].x), int16(v[i].y), int16(v[i].z));
+            }
+            Color32 c[4] = { ca, soft ? dark : ca, soft ? dark : cb, cb };
+            mesh->addDynQuadFX(q, c);
+        }
+    }
+
+    // some have a model, a black arrow that marks them for the editor
+    virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {}
+
+    // the level draws the beams apart from the items: a thin core in a dim glow, added to the view.
+    // brighter than the lines of the original, that are hardly seen
+    void renderBeams(MeshBuilder *mesh, const vec3 &viewPos) {
+        if (flags.active != TR::ACTIVE || flags.invisible)
             return;
 
-        Color32 col;
-        TR::Entity::Type et = getEntity().type;
-        if (et == TR::Entity::TRIPWIRE)
-            col = Color32(0, 220, 40, 255);      // Green (alarm)
-        else if (et == TR::Entity::ELECTRIC_WIRE)
-            col = Color32(240, 220, 0, 255);     // Yellow (deadly)
-        else
-            col = Color32(255, 64, 0, 255);      // Orange-red (killer)
+        vec3 color;
+        switch (getEntity().type) {
+            case TR::Entity::TRIPWIRE      : color = vec3(0.05f, 1.00f, 0.10f); break;
+            case TR::Entity::ELECTRIC_WIRE : color = vec3(1.00f, 0.85f, 0.00f); break;
+            default                        : color = vec3(1.00f, 0.20f, 0.02f);
+        }
+        vec3 core = color * 0.8f + vec3(0.25f);
 
         vec3 off     = getBeamOffset();
         vec3 stepDir = -off.normal();
 
-        mesh->dynBegin();
         for (int b = 0; b < beamCount; b++) {
+            int16 room;
             vec3 s = pos + off - vec3(0.0f, float(b) * 256.0f, 0.0f);
-            vec3 e = traceBeamEnd(s, stepDir);
-            float dist = (e - s).length();
-            int segs = clamp(int(dist / 96.0f), 4, 48);
+            vec3 e = traceBeamEnd(s, stepDir, room);
+            if (!level->rooms[getRoomIndex()].flags.visible && !level->rooms[room].flags.visible)
+                continue;
+
+            int   segs = clamp(int((e - s).length() / 512.0f), 8, SHADES - 1);
+            vec3  pv, pn;
+            float pd = 0.0f, ps = 0.0f;
             for (int i = 0; i <= segs; i++) {
-                vec3 p = s.lerp(e, float(i) / float(segs));
-                vec3 rel = p - Core::viewPos.xyz();
-                if (fabsf(rel.x) > 30000.0f || fabsf(rel.y) > 30000.0f || fabsf(rel.z) > 30000.0f) continue;
-                mesh->addDynSpriteSized(spriteIdx, short3(int16(rel.x), int16(rel.y), int16(rel.z)), 28, col);
+                vec3  v = s.lerp(e, float(i) / float(segs)) - viewPos;
+                vec3  n = stepDir.cross(v).normal();
+                float d = v.length();
+                float k = 0.19f + shades[(i + b * 7) % SHADES] * 0.37f;
+                if (i) { // no thinner than about a pixel far away
+                    addStrip(mesh, pv, v, pn * max(28.0f, pd * 0.0060f), n * max(28.0f, d * 0.0060f), getShade(color, ps * 0.45f), getShade(color, k * 0.45f), true);
+                    addStrip(mesh, pv, v, pn * max( 4.0f, pd * 0.0014f), n * max( 4.0f, d * 0.0014f), getShade(core,  ps),         getShade(core,  k),         false);
+                }
+                pv = v;
+                pn = n;
+                pd = d;
+                ps = k;
             }
         }
-        mesh->dynEnd();
     }
 };
 

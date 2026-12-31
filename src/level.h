@@ -4013,6 +4013,16 @@ struct Level : IGame {
                 lara->electricFX.render(mesh, lara->joints, Core::viewPos.xyz());
                 mesh->dynEnd();
             }
+            if (level.version & TR::VER_TR3) { // the beams of the security lasers
+                setupDynSprites(Core::whiteTex);
+                mesh->dynBegin();
+                for (int i = 0; i < level.entitiesBaseCount; i++) {
+                    TR::Entity &e = level.entities[i];
+                    if (e.controller && (e.type == TR::Entity::TRIPWIRE || e.type == TR::Entity::ELECTRIC_WIRE || e.type == TR::Entity::KILLER_TRIPWIRE))
+                        ((SecurityLaser*)e.controller)->renderBeams(mesh, Core::viewPos.xyz());
+                }
+                mesh->dynEnd();
+            }
             if (waterFX.hasWake()) {
                 setupDynSprites(Core::whiteTex);
                 mesh->dynBegin();
