@@ -5795,6 +5795,17 @@ struct Lara : Character {
     int getClimbFloor(int16 &room, int x, int y, int z, int sy) {
         vec3 p = vec3(float(x), float(sy), float(z));
         TR::Room::Sector *sector = level->getSector(room, p);
+
+    // in a wall there is no floor: the tilt of the floor data of a wall sector doesn't count (as in the original), with
+    // it the wall over the hands seemed to be a ledge with no room on it and Lara stopped halfway up the ladder
+        const TR::Room::Sector *low = sector;
+        while (low->roomBelow != TR::NO_ROOM && !level->isSolidFloorTriangle(low, x, z)) {
+            TR::Room &below = level->rooms[low->roomBelow];
+            low = below.getSector((x - below.info.x) / 1024, (z - below.info.z) / 1024);
+        }
+        if (low->floor == TR::NO_FLOOR)
+            return CLIMB_NO_HEIGHT;
+
         p.y = float(y);
         int floor = int(level->getFloor(sector, p));
         if (floor == CLIMB_NO_HEIGHT)
