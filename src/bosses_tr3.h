@@ -204,6 +204,13 @@ struct BossTR3 : CreatureTR3 {
 
     // a tick of the end: six rings of it, one after the other
     virtual void onBlast() {}
+    virtual void onExploded() {}
+
+    virtual void deactivate(bool removeFromList = false) {
+        if (!removeFromList && health <= 0.0f && !exploded)
+            return; // ignore ANIM_CMD_KILL until the 6-ring explosion finishes (tomb3 LondonBossDie)
+        Enemy::deactivate(removeFromList);
+    }
 
     void explode() {
         if (exploded)
@@ -224,7 +231,9 @@ struct BossTR3 : CreatureTR3 {
         }
         if (explodeCount > 128) {
             exploded = true;
+            memset(rings, 0, sizeof(rings));
             memset(balls, 0, sizeof(balls));
+            onExploded();
             flags.invisible = true;
             Enemy::deactivate(true);
         }
@@ -628,6 +637,10 @@ struct Sophia : BossTR3 {
 
     virtual void die() {
         setAnimation(ANIM_DEATH);
+    }
+
+    virtual void onExploded() {
+        memset(bolts, 0, sizeof(bolts));
     }
 
     virtual void dying() {

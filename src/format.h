@@ -2643,6 +2643,7 @@ namespace TR {
                     case TRAP_DART_EMITTER   :
                     case RESPAWN_RAPTOR      :
                     case RESPAWN_TINNOS_WASP :
+                    case ELECTRIC_FILER      :
                     case EARTHQUAKE          : return true;
                     default : ;
                 }

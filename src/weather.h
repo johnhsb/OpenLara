@@ -295,7 +295,7 @@ struct Weather {
         return vec3(p.vel.x * 0.5f + wind.x * 1.5f, p.vel.y * 8.0f, p.vel.z * 0.5f + wind.y * 1.5f); // 8 a tick as in the original
     }
 
-    void tickRain(Particle &p, const vec3 &cam) {
+    void tickRain(Particle &p, const vec3 &cam, WaterCache *waterCache) {
         int16 room;
         if (getStatus(p.pos, room) != OUTSIDE) { // the camera took it into a wall or under a roof
             p.life = 0.0f;
@@ -320,8 +320,12 @@ struct Weather {
             if (nearCamera) {
                 float waterLevel, depth;
                 level->getWaterInfo(room, p.pos, waterLevel, depth);
-                if (waterLevel != 0.0f)
-                    addSplash(vec3(p.pos.x, waterLevel, p.pos.z));
+                if (waterLevel != 0.0f || depth > 0.0f) {
+                    vec3 hitPos(p.pos.x, waterLevel, p.pos.z);
+                    addSplash(hitPos);
+                    if (waterCache)
+                        waterCache->addDrop(hitPos, 64.0f, 0.012f);
+                }
             }
             p.life = 0.0f;
             return;
@@ -379,7 +383,7 @@ struct Weather {
         p.life -= 2.0f;
     }
 
-    void tick(const vec3 &cam) {
+    void tick(const vec3 &cam, WaterCache *waterCache) {
     // the wind changes slowly
         if ((rand() & 63) == 0)
             windTarget = vec2(float(rand() % 7 - 3), float(rand() % 7 - 3));
@@ -401,7 +405,7 @@ struct Weather {
             }
 
             if (type == RAIN)
-                tickRain(p, cam);
+                tickRain(p, cam, waterCache);
             else
                 tickSnow(p, cam);
         }
@@ -454,7 +458,7 @@ struct Weather {
     }
 
 // base - where the snow falls around (a block over Lara, the camera where it's fixed), view - the camera
-    void update(const vec3 &base, const View &view) {
+    void update(const vec3 &base, const View &view, WaterCache *waterCache = NULL) {
         if (!isActive()) {
             if (timer != 0.0f || particles[0].life > 0.0f)
                 clear();
@@ -471,7 +475,7 @@ struct Weather {
         int ticks = 0;
         while (timer >= step && ticks < 4) {
             timer -= step;
-            tick(view.eye);
+            tick(view.eye, waterCache);
             ticks++;
         }
         if (timer >= step)

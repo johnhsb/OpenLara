@@ -3972,7 +3972,7 @@ struct Level : IGame {
         view.tan.y = view.tan.x / max(0.1f, camera->aspect);
         view.all   = players[1] || Core::settings.detail.stereo == Core::Settings::STEREO_VR;
 
-        weather.update(base - vec3(0.0f, 1024.0f, 0.0f), view);
+        weather.update(base - vec3(0.0f, 1024.0f, 0.0f), view, waterCache);
     }
 
     void renderEntitiesTransp(int transp) {
