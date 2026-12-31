@@ -70,7 +70,7 @@ Tomb Raider III is being developed on the [`tr3`](https://github.com/johnhsb/Ope
 |---|---|
 | **Rapids** (*Madubu Gorge*) | The current carries the kayak with the strength of the original, and Lara drowns if she falls in. At high water quality the rapids and falls are drawn as one running surface with waves, foam, mist and spray |
 | **Waterfalls and spray** | The water falls at the speed of the original, with mist and sound. At high water quality spray rises where a fall ends at a pool, and waves run out from there |
-| **Surface stains** | Stains, streaks and fine grain made of noise keep the upscaled HD textures from looking too smooth. Drawn at high filtering, the strength is an option |
+| **Surface stains** | Stains, streaks and fine grain made of noise keep the upscaled HD textures from looking too smooth. Drawn at high filtering, the strength is an option. Also in the releases since `v1.4.1`, for TR1 and TR2 too |
 | **Weather, sky and lights** | Rain and snow, clouds and sun over the outdoor levels, turning alarm lamps and flickering tubes |
 | **Kayak** | Paddling, steering, turning and getting off to either side; the hull stops at walls and slides along them. Traps and long drops take health, and a game saved in the kayak goes on in it |
 | **Mounted gun** (*Crash Site*) | Appears once the switch behind the door of the two keys is pulled. Action gets Lara on (with empty hands) and fires rockets, the direction keys aim, Roll gets her off. Only its rockets break the two walls at the exit |
