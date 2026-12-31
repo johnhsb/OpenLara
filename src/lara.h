@@ -8231,6 +8231,10 @@ struct Lara : Character {
             if (!box.contains(p)) // TODO: Box vs Box or check Lara's head point? (check thor hammer handle)
                 continue;
 
+            // ducking or on all fours she passes under what is over her: a door raised over a low passage pushed her out of it
+            if (stand == STAND_GROUND && isCrouchState() && pos.y - LARA_HEIGHT_DUCK >= controller->pos.y + box.max.y - LARA_HEIGHT)
+                continue;
+
             // the dragon lying down reaches as far as its bounds, its spheres lie up off the floor (as the original
             // the halves lie at the same place, either offers the dagger)
             if (dragon && dragon->isDown()) {
