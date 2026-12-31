@@ -131,6 +131,7 @@ struct Controller {
     int     jointsFrame;
 
     vec4    ambient[6];
+    vec3    fixedColor;
     float   specular;
     float   intensity;
 
@@ -185,13 +186,16 @@ struct Controller {
         jointsFrame = -1;
 
         specular   = 0.0f;
+        fixedColor = vec3(-1.0f);
         if (e.intensity == -1) {
             intensity = -1.0f;
         } else if (level->version & TR::VER_TR3) {
-            // TR3 stores fixed entity lighting as 15-bit RGB555 (0..31 -> 0..1; compose.glsl already applies 2x),
-            // modulated by the mesh's internal per-vertex shade (8192 - shade) / 8192 when nCount < 0
-            Color16 c(uint16(e.intensity));
-            intensity = float(c.r + c.g + c.b) / (3.0f * 31.0f);
+            // TR3 stores fixed entity lighting as 15-bit BGR555 (tomb3 S_CalculateStaticLight:
+            // R = bits 0..4, G = bits 5..9, B = bits 10..14), modulated by the mesh's internal
+            // per-vertex shade (8192 - shade) / 8192 when nCount < 0.
+            uint16 sh = uint16(e.intensity);
+            vec3 c(float(sh & 0x1F) / 31.0f, float((sh >> 5) & 0x1F) / 31.0f, float((sh >> 10) & 0x1F) / 31.0f);
+            float meshFactor = 1.0f;
             if (m && m->mCount > 0) {
                 int meshIndex = level->meshOffsets[m->mStart];
                 if (meshIndex >= 0) {
@@ -200,10 +204,12 @@ struct Controller {
                         float sum = 0.0f;
                         for (int i = 0; i < mesh.vCount; i++)
                             sum += float(8192 - clamp(int(uint16(mesh.vertices[i].coord.w)), 0, 8191));
-                        intensity *= (sum / float(mesh.vCount)) / 8192.0f;
+                        meshFactor = (sum / float(mesh.vCount)) / 8192.0f;
                     }
                 }
             }
+            fixedColor = c * meshFactor;
+            intensity  = (fixedColor.x + fixedColor.y + fixedColor.z) / 3.0f;
         } else {
             intensity = intensityf(e.intensity);
         }

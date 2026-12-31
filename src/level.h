@@ -3479,7 +3479,21 @@ struct Level : IGame {
 
             vec3 pos = controller->getPos();
             if (ambientCache) {
-                if (!entity.isDoor() && !entity.isBlock() && !entity.isPickup()) { // no advanced ambient lighting for secret (all) doors and blocks
+                if (controller->fixedColor.x >= 0.0f) {
+                    // TR3 fixed-light entity: preserve BGR555 RGB tint directly
+                    vec4 fc(controller->fixedColor, 1.0f);
+                    if (entity.isPickup()) {
+                        controller->ambient[0] =
+                        controller->ambient[1] =
+                        controller->ambient[5] =
+                        controller->ambient[4] = fc * 0.8f;
+                        controller->ambient[2] = fc * 0.1f;
+                        controller->ambient[3] = fc;
+                    } else {
+                        for (int i = 0; i < 6; i++)
+                            controller->ambient[i] = fc;
+                    }
+                } else if (!entity.isDoor() && !entity.isBlock() && !entity.isPickup()) { // no advanced ambient lighting for secret (all) doors and blocks
                     AmbientCache::Cube cube;
                     ambientCache->getAmbient(roomIndex, pos, cube);
                     if (cube.status == AmbientCache::Cube::READY) {
