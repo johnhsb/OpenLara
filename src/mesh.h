@@ -901,6 +901,14 @@ struct MeshBuilder {
             int yt = abs(a.y - s.ceiling * 256);
             int yb = abs(s.floor * 256 - a.y);
 
+            // TR3 triangulated/sloped shore sectors can have s.floor at the raised bank corner
+            // and roomBelow's sector ceiling below the waterline, while the horizontal water-surface
+            // triangle sits at the water room's top portal Y (rb.info.yTop).
+            if (!room.flags.water && yb > 0 && s.roomBelow != TR::NO_ROOM) {
+                if (a.y == level->rooms[s.roomBelow].info.yTop)
+                    yb = 0;
+            }
+
             if (yt > 0 && yb > 0) continue;
 
             // A water surface always has air above and water below: ceiling portal for a water room, floor portal for a dry room.
@@ -943,6 +951,42 @@ struct MeshBuilder {
                 // water volume bounds (reserved)
                     iCount += (f.triangle ? 3 : 4) * 6;
                     vCount += (f.triangle ? 3 : 4) * 4;
+                }
+            }
+        }
+
+        // Remove TR3 dry-sector shore additive water triangles when an overlapping water room
+        // shares the exact water surface Y (WaterCache extends its mask to cover these sectors)
+        if (!room.flags.water && room.waterLevelSurface != TR::NO_WATER) {
+            for (int i = 0; i < room.data.fCount; i++) {
+                TR::Face &f = room.data.faces[i];
+                if (f.water || f.lava || !f.triangle)
+                    continue;
+                if (level->objectTextures[f.flags.texture].attribute != 2)
+                    continue;
+                short3 &a = room.data.vertices[f.vertices[0]].pos;
+                short3 &b = room.data.vertices[f.vertices[1]].pos;
+                short3 &c = room.data.vertices[f.vertices[2]].pos;
+                if (a.y != b.y || a.y != c.y || a.y != room.waterLevelSurface)
+                    continue;
+                int wx = room.info.x + (int(a.x) + int(b.x) + int(c.x)) / 3;
+                int wz = room.info.z + (int(a.z) + int(b.z) + int(c.z)) / 3;
+                bool covered = false;
+                for (int r = 0; r < level->roomsCount; r++) {
+                    const TR::Room &wr = level->rooms[r];
+                    if (!wr.flags.water || wr.info.yTop != room.waterLevelSurface)
+                        continue;
+                    int bx = (wx - wr.info.x) / 1024;
+                    int bz = (wz - wr.info.z) / 1024;
+                    if (bx >= 0 && bx < wr.xSectors && bz >= 0 && bz < wr.zSectors) {
+                        covered = true;
+                        break;
+                    }
+                }
+                if (covered) {
+                    f.water = true;
+                    iCount -= 3;
+                    vCount -= 3;
                 }
             }
         }

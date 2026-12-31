@@ -146,6 +146,16 @@ struct Enemy : Character {
         return health > 0.0f && Character::activate();
     }
 
+    virtual bool isWaterCreature() const {
+        if (stand == STAND_UNDERWATER || stand == STAND_ONWATER)
+            return true;
+        TR::Entity::Type t = getEntity().type;
+        return t == TR::Entity::ENEMY_CROCODILE_LAND  || t == TR::Entity::ENEMY_CROCODILE_WATER ||
+               t == TR::Entity::ENEMY_RAT_LAND        || t == TR::Entity::ENEMY_RAT_WATER       ||
+               t == TR::Entity::ENEMY_SHARK           || t == TR::Entity::ENEMY_DIVER           ||
+               t == TR::Entity::ENEMY_WHALE;
+    }
+
     virtual void updateVelocity() {
         if (stand == STAND_AIR && (!flying || health <= 0.0f))
             applyGravity(velocity.y);
@@ -486,6 +496,16 @@ struct Enemy : Character {
             pos = p;
 
         updateRoom();
+
+        // Non-water creatures drown when their head (pos.y - 512) enters a water room (tomb3 box.cpp CreatureAnimation)
+        if (health > 0.0f && !isWaterCreature()) {
+            int16 headRoom = getRoomIndex();
+            level->getSector(headRoom, vec3(pos.x, pos.y - 512.0f, pos.z));
+            if (level->rooms[headRoom].flags.water) {
+                health = 0.0f;
+                dropCarried();
+            }
+        }
     }
 
     // to the edge of the sector it is about to climb onto or drop from, facing it, false if not exactly a sector away
@@ -984,19 +1004,28 @@ struct Enemy : Character {
                 flyHeight = target->pos.y;
                 if (target->stand != STAND_UNDERWATER && target->stand != STAND_ONWATER)
                     flyHeight += target->getBoundingBoxLocal().min.y;
-                if (target->stand == STAND_WADE && !(target->waterLevel == 0.0f && target->waterDepth == 0.0f))
-                    flyHeight = min(flyHeight, target->waterLevel); // never under the surface
+                if (!isWaterCreature() &&
+                    (target->stand == STAND_WADE || target->stand == STAND_ONWATER || target->stand == STAND_UNDERWATER) &&
+                    !(target->waterLevel == 0.0f && target->waterDepth == 0.0f))
+                    flyHeight = min(flyHeight, target->waterLevel - 256.0f); // never dive under the water surface
             } else
                 flyHeight = float(level->boxes[targetBox].floor - 384);
-            return;
+        } else {
+            float y = pos.y;
+            if (box != TR::NO_BOX)
+                y = min(y, float(level->boxes[box].floor - 1024));
+            for (int i = max(0, path->index - 1); i <= path->index; i++)
+                y = min(y, float(level->boxes[path->boxes[i]].floor - 1024));
+            flyHeight = y;
         }
 
-        float y = pos.y;
-        if (box != TR::NO_BOX)
-            y = min(y, float(level->boxes[box].floor - 1024));
-        for (int i = max(0, path->index - 1); i <= path->index; i++)
-            y = min(y, float(level->boxes[path->boxes[i]].floor - 1024));
-        flyHeight = y;
+        // Flying non-water creatures pull up above water/swamp rooms (tomb3 box.cpp CreatureAnimation)
+        if (flying && !isWaterCreature()) {
+            int16 belowRoom = getRoomIndex();
+            level->getSector(belowRoom, vec3(pos.x, pos.y + 256.0f, pos.z));
+            if (level->rooms[belowRoom].flags.water || level->rooms[belowRoom].flags.swamp)
+                flyHeight = min(flyHeight, pos.y - 256.0f);
+        }
     }
 
     void nextWaypoint() {

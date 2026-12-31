@@ -544,7 +544,7 @@ varying vec4 vTexCoord; // xy - atlas coords, zw - trapezoidal correction
 				#endif
 
 				#ifdef OPT_CAUSTICS
-					light += calcCaustics(normal) * uwSign;
+					light += calcCaustics(normal) * 0.45 * uwSign;
 				#endif
 			#endif
 
