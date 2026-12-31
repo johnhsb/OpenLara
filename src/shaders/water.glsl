@@ -167,8 +167,8 @@ vec3 calcNormal(vec2 tc, float base) {
 	vec4 caustics() {
 		float rOldArea = length(dFdx(vOldPos)) * length(dFdy(vOldPos));
 		float rNewArea = length(dFdx(vNewPos)) * length(dFdy(vNewPos));
-		rNewArea = max(rNewArea, 0.00015);
-		float value = clamp(rOldArea / rNewArea * 0.12, 0.0, 0.45);
+		rNewArea = max(rNewArea, 0.00002); // WebGL NVIDIA workaround >_<
+		float value = clamp(rOldArea / rNewArea * 0.2, 0.0, 1.0);
 		return vec4(value, 0.0, 0.0, 0.0);
 	}
 #endif
