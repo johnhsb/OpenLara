@@ -79,6 +79,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - Backward jump + Action searches the ledge Lara faces, grabbing the edge she just jumped off
 - Solid static meshes in nearby rooms overlapping Lara's body (`hitStatic`) block both ledge grabs and pull-ups (preventing climbing onto pedestals holding statues to hit flip triggers in *Emperor's Tomb* room 17)
 - A fence standing right on the edge of a ledge keeps Lara from pulling up through it, she can only hang there, and fences and other solid static meshes stop her also when they belong to a neighboring room (TR3 *Thames Wharf* room 86: she climbed through the fence and walked out through the one behind)
+- Lara no longer gets stuck in a crate that stands next to a wall or a fence when she jumps down onto it (TR3 *Antarctica* rooms 47 and 127): it pushes her out on the other side as in the original, in all three games. A game saved with her stuck in there gets her out too
 - A camera of a trigger set to 1 second shows its place that long, not for a single frame (TR3 *Thames Wharf*: the trapdoors that open as the cleaning robot runs into the electric panel)
 - Landing a jump on a steep slope with forward held, Lara runs two more steps before she slides, as in the original: they take her over the top of a slope the jump just reaches (TR3 *Thames Wharf*: secret 4 in the bell tower)
 - TR2 and TR3: Lara picks up an item up to 256 behind her (a quarter of a sector, it was 100, the reach of TR1), as in the original; near a ledge or a wall she takes it from where she stands
