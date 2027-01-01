@@ -30,7 +30,7 @@
 
 ## 업스트림 대비 주요 변경사항
 
-업스트림 `3b268ca` 대비 이 포크의 핵심 변경사항은 **Tomb Raider II 완주 지원**, 원작 기준 TR1/TR2 게임플레이·물리·AI 복원, 그래픽·편의 기능 강화, 멀티플랫폼 자동 빌드입니다.
+업스트림 `3b268ca` 대비 이 포크의 핵심 변경사항은 **Tomb Raider II 완주 지원**, **Tomb Raider III 지원(베타)**, 원작 기준 게임플레이·물리·AI 복원, 그래픽·편의 기능 강화, 멀티플랫폼 자동 빌드입니다.
 
 | 분야 | 주요 변경사항 |
 |---|---|
@@ -133,14 +133,14 @@ DATA/EMPRTOMB.TR2 --pos=74,73610,32256,57115,90 --give=SHOTGUN:302,UZIS:1500,MED
 
 ### 웹 버전
 
-* **바로 실행**: <https://johnhsb.github.io/OpenLara/> 에서 **Open Game Folder**로 PC판 TR1/TR2 폴더를 고르면 브라우저 IndexedDB에만 저장되어 서버 업로드 없이 실행됩니다(**Forget Game Data**로 삭제).
+* **바로 실행**: <https://johnhsb.github.io/OpenLara/> 에서 **Open Game Folder**로 PC판 TR1·TR2·TR3 폴더(또는 이들이 든 폴더)를 고르면 브라우저 IndexedDB에만 저장되어 서버 업로드 없이 실행됩니다(**Forget Game Data**로 삭제).
 * **로컬 서버 실행**: `OpenLara-johnhsb-<태그>-web.zip`을 풀고 Python 3로 실행합니다.
 
 ```bash
-python3 serve.py --tr1 <Tomb Raider 1 폴더> --tr2 <Tomb Raider 2 폴더>
+python3 serve.py --tr1 <Tomb Raider 1 폴더> --tr2 <Tomb Raider 2 폴더> --tr3 <Tomb Raider 3 폴더>
 ```
 
-이후 `http://127.0.0.1:8000/`을 브라우저로 엽니다. 웹 버전에는 텍스처 팩이 적용되지 않으며, Tomb Raider I·II만 실행됩니다.
+이후 `http://127.0.0.1:8000/`을 브라우저로 엽니다. 한 게임만 지정해도 됩니다. 웹 버전에는 텍스처 팩과 동영상이 지원되지 않습니다. `v2.0beta`의 웹 묶음은 Tomb Raider I·II만 실행합니다. Tomb Raider III는 그 뒤에 온라인 페이지에 추가되었고, 묶음에는 다음 릴리즈부터 들어갑니다.
 
 ### 텍스처 팩
 

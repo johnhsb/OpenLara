@@ -30,7 +30,7 @@ Built on top of upstream commit `3b268ca` (2026-07-26) with **641 commits** on `
 
 ## Key Changes vs. Upstream
 
-Compared to upstream `3b268ca`, this fork focuses on full **Tomb Raider II** playability, original TR1/TR2 gameplay accuracy, modern graphics/QoL features, and automated multi-platform builds:
+Compared to upstream `3b268ca`, this fork focuses on full **Tomb Raider II** playability, **Tomb Raider III** support (beta), gameplay true to the originals, modern graphics/QoL features, and automated multi-platform builds:
 
 | Area | Key Changes |
 |---|---|
@@ -133,14 +133,14 @@ On older glibc or musl (Alpine) systems, build from source using `src/platform/s
 
 ### Web Version
 
-* **Play Online**: Open <https://johnhsb.github.io/OpenLara/> and click **Open Game Folder** to select your local TR1/TR2 folder. Files stay strictly in browser IndexedDB (never uploaded) and persist across visits (**Forget Game Data** clears them).
+* **Play Online**: Open <https://johnhsb.github.io/OpenLara/> and click **Open Game Folder** to select your local TR1, TR2 or TR3 folder (or one that holds them). Files stay strictly in browser IndexedDB (never uploaded) and persist across visits (**Forget Game Data** clears them).
 * **Local Server**: Extract `OpenLara-johnhsb-<tag>-web.zip` and run (Python 3 required):
 
 ```bash
-python3 serve.py --tr1 <Tomb Raider 1 folder> --tr2 <Tomb Raider 2 folder>
+python3 serve.py --tr1 <Tomb Raider 1 folder> --tr2 <Tomb Raider 2 folder> --tr3 <Tomb Raider 3 folder>
 ```
 
-Then open `http://127.0.0.1:8000/`. Texture packs are not applied in the web build, and it runs Tomb Raider I and II only.
+Then open `http://127.0.0.1:8000/`. One game is enough. Texture packs and videos are not available in the web build. The web archive of `v2.0beta` itself runs Tomb Raider I and II only; Tomb Raider III came to the online page after it and will be in the archives from the next release on.
 
 ### Texture Packs
 

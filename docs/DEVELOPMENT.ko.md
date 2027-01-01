@@ -25,7 +25,7 @@ OpenLara 포크(TR1·TR2·TR3 모두 `main`)를 고치고 확인할 때 필요�
 
 ## 1. 작업 원칙
 
-- **브랜치**: TR1·TR2·TR3를 모두 `main`에서 개발하고 릴리즈도 여기서 냅니다. 이전의 `tr3` 브랜치는 `v2.0beta`에서 `main`에 병합했고 더는 새 작업을 넣지 않습니다.
+- **브랜치**: TR1·TR2·TR3를 모두 `main`에서 개발하고 릴리즈도 여기서 냅니다. 이전의 `tr3` 브랜치는 `v2.0beta`에서 `main`에 병합하고 삭제했습니다(마지막 커밋 `cae8f05`).
   공용 코드를 고치면 세 게임에서 모두 확인합니다.
 - **원작 동작이 기준**입니다. TR3는 [tomb3](https://github.com/Trxyebeep/tomb3), TR1·TR2는 [TRX](https://github.com/LostArtefacts/TRX)(GPLv3)를 동작을 확인하는 참고로만 보고 코드를 옮기지 않습니다. 커밋 메시지에 "as in the original"과 원작 함수명(`Object_Collision`, `ItemPushLara`, `GetHeight`, `CobraControl` 등)을 남겨 근거를 기록합니다.
 - **TR1과 TR2 규칙이 다르면 버전으로 분기**합니다 (`level->version & TR::VER_TR1`). TR1 원작과 다른 동작을 TR1에 퍼뜨리지 않습니다 (예: 매복 숨김은 TR2+만).
@@ -73,6 +73,9 @@ cd "$WINTMP" && /mnt/c/Windows/System32/cmd.exe /c '%TEMP%\olbuild\src\platform\
 - SDL이 실행 중에 `dlopen`으로 여는 그래픽 부품(`libgbm`, `libdrm`, Mesa EGL `libEGL_mesa`, GPU 드라이버 `*_dri.so`·`libgallium*`)은 `ldd`에 보이지 않아 `install-deps.sh`가 따로 찾습니다. 데스크톱이 없으면(라즈베리파이 콘솔, DietPi) SDL은 KMS/DRM으로 그리므로 `/dev/dri/card*`(파이는 `dtoverlay=vc4-kms-v3d`)와 그 접근 권한(`video`·`render`·`input` 그룹)도 알려 줍니다. 패키지로 고칠 수 없어 `--check`의 결과에는 넣지 않습니다.
 - 정적 링크로는 그래픽 문제가 풀리지 않습니다: GPU 드라이버는 시스템의 것을 써야 하고 SDL은 어차피 그것을 실행 중에 엽니다.
 - 러너 이름은 GitHub가 주기적으로 없앱니다(`macos-14`가 없어져 작업이 시작도 못 하고 취소된 적이 있음). 작업이 단계 없이 취소되면 러너 이름부터 확인합니다.
+- **릴리즈 순서**: 각 작업이 `gh release upload`로 파일을 올리므로 태그보다 릴리즈가 먼저 있어야 합니다. 시험 빌드(`gh workflow run release.yml --ref main`, `tag` 없이)를 먼저 돌리고, 초안을 만든 뒤(`gh release create <태그> --draft --target main`, 베타는 `--prerelease` 추가), 시험한 커밋에 태그를 올리고, 파일 6개를 확인하고 나서 공개합니다(`gh release edit <태그> --draft=false`). 시험판은 *Latest*가 되지 않습니다.
+- **macOS 작업이 15분쯤 뒤 단계 없이 취소될 때**: 빈 러너를 받지 못한 것으로 빌드 오류가 아닙니다(연달아 여러 번 생기기도 함). 그 작업만 다시 돌립니다: `gh run rerun <실행 번호> --failed`. 계속 안 되면 `src`가 같은 시험 빌드의 macOS 파일을 받아(`gh run download <실행 번호> -n macos`) 릴리즈 이름으로 바꿔 올려도 됩니다. 나중에 재실행이 성공하면 그 파일로 바뀝니다(`--clobber`).
+- **CI가 통과해도 셰이더는 확인되지 않음**: 셰이더는 실행할 때 컴파일됩니다. Linux 묶음은 GLES 빌드이므로, 릴리즈 전에 GLES 빌드(`gl` 없이 `build_debug.sh`)로 게임마다 레벨 몇 개를 실행해 봅니다.
 
 ---
 
@@ -247,13 +250,20 @@ for i in range(n):
 source ~/emsdk/emsdk_env.sh
 src/platform/web/build.sh <TR1 게임 폴더> <TR2 게임 폴더>
 cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
+
+# 세 게임 모두: serve.py를 빌드 결과 옆에 두고 실행
+cp src/platform/web/serve.py src/platform/web/out/
+python3 src/platform/web/out/serve.py --tr1 <폴더> --tr2 <폴더> --tr3 <폴더> --port 8765
 ```
 
 - 주소: `http://127.0.0.1:8765/`, 레벨 지정은 `?level=level/2/WALL.TR2`처럼 줍니다. 빌드 스크립트가 데이터 파일을 대문자 이름으로 `out/level/N`, `out/audio/N`에 링크합니다.
 - 웹은 파일을 비동기로 내려받아 메모리 파일 시스템에 넣습니다. **동기 `Stream`으로 여는 파일은 미리 내려받지 않으면 없는 것으로 처리됩니다.** 첫 레벨은 내려받은 뒤에 `Game::init`을 부르도록 했고, 텍스처 팩과 라라 얼굴 텍스처는 이 이유로 웹에서 적용되지 않습니다.
-- **게임 폴더 열기**: 페이지의 Open Game Folder는 고른 폴더의 파일을 `build.sh`의 링크와 같은 이름(`level/N/대문자이름`, `audio/N/MAIN.SFX`, `audio/N/*.ogg`, `music/TrackNN.ogg` → `audio/N/track_NN.ogg`)으로 IndexedDB `openlara-data`에 넣고 페이지를 다시 엽니다. 없는 파일을 열 때(`osDownload`) 이 저장소를 먼저 보고(`olReadLocal` → `local_file_read`), 없으면 캐시(`db`)와 서버를 봅니다. TR1이 없고 TR2만 있으면 TR2 타이틀로 시작합니다(판별은 `DATA` 폴더의 `.TR2`/`.PHD` 파일).
+- **게임 폴더 열기**: 페이지의 Open Game Folder는 고른 폴더의 파일을 `build.sh`의 링크와 같은 이름(`level/N/대문자이름`, `audio/N/MAIN.SFX`, `audio/N/*.ogg`, `music/TrackNN.ogg` → `audio/N/track_NN.ogg`)으로 IndexedDB `openlara-data`에 넣고 페이지를 다시 엽니다. 없는 파일을 열 때(`osDownload`) 이 저장소를 먼저 보고(`olReadLocal` → `local_file_read`), 없으면 캐시(`db`)와 서버를 봅니다. 가진 게임 중 첫 번째(TR1, TR2, TR3 순)의 타이틀로 시작합니다. 게임은 `DATA` 폴더의 파일로 판별합니다: `.PHD`는 TR1, `.TR2`는 TR2, 그중 `JUNGLE`, `CRASH`, `RAPIDS`가 있으면 TR3.
+- **웹의 TR3**: 음악은 `audio/cdaudio.wad` 한 파일이며, 맨 앞에 트랙 번호 순서로 268바이트 항목(이름 260, 크기, 위치)의 표가 있습니다. 페이지는 파일을 보관할 때 `audio/3/track_NN.wav`로 잘라 넣고(`wadTracks`), `serve.py`는 요청받은 트랙만 읽어 보냅니다(`wad_track`). `cuts/*.TR2`는 `level/3/`으로, `pix/*.BMP`는 게임이 찾는 `.PNG` 이름으로 보냅니다(`Texture::LoadDATA`는 내용으로 형식을 판별). `build.sh`는 TR3 데이터를 링크하지 않습니다.
+- **웹의 세이브**: IndexedDB `db`에 저장합니다. TR1과 TR2는 처음부터 같은 이름(`savegame*.dat`)을 함께 쓰고, TR3는 `tr3/` 아래에 따로 둡니다(`main.cpp`의 `getSlotKey`, 페이지가 시작하는 레벨로 구분).
+- 페이지에 릴리즈 이름이 적혀 있으므로(`index.html`의 제목과 맨 아래 줄) 릴리즈마다 고칩니다.
 - 화면 확인은 헤드리스 Chromium(`--headless=new --use-angle=swiftshader`)을 CDP로 몰아 스크린샷을 찍었습니다(`--screenshot` 옵션은 로딩이 끝나기 전에 찍힘).
-- 확인한 것: TR1 타이틀, TR1 첫 레벨, TR2 만리장성 화면. 확인하지 못한 것: 키 입력, 소리와 음악, 세이브, 레벨 전환.
+- 확인한 것: 세 게임의 타이틀, TR1 첫 레벨, TR2 만리장성, TR3 *Jungle*·*Madubu Gorge*·*Area 51*·*Antarctica*와 자막이 나오는 컷씬 하나, TR2·TR3 폴더 가져오기, 키보드로 TR3 새 게임 시작, TR1·TR3 세이브를 새로고침 뒤 다시 읽기. 확인하지 못한 것: 실제로 들리는 소리, 실제 GPU에서의 속도, 레벨을 끝낸 뒤의 전환, Firefox와 Safari.
 
 | 겪은 오류 | 원인과 처리 |
 |---|---|
@@ -325,6 +335,8 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | 점프해서 오를 수 있는 벽을 원작보다 높은 곳에서 잡음 (256, 때로는 512) | 상승이 멈추자마자 벽을 잡고 손을 **위쪽** 격자선으로 끌어올림 | `Lara_TestEdgeCatch`처럼 내려올 때만, 다음 1/30초에 손이 지나는 선을 잡음. 정점에서 4 이내의 선은 원작에서 두 프레임 사이로 지나가므로 `velocity.y > GRAVITY + 1`로 프레임 속도와 무관하게 건너뜀 | `07dfd9b` |
 | 턱에 매달린 라라가 완만한 경사 쪽으로 이동하지 못함 (TR3 *Madubu Gorge*, (68507, -21805, 39012), 왼쪽) | 벽 방향 경사를 라라 각도의 `cosf`/`sinf`로 계산함. 벽 방향 `1`, 벽 쪽 `-3`인 경사가 `1.0000002`로 나와 기준 `1.0`을 넘음. 보는 방향에 따라 달라짐 | 정수에 대한 기준이라도 실수로 계산한 값과 비교하면 정수 위가 아니라 사이에 둘 것(`1.5`). 세 게임의 레벨에서 이동 거리가 늘어나기만 함 | `0a383f0` |
 | 열린 문의 문간에서 저장한 게임을 불러오면 라라가 하늘에서 떨어져 죽음 (TR3, 문 33번, (56562, -1024, 67418)) | 문은 닫힌 채로 만들어지며 문간 칸을 벽으로 바꿈. 불러올 때 문의 상태는 복원되지만 칸은 문의 첫 갱신 때에야 풀림. 먼저 갱신된 라라가 벽의 바닥 높이(-32512)로 옮겨졌다가 문이 칸을 풀면 거기서 떨어짐. TR1·TR2는 박스가 없는 칸이면 라라를 되돌려 놓지만, TR3는 가파른 비탈에도 박스가 없어 되돌리지 않음 | `Door::setSaveData()`가 복원된 상태에 맞춰 칸을 바로 열거나 막음. 원작은 물체를 모두 갱신한 뒤 라라를 갱신함. 모든 문을 열린 상태로 불러오고 라라를 문간에 둔 시험: TR3 455곳 모두 튕겨 올라감 → 문 때문인 경우 0(1곳은 불러오기와 무관하게 비탈에서 내려섬), TR1 344곳과 TR2 464곳은 전후 모두 없음. 열리고 닫히는 동안 7프레임마다 저장한 문도 저장 당시 상태로 돌아옴(일부는 전환 순간 한 프레임 차이) | `0f6d49e` |
+| 라라가 사다리 중간에서 멈춤 (TR3 *High Security Compound*, 92번 방) | `getFloor()`가 벽 섹터의 바닥 데이터에 있는 기울기를 `NO_FLOOR`에 더해, 손 위의 벽이 올라설 공간 없는 턱으로 보임 | 벽에는 기울기가 있어도 바닥이 없음. 가장 아래 섹터가 `NO_FLOOR`이면 `Lara::getClimbFloor()`가 `CLIMB_NO_HEIGHT`를 반환. 원작과 같고, 천장 검사는 이미 그렇게 하고 있었음 | `f438b64` |
+| 낮은 통로에서 웅크린 라라가 머리 위로 올라간 문에 밀려남 (TR3 *Area 51*, 12번 방) | 문과의 충돌을 서 있는 키로 검사함 | 웅크리거나 기는 동안(`isCrouchState()`, `LARA_HEIGHT_DUCK`) 머리 위의 것은 건너뜀 | `ba09263` |
 
 ### 8.3 상태·애니메이션·트리거
 
@@ -350,7 +362,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | TR3: 카약에서 저장하면 불러온 뒤 라라가 익사 | 탑승 상태를 저장하지 않아 카약 자리에 서 있는 상태로 놓임 | 라라 저장 데이터의 `spec.kayak`에 엔티티 번호 + 1을 저장(이전 세이브는 0)하고 속도 칸에 카약의 속도·낙하·회전을 저장. 모든 아이템을 읽은 뒤 `Lara::restoreKayak`이 다시 태움. 다른 탈것은 불러오면 여전히 그 자리에 서 있음 | - |
 | TR3: 가시는 카약에 피해가 없고 고드름은 즉사 수준이며 악어가 카약의 라라를 묾 | 함정이 라라가 그 자리에 서 있는 것처럼 검사함. 원작은 `KayakToBaddieCollision`만 적용 | 카약에서는 `touchLara`가 아무것도 찾지 않고(`inKayak`), `Kayak::hitTraps`가 선체 상자와 그 둘레 256으로 틱마다 5를 깎음. `Alligator`는 닿았을 때만 한 번 물 때마다 한 번 피해를 주고, 탈것에 탄 라라는 물지 않음 | - |
 | TR3: 트리거 전까지 숨어 있어야 할 크리스탈과 가시가 처음부터 있음 | 생성자가 부르는 `activate()`가 `flags.invisible`을 지움 | 플래그를 되돌리고, 비트가 모두 켜지면 `update`가 나타나게 함(`flags.unused`: 크리스탈이 이미 나타남) | - |
-| TR3 *Madubu Gorge*: `KILL_ALL_TRIGGERS`가 아무 일도 안 함 | 빈 객체였음 | `KillAllTriggers`: 활성화된 적은 없애고 폭포, 불길, 칼날, 다트 발사기는 끔. `RAPIDS`에만 적용. `SHORE`, `TEMPLE`, `TRIBOSS`에도 있으나 원작은 활성 아이템을 모두 없애므로 시험 전까지 적용하지 않음 | - |
+| TR3 *Madubu Gorge*: `KILL_ALL_TRIGGERS`가 아무 일도 안 함 | 빈 객체였음 | `KillAllTriggers`: 활성화된 적은 없애고 폭포, 불길, 칼날, 다트 발사기는 끔. `RAPIDS`와 `TRIBOSS`에만 적용(`TRIBOSS`에서는 지진도 끝냄). `SHORE`, `TEMPLE`에도 있으나 원작은 활성 아이템을 모두 없애므로 시험 전까지 적용하지 않음 | - |
 | TR3: 보너스 레벨 `STPAUL`로 이어지지 않고, 그 레벨을 끝내면 게임이 멈춤 | `loadNextLevel()`이 마지막 레벨 `CHAMBER`에서 항상 타이틀로, `STPAUL`에서는 `level.id + 1`인 TR4 타이틀로 넘어감. 끝낸 레벨의 비밀도 남지 않았음: `saveGame(..., updateStats)`가 레벨 번호만 기록 | `isBonusLevelOpen()`이 레벨 시작 슬롯들의 비밀을 합산하며, 원작(`GameStats`)처럼 하나까지는 놓쳐도 됨. `STPAUL`은 타이틀로 감. 레벨 시작은 슬롯의 통계를 읽지 않으므로 다시 플레이할 때 되살아나지 않고, 레벨을 끝내면 새 값으로 바뀜. 하네스로 전체 레벨을 이어서 실행: 비밀 60개와 59개는 `STPAUL`, 58개는 타이틀로 가며 게임을 다시 켜도 같음 | `5a0cb50` |
 | TR3 *Thames Wharf*: 물속 통로의 프로펠러(`--pos=76,26088,-568,54585`)가 느려지지 않음 | 앞쪽 통로(76번 방)의 일회성 트리거가 끄는 구조. 원작 `PropellerControl`은 `IFL_INVISIBLE`이 있으면 끄는데, 그 이름은 원작에서 일회성 플래그를 뜻함. `TR3Fan`은 다른 플래그인 `flags.invisible`을 검사 | TR2의 `TrapPropeller`처럼 `flags.once`를 검사. 꺼진 뒤에도 이 둘은 3/8 속도로 계속 돌지만(상태 1의 애니메이션이 반복됨) 해가 없고, `TOWER`와 `CHAMBER`의 것은 완전히 멈춤 | `b932791` |
 | TR3 *Thames Wharf*: 청소 로봇과 옮기는 중인 블록이 서로 통과함 | 움직이는 블록은 자기 자리의 바닥을 낮추므로 로봇에게 빈 칸으로 보임. 원작은 블록과 로봇이 쓰는 칸을 `FLOOR_INFO::stopper`로 표시함 | `Controller::isTaken()`이 블록과 로봇이 쓰는 칸(`isTaking`)을 위치로 판단하므로 따로 저장할 것이 없음. `Block::doMove()`와 `CleanerRobot::isFree()`가 이를 검사 | `ca7027e` |
@@ -401,6 +413,11 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | 불이 바닥 너머나 라라 머리 위 멀리서 피해를 줌 (TR3 *Coastal Village* 선반 아래 바닥 불) | 라라 몸 상자에 구(또는 솟는 불꽃)를 충돌 검사 | 모든 불이 `Controller::nearPoint`(원작 `Lara_IsNearItem`) 사용: 가로 거리, 그리고 불이 라라 상자 위끝~발밑 100 사이. 피해·점화는 원작 수치로 프레임 단위(TRX `flame.c`, `missile.c`, `ember.c`) | |
 | TR2 열쇠가 구멍 옆으로 어긋나 보임 (*Wreck of the Maria Doria*, 아래로 58, 벽 앞으로 95) | `KeyItemInv::updatePose()`는 관절 계산이 끝났다는 표시로 `Core::stats.frame`을 적는데, `2fe0167`부터 `updateJoints()`는 `Core::stats.frameIndex`를 비교함. 그래서 다시 계산하며 인벤토리 모델의 프레임이 더해짐 | `jointsFrame`에 `stats.frameIndex`를 적음. `joints`를 직접 채우는 코드는 모두 이래야 함. 열쇠 모델이 있는 TR2 구멍 30곳이 모두 어긋났고, 지금은 `initPose()`의 위치와 일치 | `b86d448` |
 | TR3 급류와 폭포가 갈라진 돌처럼 보이고 면을 따라 검은 점선이 생김 | 노멀맵(표면 요철)은 텍스처에서 만들어짐. 물의 어두운 줄무늬가 홈이 되고, 텍스처 가장자리에서 요철이 두드러짐 | `renderRoomGeometry`가 TR3의 애니메이션 면을 요철 0으로 그림. TR1·TR2는 그대로 | `2904aa7` |
+| TR3 *Area 51*, *High Security Compound*의 보안 레이저가 보이지 않은 채 피해를 줌 | 스프라이트 엔티티라 `render`가 호출되지 않았고, 광선은 벽 앞의 마지막 온전한 걸음에서 끝남 | 레벨이 아이템과 따로 `SecurityLaser::renderBeams()`를 부름(가산, `transp` 2). `traceBeamEnd()`는 걸음을 절반씩 줄여 벽까지 닿으며 피해 판정에도 쓰임. 일부는 편집기 표시용 검은 화살표 모델이 있어 `render`는 비워 둠. 트리거의 시간이 광선 수이므로 `--activate`로는 하나만 나옴 | `51a414f` |
+| TR3 박쥐 떼(*Madubu Gorge*, *Aldwych*, *All Hallows*)가 보이지 않음 | 출현 지점에 모델이 없어 `renderEntity`가 건너뜀. 나는 속도도 4배 빨랐음 | 레벨이 `BatSwarm::renderBats()`를 부름(`transp` 1): `MISC_SPRITES` 12번 스프라이트로 몸통과 퍼덕이는 날개 둘. 30Hz 틱으로 움직이고 그 사이를 보간하며, 틱마다 `speed`의 4분의 1만큼 이동. 모델도 스프라이트도 없는 객체는 레벨이 직접 그려야 함 | `cae8f05` |
+| TR3 *Aldwych*: 잠수부가 공중에 떠 있음 | 이 레벨의 `TR3_FAN`은 단 위에 앉은 잠수부로, 팬이 "느려질" 때 뛰어내림. 애니메이션이 공중에서 끝남 | `TR3Fan::hideDiver()`가 마지막 프레임에 숨김. 이전에 저장한 게임을 위해 `setSaveData()`에서도 호출 | `534f25c` |
+| TR3 *City*: 소피아가 최후의 고리가 끝나기 전에 사라지고, 레벨에 자리표시 모델이 서 있음 | 죽음 애니메이션의 제거 명령이 바로 실행됨. `ELECTRIC_FILER`에는 자리표시 모델이 있음 | `BossTR3::deactivate()`가 `exploded` 전에는 그 명령을 무시하고, 끝나면 고리·구체·광선을 지움(`onExploded()`). `ELECTRIC_FILER`는 `isDummy`에 추가 | `c698f1c` |
+| TR3 수중 추진기: 거품과 물안개가 너무 크고 물속에서 산소가 다시 참 | 거품을 스프라이트 원래 크기로 그림. 탈것에 타면 모두 산소를 채웠음 | `Bubble::render()`가 6~12에서 4.2초 동안 3.5배로 키움(TR3만), 물안개는 절반 크기. `HYDRO_PROPELLER`에서는 산소를 채우지 않고, 탈것에서는 무기와 조명탄을 쓸 수 없음(`inVehicle()`) | `56f4d7e` |
 
 ### 8.4 AI
 
@@ -424,7 +441,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 
 **문제 사례.** TR3 Crash Site, 물 방 52의 (45475, 1792, 71339)에 있는 랩터. 경로는 +z 방향 물가로 나갑니다. 앞 칸은 방 52에서는 벽(`NO_BOX`)이지만, 위쪽 방 50에는 한 걸음 높이 이내의 바닥이 있고 그 박스 660은 라라와 같은 zone입니다. 랩터는 매 프레임 섹터 경계에서 반지름만큼 되밀렸습니다.
 
-**이전 수정으로 해결되지 않은 이유.** `bodyBox()`(`666a90f`, `eecc1c5`)는 적이 *지금 있는* zone을 바로잡은 것이고, *가려는* 칸의 검사는 그대로였습니다. 우회 로직(`Enemy::detours`, TR3 브랜치)은 작동했지만 새 경로도 대부분 같은 물가를 지났습니다.
+**이전 수정으로 해결되지 않은 이유.** `bodyBox()`(`666a90f`, `eecc1c5`)는 적이 *지금 있는* zone을 바로잡은 것이고, *가려는* 칸의 검사는 그대로였습니다. 우회 로직(`Enemy::detours`, TR3 전용)은 작동했지만 새 경로도 대부분 같은 물가를 지났습니다.
 
 | 방법 | 결과 | 결정 |
 | :--- | :--- | :--- |
@@ -536,7 +553,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 | **방 정점** | `TYPE_ROOM` (`aLight` → `vLightMap`) | 반전 13비트 `0..0x1FFF`(`0`=최대 밝기) → `255 - (l >> 5)` | 15비트 RGB555 (`Color16`, `0..31` → `0..255`) |
 | **정적 메쉬** (방에 베이크) | `TYPE_ROOM` (`aLight` 사용, `uAmbient` 미사용) | 반전 `0..0x1FFF` + 정점별 내부 음영 가감 `clamp(l + ((4096 - shade) >> 5), 0, 255)` (`shades` 범위 `2048..6137`, 중심 `4096`) | 15비트 RGB555 `m.color` × 정점별 내부 음영 곱셈 `(l * (8192 - shade)) >> 13` (`shades` 전 범위 `0..8191`) |
 | **동적 엔티티** (`e.intensity == -1`) | `TYPE_ENTITY` (`aColor`, `uAmbient[6]`, `uLightColor[0..3]`; `aLight` 미사용) | `Controller::updateLights()` → `intensityf(room.ambient)` + `AmbientCache` 큐브(문·블럭·픽업은 균일 `uMaterial.y`) + 점광원 | 동일 (`room.ambient` + `AmbientCache`/균일 앰비언트 + 점광원) |
-| **고정 조명 엔티티** (`e.intensity != -1`) | `TYPE_ENTITY` (문·블럭은 균일 `uAmbient = uMaterial.y`) | `intensityf(e.intensity)` (`0..0x1FFF` 반전) | `Controller`에서 15비트 RGB555 `(r+g+b) / (3 * 31)` 계산 후 `mesh.internalLight`일 때 평균 내부 음영 `(8192 - shade) / 8192` 곱셈 |
+| **고정 조명 엔티티** (`e.intensity != -1`) | `TYPE_ENTITY` (문·블럭은 균일 `uAmbient = uMaterial.y`) | `intensityf(e.intensity)` (`0..0x1FFF` 반전) | 15비트 BGR555(아래 5비트가 빨강)를 채널마다 `/ 31`로 바꿔 `Controller::fixedColor`에 색으로 보관(`intensity`는 그 평균)하고 `ambient`의 모든 면에 넣음. `mesh.internalLight`일 때 평균 내부 음영 `(8192 - shade) / 8192` 곱셈 |
 
 - **정점별 내부 음영 (`nCount < 0`, `TR::Mesh::internalLight`)**:
   - `initMesh()`가 정점별 내부 음영(`0..8191`, `0`=가장 밝음, `8191`=가장 어두움)을 `v.coord.w`에 저장하고 `mesh.internalLight = (nCount < 0)` 플래그를 기록합니다. `buildMesh()`가 공유 `TR::Mesh`의 `v.normal.w`를 `f.triangle ? 1 : 0`으로 제자리 덮어쓰므로 `v.normal.w == 0`으로 판별하면 안 됩니다. 영벡터 법선은 `RECALC_ZERO_NORMALS`에서 면 법선으로 복원됩니다.
@@ -598,7 +615,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
 - [ ] 세이브·로드 후에도 상태가 맞다 (탑승·진행 중 상태 포함)
 - [ ] 같은 세이브에서 켠/끈 비교로 효과를 확인했다
 - [ ] `DEBUG_TMP`를 지웠고 세이브 파일이 그대로다
-- [ ] Windows 실행 파일(PDB 포함)과 Linux 바이너리를 빌드해 TR1·TR2 폴더에 배포했다
+- [ ] Windows 실행 파일(PDB 포함)과 Linux 바이너리를 빌드해 TR1·TR2·TR3 폴더에 배포했다
 - [ ] 커밋은 논리 단위, 메시지는 영어로 원인과 원작 근거 기록
 
 ---
@@ -728,6 +745,7 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
   * **TR1·TR2 (`overlapsEnemy`)**: 이동 중인 적이 같은 방의 다른 이동 중인 적과 3D `radius` 이내로 겹치면 밀어내지 않고 해당 프레임 이동을 취소합니다. 엔티티 번호가 더 큰 적만 검사해(원작 `M_GetBaddieOverlap`은 방 목록에서 자기보다 앞선 아이템만 검사하고, 목록은 레벨의 아이템을 나중 것부터 담음) 겹친 두 적 중 하나만 기다리고 다른 하나는 움직입니다. **TR3**는 기존 밀어내기(`collideEnemies`)를 유지합니다.
   * **밀림 전 접촉 마스크 (`touchBits` / `touching()`)**: 라라가 밀려나기 전에 접촉 비트를 적에게 기록해 근접 공격 판정 누락을 방지합니다.
   * **매복 숨김 (`hideAmbush`)**: TR2+ 미발동 적은 생성 및 로드 시 비가시화되며 활성화 시 나타납니다(`XianWarrior` 석상과 `Bartoli`는 초기 가시 유지).
+  * **깊은 물 (TR2+)**: 헤엄치지 않는 적(`isWaterCreature()`가 아닌 적)은 발에서 512 위 지점이 물 방에 들어가면 죽고 지닌 아이템을 떨어뜨립니다(원작과 같음). TR1에서는 익사하지 않습니다(`VER_TR1` 제외). 나는 적은 물과 늪 위에서 256만큼 떠오릅니다.
   * **진영 전투 및 아이템 드롭**: `Mercenary 1/2`와 `Monk 1/2`는 `nearestOf()`로 상호 교전합니다(적 간 총격 피해 `1/10`; 수도승은 라라에게 10 초과 피해·사망·수면 중 피격 시 전역 `alliesHostile` 전환). TR2+ 적과 동일한 `(room, x, y, z)`에 놓인 픽업(`Moray` 제외)은 `carried[]`에 숨겨졌다가 사망 시(드래곤은 단검 추출 시) 바닥에 드롭됩니다.
   * **TR2 총격 (`Human::doShot`)**: 사격선상의 `WINDOW_1`을 깨고 원작 거리·횡이동 기반 명중 확률(`shotHitTR2`, 최대 8블록)을 계산합니다.
 * **게임별 적 구현**:
@@ -799,10 +817,14 @@ cd src/platform/web/out && python3 -m http.server 8765 --bind 127.0.0.1
   * 용암 바닥 방(`room.lava`)은 물 셰이더·코스틱·수중 색조에서 제외되며, 물 품질 `HIGH`(OpenGL·WebGL)에서 FBM 흐름·껍질·발광 균열·터지는 거품을 그립니다. 용암 분출기는 식어가는 방울·잔상·불티·깜빡이는 주황빛을 생성하고, 용암 안 카메라에는 짙은 붉은 오버레이(`renderLavaTint`)를 덮습니다.
   * 불타는 라라와 불꽃 함정은 절차적 FBM 빌보드 불꽃과 상승 불씨·연기를 렌더링합니다(하위 품질에서는 원본 스프라이트 폴백). TR2의 고정 불(`TRAP_FLAME_EMITTER`: 횃대와 불 함정)은 `Flame::scale`(`FLAME_FIXED_SCALE`, `0.5`)로 밑부분을 기준 삼아 절반 크기로 그립니다. 피해 거리(`FLAME_NEAR` 등)와 빛은 크기와 무관합니다.
   * 물 셰이더에 파도·보트 항적 거품(`calcFoam`)과 방 경계 파도 감쇠(`calcEdgeFade`)를 추가했습니다.
+  * **탁한 물**: 위에서 볼 때 수면 아래 그림에 그 밝기를 따르는 물색을 `0.48`만큼 섞고, 파도의 반짝임은 없앴습니다(`water.glsl`).
+  * **커스틱 (`compose.glsl`)**: 수면에서 깊어질수록 `exp(-깊이 * WATER_CAUSTICS_DIST)`(기준 거리 2블록)로, 또 그곳의 밝기(`min(1, 2 * 휘도)`)만큼 약해져 어두운 바닥에는 나오지 않습니다. 세기는 여기서 줄이고 커스틱 텍스처는 건드리지 않습니다. 텍스처 값을 제한했을 때는 무늬가 사라졌습니다.
+  * **물가의 삼각형 (TR3)**: 비탈진 물가의 마른 섹터에 있는 물 삼각형은 방 메쉬에서 빼고, `WaterCache`의 마스크가 그 섹터까지 덮습니다(`hasDryShoreWater`). 그래서 이음새 없는 한 수면이 됩니다.
 * **TR3 그래픽 효과** (시행착오와 수치는 8.3·8.6절):
   * **폭포와 카약의 물 (`water_fx.h`, `WaterFX`)**: 원작의 물안개·물살·착수 물보라. 양은 물 품질을 따릅니다(낮음은 절반 안팎, 중간은 원작, 높음은 피어오르는 물보라 추가).
   * **급류와 떨어지는 물 (`rapids_mist.h`, `WATER_MIST`)**: 물 품질 `HIGH`에서 *Madubu Gorge*의 물 텍스처를 셰이더 물살(`rapidsWater`)과 물줄기(`fallWater`)로 덮습니다. 웅덩이에 닿는 폭포는 `addPoolCrests`가 물보라를, `updateDrops`가 수면 시뮬레이션의 물결을 만듭니다.
-  * **비와 눈 (`weather.h`)**: 야외 방에서만 내리고 *날씨*(`effects.weather`) 옵션으로 끕니다. 비는 *Jungle*, *The River Ganges*, *Madubu Gorge*, *Thames Wharf*, *City*, 눈은 *Antarctica*, *Meteorite Cavern*.
+  * **아이템 없는 폭포 (`pool_falls.h`, `PoolFalls`)**: 애니메이션 면으로만 된 폭포가 웅덩이에 닿는 곳에 `WATERFALL` 아이템과 같은 물안개와 물결을 만듭니다. 낮은 폭포는 옅게, 10블록 안의 가까운 8개까지입니다. 원작에 없는 효과라 물 품질 `HIGH`에서만 나옵니다. 1블록 안에 아이템이 있으면 그 트리거에, *Madubu Gorge*는 `RapidsMist`에 맡깁니다.
+  * **비와 눈 (`weather.h`)**: 야외 방에서만 내리고 *날씨*(`effects.weather`) 옵션으로 끕니다. 비는 *Jungle*, *The River Ganges*, *Madubu Gorge*, *Thames Wharf*, *City*, 눈은 *Antarctica*, *Meteorite Cavern*. 카메라 가까이에서 물에 떨어진 빗방울은 수면 시뮬레이션에 작은 물결을 만듭니다(`WaterCache::addDrop`).
   * **하늘 (`TR::getSkyParams`)**: 조명 품질 `HIGH`에서 원본 하늘 위에 레벨별 구름과 해(`SKY_CLOUDS`)를 그립니다.
   * **조명과 전기**: 도는 비상등·깜박이는 전등·맥동하는 빛(`DynamicLight`), 전기 바닥과 울타리의 감전(`electric_fx.h`), 푸나의 띠 모양 번개.
 * **시각 보강 및 안정성**:
