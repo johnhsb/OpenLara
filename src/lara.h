@@ -6290,10 +6290,10 @@ struct Lara : Character {
         return false;
     }
 
-    // the way on all fours is free: a step of up to 127 up and 255 down, 400 of height
+    // the way on all fours is free: a step of up to 127 up and 255 down, 400 of height, no steep slope
     bool testCrawl(bool back) {
         vec3 p = pos;
-        collision = Collision(this, getRoomIndex(), p, vec3(0.0f), vec3(0.0f), LARA_RADIUS * 1.1f, angle.y + (back ? PI : 0.0f), 0, LARA_HEIGHT_DUCK, LARA_CRAWL_ASCENT, LARA_CRAWL_DESCENT);
+        collision = Collision(this, getRoomIndex(), p, vec3(0.0f), vec3(0.0f), LARA_RADIUS * 1.1f, angle.y + (back ? PI : 0.0f), 0, LARA_HEIGHT_DUCK, LARA_CRAWL_ASCENT, LARA_CRAWL_DESCENT, vec2(0.0f), false, true, Collision::NO_CEILING_LIMIT, true);
         return collision.side != Collision::FRONT;
     }
 
@@ -8459,10 +8459,13 @@ struct Lara : Character {
         vec2 slantAxis = standHang ? vec2(cosf(angle.y), -sinf(angle.y)) : vec2(0.0f);
     // wading, a steep slope going up ahead is a wall (as in the original): she does not walk up it out of the water
     // to slide back into it over and over
+    // on all fours it is a wall too, and one going down a pit: she would slide, as high as she stands, and under a low
+    // ceiling she was stuck there for good (Area 51, room 132)
+        bool crawls = stand == STAND_GROUND && isCrawlState();
     // jumping up she drifts ahead, a ceiling ahead lower than her head stops her (bad_ceiling of the original). Under a wall
     // open at its foot she went on into the wall and came out on the floor of the room at its top (The Great Wall, room 83)
         int maxCeiling = (stand == STAND_AIR && state == STATE_UP_JUMP) ? LARA_JUMP_CEILING : int(Collision::NO_CEILING_LIMIT);
-        collision = Collision(this, room, pos, offset, vel, radius, angleExt, minHeight, maxHeight, maxAscent, maxDescent, slantAxis, standHang, stand == STAND_WADE, maxCeiling);
+        collision = Collision(this, room, pos, offset, vel, radius, angleExt, minHeight, maxHeight, maxAscent, maxDescent, slantAxis, standHang, stand == STAND_WADE || crawls, maxCeiling, crawls);
 
         if (stand == STAND_UNDERWATER)
             keepOverFloor(opos);
