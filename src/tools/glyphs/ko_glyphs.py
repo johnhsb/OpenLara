@@ -5,15 +5,17 @@
 # glyph sequences, and updates src/lang/glyph_ko.bmp and src/lang/glyph_ko.h.
 # Unlike main.cpp the glyph order is kept stable (src/lang/glyph_ko.txt): the
 # glyphs already in the bitmap stay where they are, new ones are appended and
-# rendered with the font given (Malgun Gothic matches the existing ones).
+# rendered with the font given. It has to be Malgun Gothic Regular (malgun.ttf of
+# Windows) as the existing ones, those of another font come out smaller beside them.
 #
-# usage: python3 ko_glyphs.py <lang dir> <font.ttf>
+# usage: python3 ko_glyphs.py <lang dir> <malgun.ttf>
 # requires Pillow
 
 import os, re, struct, sys
 from PIL import Image, ImageDraw, ImageFont
 
 GLYPH_SIZE = 16
+FONT_NAME  = ('Malgun Gothic', 'Regular')
 
 def glyph_code(i):
     # same as main.cpp, decoded by UI::getWideCharGlyph
@@ -42,6 +44,12 @@ def load_order(path, block, old_text):
     for c, code in zip(chars, codes):
         order[decode[code]] = c
     return [order.get(i, '\0') for i in range(max(order) + 1)]
+
+def load_font(path):
+    font = ImageFont.truetype(path, GLYPH_SIZE)
+    if font.getname() != FONT_NAME:
+        sys.exit('%s is %s, the glyphs are made with %s (malgun.ttf): nothing is changed' % (path, ' '.join(map(str, font.getname())), ' '.join(FONT_NAME)))
+    return font
 
 def render(font, ch):
     im = Image.new('L', (GLYPH_SIZE, GLYPH_SIZE), 0)
@@ -108,12 +116,14 @@ def bin2c(data, name):
 
 def main():
     if len(sys.argv) != 3:
-        sys.exit('usage: ko_glyphs.py <lang dir> <font.ttf>')
+        sys.exit('usage: ko_glyphs.py <lang dir> <malgun.ttf>')
     lang_dir, font_path = sys.argv[1], sys.argv[2]
     src_path   = os.path.join(lang_dir, 'ko.h')
     order_path = os.path.join(lang_dir, 'glyph_ko.txt')
     bmp_path   = os.path.join(lang_dir, 'glyph_ko.bmp')
     hdr_path   = os.path.join(lang_dir, 'glyph_ko.h')
+
+    font = load_font(font_path) # before anything is written
 
     raw  = open(src_path, 'rb').read()
     bom  = raw.startswith(b'\xef\xbb\xbf')
@@ -135,7 +145,6 @@ def main():
 
     # glyphs bitmap, 16 x 16 cells, 16 glyphs per row
     old = Image.open(bmp_path).convert('L') if os.path.exists(bmp_path) else None
-    font = ImageFont.truetype(font_path, GLYPH_SIZE)
     rows = (len(order) + 15) // 16
     bmp = Image.new('L', (256, max(rows, 1) * GLYPH_SIZE), 0)
     widths = []
