@@ -190,7 +190,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 ## 6. Korean Localization
 
 - Korean and English subtitles with audio sync for TR2 cutscenes 1–3
-- Browser-based waveform subtitle sync editor (`src/tools/subtitles/`) and cross-platform Python Korean glyph generator (`src/tools/glyphs/ko_glyphs.py`, 719 glyphs)
+- Browser-based waveform subtitle sync editor (`src/tools/subtitles/`) and cross-platform Python Korean glyph generator (`src/tools/glyphs/ko_glyphs.py`, 719 glyphs, all in one font: 51 of them were smaller than the rest)
 
 ---
 
