@@ -2570,15 +2570,25 @@ struct SecurityLaser : Controller {
         }
     }
 
+    // a beam goes on along the floor at its very height, only under it it ends (zLOS and xLOS of the original): some
+    // of them lie on the floor, or on the one of a step they meet, as the two of room 75 of Area 51
+    bool isBeamBlocked(int16 &room, const vec3 &p) {
+        TR::Room::Sector *sector = level->getSector(room, p);
+        const TR::Room::Info &info = level->rooms[room].info;
+        if (p.y < info.yTop || p.y > info.yBottom)
+            return true;
+        return p.y > level->getFloor(sector, p) || p.y < level->getCeiling(sector, p);
+    }
+
     // to the wall, not to the last whole step before it
     vec3 traceBeamEnd(const vec3 &start, const vec3 &stepDir, int16 &room) {
         vec3  cur  = start;
         float step = 128.0f;
         room = getRoomIndex();
-        for (int s = 0; s < 128 && step >= 4.0f; s++) {
+        for (int s = 0; s < 136 && step >= 4.0f; s++) { // up to 33 * 511 as the original
             int16 r    = room;
             vec3  next = cur + stepDir * step;
-            if (level->isBlocked(r, next))
+            if (isBeamBlocked(r, next))
                 step *= 0.5f;
             else {
                 cur  = next;
@@ -2586,6 +2596,38 @@ struct SecurityLaser : Controller {
             }
         }
         return cur;
+    }
+
+    // the beam from s to e, true if it goes through Lara: it ends at her then. As LaraOnLOS of the original it has no
+    // width, and one at the floor does not touch her as long as her feet are above it
+    bool getBeam(int index, vec3 &s, vec3 &e, int16 &room) {
+        vec3 off     = getBeamOffset();
+        vec3 stepDir = -off.normal();
+        s = pos + off - vec3(0.0f, float(index) * 256.0f, 0.0f);
+        e = traceBeamEnd(s, stepDir, room);
+
+        Controller *lara = game->getLara(pos);
+        if (!lara)
+            return false;
+
+        Box box = lara->getBoundingBoxLocal();
+        if (angleQuadrant(lara->angle.y, 0.25f) & 1) { // the sides of the box are swapped as she turns, not rotated
+            swap(box.min.x, box.min.z);
+            swap(box.max.x, box.max.z);
+        }
+        box.min += lara->pos;
+        box.max += lara->pos;
+
+        if (s.y <= box.min.y || s.y >= box.max.y ||
+            max(s.x, e.x) < box.min.x || min(s.x, e.x) > box.max.x ||
+            max(s.z, e.z) < box.min.z || min(s.z, e.z) > box.max.z)
+            return false;
+
+        if (stepDir.x != 0.0f)
+            e.x = clamp(lara->pos.x, min(s.x, e.x), max(s.x, e.x));
+        else
+            e.z = clamp(lara->pos.z, min(s.z, e.z), max(s.z, e.z));
+        return true;
     }
 
     void updateShades() {
@@ -2622,21 +2664,12 @@ struct SecurityLaser : Controller {
         if (!lara || lara->health <= 0.0f)
             return;
 
-        vec3 off     = getBeamOffset();
-        vec3 stepDir = -off.normal();
-        Box  lbox    = lara->getBoundingBox();
         bool hitLara = false;
 
         for (int b = 0; b < beamCount; b++) {
-            vec3 s = pos + off - vec3(0.0f, float(b) * 256.0f, 0.0f);
+            vec3  s, e;
             int16 room;
-            vec3 e = traceBeamEnd(s, stepDir, room);
-
-            vec3 bmin(min(s.x, e.x) - 24.0f, min(s.y, e.y) - 24.0f, min(s.z, e.z) - 24.0f);
-            vec3 bmax(max(s.x, e.x) + 24.0f, max(s.y, e.y) + 24.0f, max(s.z, e.z) + 24.0f);
-            if (lbox.min.x <= bmax.x && lbox.max.x >= bmin.x &&
-                lbox.min.y <= bmax.y && lbox.max.y >= bmin.y &&
-                lbox.min.z <= bmax.z && lbox.max.z >= bmin.z) {
+            if (getBeam(b, s, e, room)) {
                 hitLara = true;
                 TR::Entity::Type t = getEntity().type;
                 if (t == TR::Entity::KILLER_TRIPWIRE) {
@@ -2691,13 +2724,12 @@ struct SecurityLaser : Controller {
         }
         vec3 core = color * 0.8f + vec3(0.25f);
 
-        vec3 off     = getBeamOffset();
-        vec3 stepDir = -off.normal();
+        vec3 stepDir = -getBeamOffset().normal();
 
         for (int b = 0; b < beamCount; b++) {
+            vec3  s, e;
             int16 room;
-            vec3 s = pos + off - vec3(0.0f, float(b) * 256.0f, 0.0f);
-            vec3 e = traceBeamEnd(s, stepDir, room);
+            getBeam(b, s, e, room);
             if (!level->rooms[getRoomIndex()].flags.visible && !level->rooms[room].flags.visible)
                 continue;
 
