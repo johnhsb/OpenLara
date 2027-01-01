@@ -8146,6 +8146,15 @@ struct Lara : Character {
             collisionOffset = vec3(p.x, collisionOffset.y, p.z);
     }
 
+    // the original turns the push of a static mesh round where it takes her into a wall or up a high step (the end of
+    // GetCollisionInfo): down on a crate next to a fence (Antarctica, room 47) she was pushed at the fence every frame,
+    // the wall took all her moves back with the push and she was stuck in the crate for good
+    bool canPushOutTo(const vec3 &p, float height) {
+        TR::Level::FloorInfo info;
+        getFloorInfo(getRoomIndex(), p, info);
+        return info.floor >= p.y - 512.0f && info.ceiling <= p.y - height;
+    }
+
     bool checkCollisions() {
     // check static objects, those of the rooms around her too: on a ledge she may be in the room above the one its fence
     // belongs to
@@ -8167,6 +8176,8 @@ struct Lara : Character {
                 if (!overlapStatic(room.meshes[j], p, height, meshBox)) continue;
             // the next one is tested from where this one leaves her, two at the same place don't push her twice as far
                 vec3 push = meshBox.pushOut2D(box);
+                if (!canPushOutTo(p + push, height))
+                    push = -push;
                 p += push;
                 box.translate(push);
                 collisionOffset += push;
