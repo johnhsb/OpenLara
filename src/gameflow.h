@@ -1111,7 +1111,7 @@ namespace TR {
 
             #ifdef _OS_WEB
                 #ifdef WEB_PC_DATA // the levels of the PC versions served next to the page
-                    strcat(dst, (version & VER_TR2) ? ".TR2" : ".PHD");
+                    strcat(dst, (version & (VER_TR2 | VER_TR3)) ? ".TR2" : ".PHD");
                 #else
                     strcat(dst, ".PSX");
                 #endif

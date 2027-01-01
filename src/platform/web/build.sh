@@ -2,6 +2,7 @@
 # Builds the WebAssembly version into out/ with Emscripten (em++ in the PATH, e.g. after "source ~/emsdk/emsdk_env.sh"),
 # for the levels of the PC versions served next to the page:
 #   ./build.sh [TR1 folder] [TR2 folder]   links the game data into out/ (level/1, audio/1, level/2, audio/2)
+#   or, for Tomb Raider 3 too: cp serve.py out/ && python3 out/serve.py --tr3 <TR3 folder> (its music is in one file)
 #   cd out && python3 -m http.server 8000  then open http://localhost:8000/ (?level=level/2/WALL.TR2 starts a level)
 set -e
 cd "$(dirname "$0")"

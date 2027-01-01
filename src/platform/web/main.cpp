@@ -96,12 +96,22 @@ void osCacheRead(Stream *stream) {
 }
 
 // memory card
+// TR3 keeps its saves apart from the ones of TR1 and TR2, which share their names in the browser since the first version
+bool saveTR3 = false;
+
+const char* getSlotKey(Stream *stream, char *key, int size) {
+    snprintf(key, size, "%s%s", saveTR3 ? "tr3/" : "", stream->name);
+    return key;
+}
+
 void osReadSlot(Stream *stream) {
-    return osCacheRead(stream);
+    char key[64];
+    emscripten_idb_async_load(IDB, getSlotKey(stream, key, sizeof(key)), stream, onCacheLoad, onCacheError);
 }
 
 void osWriteSlot(Stream *stream) {
-    return osCacheWrite(stream);
+    char key[64];
+    emscripten_idb_async_store(IDB, getSlotKey(stream, key, sizeof(key)), stream->data, stream->size, stream, onCacheStore, onCacheError);
 }
 
 JoyKey joyToInputKey(int code) {
@@ -387,6 +397,7 @@ int main() {
         var name = new URLSearchParams(location.search).get('level') || Module.startLevel;
         return name ? stringToNewUTF8(name) : 0;
     });
+    saveTR3 = lvlName && !strncmp(lvlName, "level/3/", 8);
 
 #ifdef WEB_PC_DATA
     new Stream(lvlName ? lvlName : "level/1/TITLE.PHD", startGame);
