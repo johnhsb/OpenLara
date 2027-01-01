@@ -2948,6 +2948,34 @@ struct Area51Rocket : Controller {
         light.off(level, entity);
     }
 
+    // how far the launch is, or a game saved in the middle of it lights the engines anew up in the air
+    virtual bool getSaveData(SaveEntity &data) {
+        Controller::getSaveData(data);
+        if (reqTimer > 0.0f) {
+            memset(&data.extra.ride, 0, sizeof(data.extra.ride));
+            data.extra.ride.value[0] = int32(reqTimer);
+            data.extra.ride.value[1] = int32(blastRad);
+            data.extra.ride.value[2] = int32(fallSpeed);
+            data.extra.ride.value[3] = postLaunch;
+            data.extra.ride.value[4] = strutsReleased;
+            data.extraSize = sizeof(data.extra.ride);
+        }
+        return true;
+    }
+
+    virtual void setSaveData(const SaveEntity &data) {
+        Controller::setSaveData(data);
+        if (data.extraSize == sizeof(data.extra.ride)) {
+            reqTimer       = float(data.extra.ride.value[0]);
+            blastRad       = float(data.extra.ride.value[1]);
+            fallSpeed      = float(data.extra.ride.value[2]);
+            postLaunch     = data.extra.ride.value[3] != 0;
+            strutsReleased = data.extra.ride.value[4] != 0;
+        }
+        if (flags.active == TR::ACTIVE && flags.state != TR::Entity::asActive)
+            flags.invisible = true; // launched in a game saved before it was hidden
+    }
+
     virtual void update() {
         if (flags.active != TR::ACTIVE) {
             light.off(level, entity);
@@ -3006,6 +3034,7 @@ struct Area51Rocket : Controller {
                 reqTimer += 32.0f * dt;
                 if (reqTimer > 16000.0f) {
                     light.off(level, entity);
+                    flags.invisible = true; // it is gone (KillItem of the original), not hanging over the launch pad
                     deactivate();
                     return;
                 }
