@@ -239,6 +239,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 
 - **Monkey swing camera**: Stands as far behind Lara as in the original while she hangs on the ceiling, instead of right at her back
 - **Doors over low passages**: Lara ducks or crawls under a door that has opened upwards. The raised door was tested with her standing height and pushed her out of the passage (*Area 51*, room 12)
+- **Steep slopes on all fours**: Crawling, Lara stops at a steep slope, up or down, as in the original. She went onto it and slid, and in a low passage she was stuck there for good (*Area 51*, room 132)
 - **Cold water**: In the water of *Antarctica* and *RX-Tech Mines* Lara loses her warmth, and her health once it is gone
 - **Drowning in the rapids**: In *Madubu Gorge* the rapids whirl Lara around and drown her as in the original, she caught fire as on lava
 - **Electrocution**: The electric floors of the levels `NEVADA`, `AREA51` and `OFFICE` and the electric fences kill Lara with arcs of electricity and a blue light as in the original (and the sound of it in the levels that have it, as `NEVADA`), the floors set her on fire
