@@ -2354,6 +2354,52 @@ struct Level : IGame {
             LOG("texture pack x%d (decode %d ms, blend %d ms)\n", hdScale, tDecode, tBlend);
     }
 
+    // a net of wires a texel thin (the chain-link fences): a cut-out of mostly holes, most of its texels hold on to
+    // others by a corner only. Counted inside the solid frame a net may have
+    static bool isWireMesh(const Color32 *orig, const short4 &r) {
+        const int m = 4; // the frame
+        int opaque = 0, corners = 0;
+        for (int y = r.y + m; y <= r.w - m; y++)
+            for (int x = r.x + m; x <= r.z - m; x++) {
+                if (!orig[y * 256 + x].a) continue;
+                opaque++;
+                for (int d = -1; d <= 1; d += 2)
+                    if (orig[(y + 1) * 256 + x + d].a && !orig[y * 256 + x + d].a && !orig[(y + 1) * 256 + x].a)
+                        corners++;
+            }
+        int w = r.z - r.x + 1 - m * 2, h = r.w - r.y + 1 - m * 2;
+        return w >= 8 && h >= 8 && opaque * 100 >= w * h * 12 && opaque * 5 < w * h * 3 && corners * 100 > opaque * 55;
+    }
+
+    // whether the point (u, v), in texels, is on a wire: the neighbor texels of a net, the diagonal ones too, are
+    // joined by straight lines through their centers, their steps don't show
+    static bool onWire(const Color32 *orig, const short4 &r, float u, float v) {
+        auto opaque = [orig, &r](int x, int y) {
+            return orig[clamp(y, int(r.y), int(r.w)) * 256 + clamp(x, int(r.x), int(r.z))].a != 0;
+        };
+        int x0 = int(floorf(u)), y0 = int(floorf(v));
+        if (opaque(x0, y0) && opaque(x0 + 1, y0) && opaque(x0, y0 + 1) && opaque(x0 + 1, y0 + 1))
+            return true; // a solid part stays solid
+
+        static const int dir[4][2] = { { 1, 0 }, { 0, 1 }, { 1, 1 }, { -1, 1 } };
+        for (int y = y0 - 1; y <= y0 + 2; y++)
+            for (int x = x0 - 1; x <= x0 + 2; x++) {
+                if (!opaque(x, y)) continue;
+                float px = u - x, py = v - y;
+                if (px * px + py * py <= 0.25f)
+                    return true;
+                for (int i = 0; i < 4; i++) {
+                    int dx = dir[i][0], dy = dir[i][1];
+                    if (!opaque(x + dx, y + dy)) continue;
+                    float t  = clamp((px * dx + py * dy) / float(dx * dx + dy * dy), 0.0f, 1.0f);
+                    float ex = px - dx * t, ey = py - dy * t;
+                    if (ex * ex + ey * ey <= 0.42f * 0.42f)
+                        return true;
+                }
+            }
+        return false;
+    }
+
     // the upscaler sees a whole tile and blends the textures next to each other in it into their edges, so the textures
     // of the original that go on from one face to the next don't fit any more, and it makes up light and dark of its own:
     // a texture takes the upscaled with the tone of the original (how much the original differs from the upscaled brought
@@ -2391,6 +2437,7 @@ struct Level : IGame {
                 int X0 = r.x * s, X1 = (r.z + 1) * s;
                 int Y0 = r.y * s, Y1 = (r.w + 1) * s;
                 int ow = r.z - r.x + 1, oh = r.w - r.y + 1;
+                bool wires = binaryAlpha && isWireMesh(orig, r);
 
                 for (int y = 0; y < oh; y++) {
                     for (int x = 0; x < ow; x++) {
@@ -2458,8 +2505,21 @@ struct Level : IGame {
 
                     // the outline of a cut-out (a splash, leaves, a grate) along the smoothly upscaled one of the original,
                     // still on or off, so it doesn't show the steps of the texels of the original any more
+                        bool wire = wires && onWire(orig, r, u, v);
                         if (binaryAlpha)
-                            out[Y * size + X].a = (cw >= 0.5f) ? 255 : 0;
+                            out[Y * size + X].a = (wires ? wire : cw >= 0.5f) ? 255 : 0;
+
+                        if (wire && cw <= 0.0f) { // a line of the net runs past the texels under it, their color
+                            for (int j = y0 - 1; j <= y0 + 2; j++)
+                                for (int i = x0 - 1; i <= x0 + 2; i++) {
+                                    const Color32 &c = orig[clamp(j, int(r.y), int(r.w)) * 256 + clamp(i, int(r.x), int(r.z))];
+                                    if (!c.a) continue;
+                                    cr += c.r;
+                                    cg += c.g;
+                                    cb += c.b;
+                                    cw += 1.0f;
+                                }
+                        }
 
                         if (cw <= 0.0f) continue; // transparent
 
