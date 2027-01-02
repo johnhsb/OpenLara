@@ -1773,6 +1773,24 @@ struct KeyHole : Controller {
     virtual void setSaveData(const SaveEntity &data) {
         Controller::setSaveData(data);
         updateModel();
+        if (!playsOn())
+            return;
+        // the done model goes on from the saved frame. One saved at rest (before it was played) takes up where
+        // its animation loops: broken pieces lie as they fell, a prayer wheel of Barkhang turns again
+        const TR::Animation &anim = level->anims[getModel()->animation];
+        int frame = flags.state == TR::Entity::asActive ? data.animFrame : anim.nextFrame - anim.frameStart;
+        animation.setAnim(0, -frame);
+        flags.state = TR::Entity::asActive;
+    }
+
+    // a done model with an animation plays it: the barrier of Antarctica breaks apart under the crowbar
+    // (M_Control of the puzzle holes of TRX), a used hole is inactive for its trigger and plays after it
+    virtual bool playsOn() {
+        const TR::Model *model = getModel();
+        if (model == Controller::getModel() || model->animation == 0xFFFF)
+            return false;
+        const TR::Animation &anim = level->anims[model->animation];
+        return anim.frameEnd > anim.frameStart && !animation.isEnded;
     }
 
     virtual const TR::Model* getModel() {
@@ -1785,7 +1803,13 @@ struct KeyHole : Controller {
         return Controller::getModel();
     }
 
-    virtual void update() {}
+    virtual void update() {
+        if (flags.state != TR::Entity::asActive)
+            return;
+        updateAnimation(true);
+        if (animation.isEnded)
+            deactivate(true);
+    }
 };
 
 

@@ -774,12 +774,18 @@ struct Controller {
         }
     }
 
+    // an inactive one that has still something to show stays on the list as an active one (see KeyHole)
+    virtual bool playsOn() { return false; }
+
     static void clearInactive() {
         Controller *prev = NULL;
         Controller *c = first;
         while (c) {
             Controller *next = c->next;
-            if (c->flags.state == TR::Entity::asInactive) {
+            if (c->flags.state == TR::Entity::asInactive && c->playsOn()) {
+                c->flags.state = TR::Entity::asActive;
+                prev = c;
+            } else if (c->flags.state == TR::Entity::asInactive) {
                 if (prev)
                     prev->next = c->next;
                 else
