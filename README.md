@@ -144,7 +144,16 @@ Then open `http://127.0.0.1:8000/`. One game is enough. Texture packs and videos
 
 ### Texture Packs
 
-Place `<LEVEL>_<tile>.png` or `.jpg` files in `texture/` inside your data folder (`texture/LARA_HEAD.png` replaces Lara's face). `src/platform/sdl2/texture_pack.sh` automates dumping original tiles and upscaling them with Real-ESRGAN.
+Place `<LEVEL>_<tile>.png` or `.jpg` files in `texture/` inside your data folder (`texture/LARA_HEAD.png` replaces Lara's face). On Linux and WSL, `src/tools/texture_pack.sh` dumps the original tiles of every level and upscales them with Real-ESRGAN:
+
+```bash
+src/tools/texture_pack.sh --check               # check only (0: OK, 1: something is missing, 2: unsupported system)
+src/tools/texture_pack.sh <game folder>         # only write the original tiles to texture/original/
+src/tools/texture_pack.sh <game folder> auto    # build the whole pack (x4, JPEG)
+src/tools/texture_pack.sh <game folder> auto 2  # x2, a quarter of the texture memory
+```
+
+It lists what is missing (the OpenLara build and its libraries, `ffmpeg`, Vulkan, Real-ESRGAN) and asks before it installs or downloads it (`--yes`: without asking). Under WSL it takes the Windows build of Real-ESRGAN, which runs on the GPU of Windows. Real-ESRGAN is downloaded for x86-64 only; on other systems give the path of your own build in place of `auto`. Tiles of an older pack are replaced, other pictures in `texture/` are kept.
 
 ---
 

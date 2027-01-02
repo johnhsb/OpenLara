@@ -144,7 +144,16 @@ python3 serve.py --tr1 <Tomb Raider 1 폴더> --tr2 <Tomb Raider 2 폴더> --tr3
 
 ### 텍스처 팩
 
-데이터 폴더의 `texture/`에 `<LEVEL>_<tile>.png` 또는 `.jpg`를 두면 타일을 대체합니다(`texture/LARA_HEAD.png`는 라라 얼굴 텍스처 교체). `src/platform/sdl2/texture_pack.sh`로 원본 타일 추출과 Real-ESRGAN 업스케일을 자동화할 수 있습니다.
+데이터 폴더의 `texture/`에 `<LEVEL>_<tile>.png` 또는 `.jpg`를 두면 타일을 대체합니다(`texture/LARA_HEAD.png`는 라라 얼굴 텍스처 교체). Linux와 WSL에서는 `src/tools/texture_pack.sh`가 모든 레벨의 원본 타일을 추출하고 Real-ESRGAN으로 업스케일합니다.
+
+```bash
+src/tools/texture_pack.sh --check            # 확인만 (0: 모두 있음, 1: 빠진 것 있음, 2: 미지원 시스템)
+src/tools/texture_pack.sh <게임 폴더>         # 원본 타일만 texture/original/에 저장
+src/tools/texture_pack.sh <게임 폴더> auto    # 텍스처 팩 전체 생성 (4배, JPEG)
+src/tools/texture_pack.sh <게임 폴더> auto 2  # 2배, 텍스처 메모리 4분의 1
+```
+
+빠진 것(OpenLara 빌드와 라이브러리, `ffmpeg`, Vulkan, Real-ESRGAN)을 보여 주고 물어본 뒤 설치하거나 내려받습니다(`--yes`는 묻지 않음). WSL에서는 Windows의 GPU로 도는 Windows용 Real-ESRGAN을 씁니다. Real-ESRGAN 자동 다운로드는 x86-64만 지원하며, 다른 시스템에서는 `auto` 대신 직접 빌드한 실행 파일의 경로를 지정합니다. 이전 팩의 타일은 새 타일로 바뀌고 `texture/`의 다른 그림은 그대로 둡니다.
 
 ---
 

@@ -195,6 +195,7 @@
 
 - TR2 컷신 1~3의 한국어·영어 자막과 음성 싱크
 - 브라우저 파형 기반 자막 싱크 편집기(`src/tools/subtitles/`), macOS·Linux·Windows에서 도는 Python 한글 글리프 생성기(`src/tools/glyphs/ko_glyphs.py`, 719자). 다른 글꼴로 그려져 작게 보이던 51자를 나머지와 같은 글꼴로 맞춤
+- Linux·WSL용 HD 텍스처 팩 생성 스크립트(`src/tools/texture_pack.sh`): 필요한 것을 확인·설치하고(`--check`, `--yes`), Real-ESRGAN을 내려받으며(`auto`), TR3 컷신 레벨도 포함하고, `LARA_HEAD.png` 같은 `texture/`의 다른 그림은 그대로 둠
 
 ---
 
