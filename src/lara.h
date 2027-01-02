@@ -4607,11 +4607,14 @@ struct Lara : Character {
         return true;
     }
 
-    // Lara turns the wheel of a TR2 airlock (AIRLOCK_SWITCH) or a TR3 wheel (WHEEL_SWITCH), it turns once. The airlock
+    // Lara turns the wheel of a TR2 airlock (AIRLOCK_SWITCH, once) or a TR3 wheel (WHEEL_SWITCH, back and forth). The airlock
     // fires its trigger as the wheel turns (updateExtra tests it then); the wheel fires as any switch once it has turned
     // and she stands again (the original tests no trigger in a special animation), and then holds its camera on what it opens
     void useAirlock(Switch *wheel) {
-        if (wheel->state != Switch::STATE_DOWN || wheel->flags.state != TR::Entity::asNone)
+        // only the airlock stays turned, the TR3 wheel turns back and forth as any switch (M_Collision of TRX)
+        if (wheel->getEntity().type == TR::Entity::AIRLOCK_SWITCH && wheel->state != Switch::STATE_DOWN)
+            return;
+        if (wheel->flags.state != TR::Entity::asNone)
             return;
         if (!checkInteraction(wheel, &TR::Limits::SWITCH_AIRLOCK, Input::state[camera->cameraIndex][cAction]))
             return;
