@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/License-BSD%202--Clause-orange.svg)](https://opensource.org/licenses/BSD-2-Clause)
 
 A fork of [XProger/OpenLara](https://github.com/XProger/OpenLara), the open-source classic Tomb Raider engine.
-Built on top of upstream commit `3b268ca` (2026-07-26) with **641 commits** on `main` (`v2.0beta`, 123 files changed, ~58,000 insertions / ~5,100 deletions), this fork makes **Tomb Raider II playable from start to ending**, adds **Tomb Raider III (beta)**, brings core gameplay, physics, AI, collision, and trigger rules back in line with the original games, and adds graphical enhancements, quality-of-life features, and automated multi-platform desktop/web builds.
+Built on top of upstream commit `3b268ca` (2026-07-26) with **659 commits** on `main` (`v2.0beta2`, 123 files changed, ~58,000 insertions / ~5,100 deletions), this fork makes **Tomb Raider II playable from start to ending**, adds **Tomb Raider III (beta)**, brings core gameplay, physics, AI, collision, and trigger rules back in line with the original games, and adds graphical enhancements, quality-of-life features, and automated multi-platform desktop/web builds.
 
 - **Downloads**: [Releases](https://github.com/johnhsb/OpenLara/releases) (Windows x64, Linux x64 / ARM64, macOS Universal, Web). Archives are named `OpenLara-johnhsb-<tag>-<platform>` to keep them apart from upstream OpenLara releases; the executables inside are still `OpenLara`.
 - **Play in Browser**: <https://johnhsb.github.io/OpenLara/> (loads your local game files in-browser via IndexedDB)
@@ -85,7 +85,7 @@ For the details, see the Tomb Raider III section of [docs/CHANGES.md](docs/CHANG
 
 ## Running
 
-1. Download the archive for your platform (e.g. `OpenLara-johnhsb-v2.0beta-windows-x64.zip`) from [Releases](https://github.com/johnhsb/OpenLara/releases), extract it, and place the executable in your PC game folder containing `data/` (TR2, TR3) or `DATA/` (TR1), `audio/` or `music/`, and `fmv/`.
+1. Download the archive for your platform (e.g. `OpenLara-johnhsb-v2.0beta2-windows-x64.zip`) from [Releases](https://github.com/johnhsb/OpenLara/releases), extract it, and place the executable in your PC game folder containing `data/` (TR2, TR3) or `DATA/` (TR1), `audio/` or `music/`, and `fmv/`.
 2. Launch the executable, optionally specifying a level and starting parameters:
 
 ```
@@ -140,7 +140,7 @@ On older glibc or musl (Alpine) systems, build from source using `src/platform/s
 python3 serve.py --tr1 <Tomb Raider 1 folder> --tr2 <Tomb Raider 2 folder> --tr3 <Tomb Raider 3 folder>
 ```
 
-Then open `http://127.0.0.1:8000/`. One game is enough. Texture packs and videos are not available in the web build. The web archive of `v2.0beta` itself runs Tomb Raider I and II only; Tomb Raider III came to the online page after it and will be in the archives from the next release on.
+Then open `http://127.0.0.1:8000/`. One game is enough. Texture packs and videos are not available in the web build. Tomb Raider III is in the web archives since `v2.0beta2`.
 
 ### Texture Packs
 

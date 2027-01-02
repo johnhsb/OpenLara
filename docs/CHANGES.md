@@ -2,8 +2,8 @@
 
 **English** | [한국어 (Korean)](CHANGES.ko.md)
 
-Baseline: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v2.0beta`).
-641 commits between 2026-10-11 and 2027-01-01 across 123 files, ~58,000 insertions / ~5,100 deletions. Since `v2.0beta` Tomb Raider I, II and III share `main`.
+Baseline: [XProger/OpenLara](https://github.com/XProger/OpenLara) `3b268ca` (2026-07-26) → `main` (`v2.0beta2`).
+659 commits between 2026-10-11 and 2027-01-02 across 123 files, ~58,000 insertions / ~5,100 deletions. Since `v2.0beta` Tomb Raider I, II and III share `main`.
 
 Original gameplay behavior is the reference. When cross-checking original rules, the original script (`TOMBPC.DAT`), [tomb3](https://github.com/Trxyebeep/tomb3) (TR3), and [TRX](https://github.com/LostArtefacts/TRX) behavior were consulted without porting code. Build procedures, test harnesses, crash analysis, and lessons learned are documented in [DEVELOPMENT.md](DEVELOPMENT.md).
 
@@ -185,7 +185,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 - **Windows**: Visual Studio 64-bit MSVC build script, optional local certificate signing, `OpenLara.log` output, and PDB-symbolized crash stack traces + `OpenLara.dmp` minidumps
 - **Linux / WSL**: SDL2 GLES 3 build that opens a `1280×720` window on X11/Wayland desktops (`-f` for fullscreen; KMS/DRM stays fullscreen), with automatic **GLES 2 fallback** for both window and context creation on GPUs without GLES 3 (such as Raspberry Pi 3 VideoCore IV under KMS/DRM) that uses the extensions of the GPU, WSL GPU (`d3d12`) rendering with safe water quality cap, case-insensitive data lookup, safe audio drop when no audio device is available, bundled dependency checker/installer (`install-deps.sh`, also verifying runtime GBM/DRM/Mesa DRI libraries and `/dev/dri` access), and Ubuntu 22.04 CI builds targeting glibc 2.34+ (x64 & ARM64)
 - **macOS**: Xcode project fixes (`MACOSX_DEPLOYMENT_TARGET=12.0`), Universal (arm64 + x86_64) build script, CLI level/position arguments, and F1–F12 + numpad input support
-- **Web**: Emscripten 7.0.1 WebGL2 build reading PC game data, deployed to GitHub Pages; **Open Game Folder** stores files locally in IndexedDB with no server required, plus `serve.py` for local serving and PC title artwork support. Tomb Raider III runs there too, with its music, cutscenes, title artwork and saves of its own (after the `v2.0beta` archives)
+- **Web**: Emscripten 7.0.1 WebGL2 build reading PC game data, deployed to GitHub Pages; **Open Game Folder** stores files locally in IndexedDB with no server required, plus `serve.py` for local serving and PC title artwork support. Tomb Raider III runs there too, with its music, cutscenes, title artwork and saves of its own (in the archives since `v2.0beta2`)
 - Quality settings read from config files are clamped to what the current hardware supports
 
 ---
