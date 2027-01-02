@@ -26,8 +26,10 @@
 #endif
 
 #define CAM_OFFSET_LOOK   (512.0f)
-#define CAM_LOOK_HEAD_IN  (256.0f) // looking about, with less room than this behind her the camera goes to her eyes
-#define CAM_LOOK_HEAD_OUT (384.0f) // and comes back out with more than this
+#define CAM_LOOK_OFF_IN   (20.0f * DEG2RAD) // looking about, the camera held this far off the height she looks at goes to her eyes
+#define CAM_LOOK_OFF_OUT  (10.0f * DEG2RAD) // and comes back out with less than this
+#define CAM_LOOK_OFF_TIME (0.15f)           // for this long, the camera lags behind as she turns her head
+#define CAM_LOOK_WALL     (64.0f)           // her eyes stay this far from the wall she leans to
 
 #define CAM_FOLLOW_ANGLE     0.0f
 #define CAM_LOOK_ANGLE_XMAX  ( 55.0f * DEG2RAD)
@@ -61,7 +63,8 @@ struct Camera : ICamera {
     bool        abyss;      // Lara falls into the abyss below the floor of the level, the camera stays where it is
     bool        holdEye;    // it stays where it is and looks at Lara (hit by a train)
     bool        holdCutscene; // the cinematic stays on its last frame till the level ends
-    bool        lookFromHead; // looking about with no room behind her (a wall, a low ceiling, a crawlspace), the view is from her eyes
+    bool        lookFromHead; // looking about where a low ceiling or a wall keeps the camera from looking up or down as she does, the view is from her eyes
+    float       lookOffTime;  // how long the camera has been held off
     bool        eyeAtHead;    // the view of this frame is from her eyes, lookEye holds where the look camera is
     TR::Location lookEye;
 
@@ -88,6 +91,7 @@ struct Camera : ICamera {
 
         lookAngle = vec3(0.0f);
         lookFromHead = false;
+        lookOffTime  = 0.0f;
         eyeAtHead    = false;
         holdEye      = false;
 
@@ -192,6 +196,37 @@ struct Camera : ICamera {
         owner->animation.overrideMask = 0;
         timer = startFrame;
         holdCutscene = hold;
+    }
+
+    bool isSolid(const vec3 &pos) {
+        int16 room = owner->getRoomIndex();
+        TR::Room::Sector *sector = level->getSector(room, pos);
+        return pos.y > level->getFloor(sector, pos) || pos.y < level->getCeiling(sector, pos);
+    }
+
+    // looking down by a wall she leans her head into it: the point stays on her side, this far from the wall
+    void keepOffWall(vec3 &pos, float dist) {
+        vec3 p(owner->pos.x, pos.y, owner->pos.z);
+        float minX = float(int(p.x) / 1024 * 1024), minZ = float(int(p.z) / 1024 * 1024);
+
+        if (pos.x - dist < minX && isSolid(vec3(minX - 1.0f, p.y, p.z)))
+            pos.x = minX + dist;
+        else if (pos.x + dist > minX + 1023.0f && isSolid(vec3(minX + 1024.0f, p.y, p.z)))
+            pos.x = minX + 1023.0f - dist;
+
+        if (pos.z - dist < minZ && isSolid(vec3(p.x, p.y, minZ - 1.0f)))
+            pos.z = minZ + dist;
+        else if (pos.z + dist > minZ + 1023.0f && isSolid(vec3(p.x, p.y, minZ + 1024.0f)))
+            pos.z = minZ + 1023.0f - dist;
+    }
+
+    // how far the look camera is up or down from where she looks
+    float getLookOff() {
+        vec3  dir = target.pos - eye.pos;
+        float d   = dir.length();
+        if (d < 32.0f) // in her head
+            return PI;
+        return fabsf(-asinf(clamp(dir.y / d, -1.0f, 1.0f)) - targetAngle.x);
     }
 
     bool updateFirstPerson() {
@@ -627,6 +662,8 @@ struct Camera : ICamera {
                     target.room = owner->getRoomIndex();
                     target.pos.x = p.x;
                     target.pos.z = p.z;
+                    if (mode == MODE_LOOK && owner->getEntity().type == TR::Entity::LARA)
+                        keepOffWall(target.pos, 1.0f);
                     if (smooth)
                         target.pos.y += (p.y - target.pos.y) * Core::deltaTime * 5.0f;
                     else
@@ -653,13 +690,16 @@ struct Camera : ICamera {
                 move(to);
 
                 if (mode == MODE_LOOK && !isFixed && owner->getEntity().type == TR::Entity::LARA) {
-                    float d = (eye.pos - target.pos).length();
-                    if (d < CAM_LOOK_HEAD_IN)
+                    float off = getLookOff();
+                    lookOffTime = off > CAM_LOOK_OFF_IN ? lookOffTime + Core::deltaTime : 0.0f;
+                    if (lookOffTime > CAM_LOOK_OFF_TIME)
                         lookFromHead = true;
-                    else if (d > CAM_LOOK_HEAD_OUT)
+                    else if (off < CAM_LOOK_OFF_OUT)
                         lookFromHead = false;
-                } else
+                } else {
                     lookFromHead = false;
+                    lookOffTime  = 0.0f;
+                }
 
                 if (lookFromHead) {
                     lookEye = eye;
@@ -667,6 +707,8 @@ struct Camera : ICamera {
                     if (!wasAtHead)
                         smooth = false; // turn straight to where she looks
                     updateFirstPerson();
+                    keepOffWall(eye.pos, CAM_LOOK_WALL);
+                    mViewInv.setPos(eye.pos);
                     smooth    = s;
                     eyeAtHead = true;
                 } else

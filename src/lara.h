@@ -8736,8 +8736,13 @@ struct Lara : Character {
     }
 
     virtual void render(Frustum *frustum, MeshBuilder *mesh, Shader::Type type, bool caustics) {
+        if (Core::pass != Core::passShadow && camera->eyeAtHead && game->getCamera() == camera) { // looking about from her eyes, held off a wall they may be in her chest
+            flags.rendered = true;
+            return;
+        }
+
         uint32 visMask = visibleMask;
-        if (Core::pass != Core::passShadow && (camera->firstPerson || camera->eyeAtHead) && camera->viewIndex == -1 && game->getCamera() == camera) // hide head in first person view // TODO: fix for firstPerson with viewIndex always == -1
+        if (Core::pass != Core::passShadow && camera->firstPerson && camera->viewIndex == -1 && game->getCamera() == camera) // hide head in first person view // TODO: fix for firstPerson with viewIndex always == -1
             visibleMask &= ~JOINT_MASK_HEAD;
 
         const TR::Model *paddle = getRideHand();
