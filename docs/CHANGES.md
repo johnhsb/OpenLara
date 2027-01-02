@@ -194,7 +194,7 @@ This fork implements what is needed to play from *The Great Wall* through the *H
 
 - Korean and English subtitles with audio sync for TR2 cutscenes 1–3
 - Browser-based waveform subtitle sync editor (`src/tools/subtitles/`) and cross-platform Python Korean glyph generator (`src/tools/glyphs/ko_glyphs.py`, 719 glyphs, all in one font: 51 of them were smaller than the rest)
-- HD texture pack builder for Linux and WSL (`src/tools/texture_pack.sh`): checks and installs what it needs (`--check`, `--yes`), downloads Real-ESRGAN (`auto`), takes the cutscene levels of TR3 too, and keeps the other pictures of `texture/` such as `LARA_HEAD.png`
+- HD texture pack builder for Linux and WSL (`src/tools/texture_pack.py`): one command checks, installs and builds what it needs (`--check`, `--yes`), gets Real-ESRGAN (x86-64 and ARM64), goes on after a stop, takes the cutscene levels of TR3 too, and keeps the other pictures of `texture/` such as `LARA_HEAD.png`
 
 ---
 

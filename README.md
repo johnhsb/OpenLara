@@ -144,16 +144,22 @@ Then open `http://127.0.0.1:8000/`. One game is enough. Texture packs and videos
 
 ### Texture Packs
 
-Place `<LEVEL>_<tile>.png` or `.jpg` files in `texture/` inside your data folder (`texture/LARA_HEAD.png` replaces Lara's face). On Linux and WSL, `src/tools/texture_pack.sh` dumps the original tiles of every level and upscales them with Real-ESRGAN:
+Place `<LEVEL>_<tile>.png` or `.jpg` files in `texture/` inside your data folder (`texture/LARA_HEAD.png` replaces Lara's face). On Linux (x86-64, ARM64) and WSL, one command builds the whole pack: it dumps the original tiles of every level and upscales them with Real-ESRGAN:
 
 ```bash
-src/tools/texture_pack.sh --check               # check only (0: OK, 1: something is missing, 2: unsupported system)
-src/tools/texture_pack.sh <game folder>         # only write the original tiles to texture/original/
-src/tools/texture_pack.sh <game folder> auto    # build the whole pack (x4, JPEG)
-src/tools/texture_pack.sh <game folder> auto 2  # x2, a quarter of the texture memory
+python3 src/tools/texture_pack.py <game folder>               # build the pack (x4, JPEG)
+python3 src/tools/texture_pack.py <game folder> --scale 2     # x2, a quarter of the texture memory
+python3 src/tools/texture_pack.py <game folder> --originals   # only write the original tiles to texture/original/
+python3 src/tools/texture_pack.py --check                     # check only (0: OK, 1: something is missing, 2: unsupported system)
 ```
 
-It lists what is missing (the OpenLara build and its libraries, `ffmpeg`, Vulkan, Real-ESRGAN) and asks before it installs or downloads it (`--yes`: without asking). Under WSL it takes the Windows build of Real-ESRGAN, which runs on the GPU of Windows. Real-ESRGAN is downloaded for x86-64 only; on other systems give the path of your own build in place of `auto`. Tiles of an older pack are replaced, other pictures in `texture/` are kept.
+It lists what is missing (the OpenLara build and its libraries, `ffmpeg`, Vulkan, Real-ESRGAN) and asks once before it installs, builds or downloads it (`--yes`: without asking). Started again after a stop, it goes on where it was. Tiles of an older pack are replaced, other pictures in `texture/` are kept.
+
+| System | Real-ESRGAN |
+|---|---|
+| **WSL (x86-64)** | `realesrgan-ncnn-vulkan.exe`, on the GPU of Windows |
+| **Linux x86-64** | `realesrgan-ncnn-vulkan`, on the GPU |
+| **Linux ARM64** | the same models in the `ncnn` package of Python (`--upscaler ncnn` elsewhere), on the GPU if there is one, else on the CPU (`--cpu` keeps it off the GPU). On a small board a whole game can take many hours: building the pack on a PC and copying `texture/` is faster |
 
 ---
 

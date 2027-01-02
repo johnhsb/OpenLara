@@ -144,16 +144,22 @@ python3 serve.py --tr1 <Tomb Raider 1 폴더> --tr2 <Tomb Raider 2 폴더> --tr3
 
 ### 텍스처 팩
 
-데이터 폴더의 `texture/`에 `<LEVEL>_<tile>.png` 또는 `.jpg`를 두면 타일을 대체합니다(`texture/LARA_HEAD.png`는 라라 얼굴 텍스처 교체). Linux와 WSL에서는 `src/tools/texture_pack.sh`가 모든 레벨의 원본 타일을 추출하고 Real-ESRGAN으로 업스케일합니다.
+데이터 폴더의 `texture/`에 `<LEVEL>_<tile>.png` 또는 `.jpg`를 두면 타일을 대체합니다(`texture/LARA_HEAD.png`는 라라 얼굴 텍스처 교체). Linux(x86-64, ARM64)와 WSL에서는 명령 하나로 모든 레벨의 원본 타일을 추출하고 Real-ESRGAN으로 업스케일해 팩을 만듭니다.
 
 ```bash
-src/tools/texture_pack.sh --check            # 확인만 (0: 모두 있음, 1: 빠진 것 있음, 2: 미지원 시스템)
-src/tools/texture_pack.sh <게임 폴더>         # 원본 타일만 texture/original/에 저장
-src/tools/texture_pack.sh <게임 폴더> auto    # 텍스처 팩 전체 생성 (4배, JPEG)
-src/tools/texture_pack.sh <게임 폴더> auto 2  # 2배, 텍스처 메모리 4분의 1
+python3 src/tools/texture_pack.py <게임 폴더>               # 텍스처 팩 생성 (4배, JPEG)
+python3 src/tools/texture_pack.py <게임 폴더> --scale 2     # 2배, 텍스처 메모리 4분의 1
+python3 src/tools/texture_pack.py <게임 폴더> --originals   # 원본 타일만 texture/original/에 저장
+python3 src/tools/texture_pack.py --check                  # 확인만 (0: 모두 있음, 1: 빠진 것 있음, 2: 미지원 시스템)
 ```
 
-빠진 것(OpenLara 빌드와 라이브러리, `ffmpeg`, Vulkan, Real-ESRGAN)을 보여 주고 물어본 뒤 설치하거나 내려받습니다(`--yes`는 묻지 않음). WSL에서는 Windows의 GPU로 도는 Windows용 Real-ESRGAN을 씁니다. Real-ESRGAN 자동 다운로드는 x86-64만 지원하며, 다른 시스템에서는 `auto` 대신 직접 빌드한 실행 파일의 경로를 지정합니다. 이전 팩의 타일은 새 타일로 바뀌고 `texture/`의 다른 그림은 그대로 둡니다.
+빠진 것(OpenLara 빌드와 라이브러리, `ffmpeg`, Vulkan, Real-ESRGAN)을 보여 주고 한 번 물어본 뒤 설치·빌드·다운로드합니다(`--yes`는 묻지 않음). 중단한 뒤 다시 실행하면 이어서 합니다. 이전 팩의 타일은 새 타일로 바뀌고 `texture/`의 다른 그림은 그대로 둡니다.
+
+| 시스템 | Real-ESRGAN |
+|---|---|
+| **WSL (x86-64)** | `realesrgan-ncnn-vulkan.exe`, Windows의 GPU 사용 |
+| **Linux x86-64** | `realesrgan-ncnn-vulkan`, GPU 사용 |
+| **Linux ARM64** | 같은 모델을 Python `ncnn` 패키지로 실행(다른 시스템에서는 `--upscaler ncnn`). GPU가 있으면 GPU, 없으면 CPU 사용(`--cpu`는 GPU를 쓰지 않음). 소형 보드에서는 게임 하나에 여러 시간이 걸릴 수 있어 PC에서 만들어 `texture/`를 복사하는 편이 빠름 |
 
 ---
 
